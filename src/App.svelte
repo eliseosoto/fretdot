@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { AudioPlayer } from '$lib/audio';
   import { APP_NAME, formatVersion } from '$lib/meta';
   import {
     formatPitchClass,
@@ -6,14 +7,23 @@
     type FretPosition,
     type NotationSystem,
   } from '$lib/music';
+  import AudioControls from './components/AudioControls.svelte';
   import Fretboard, { type FretMarker } from './components/Fretboard.svelte';
   import NoteReadout from './components/NoteReadout.svelte';
   import UpdateToast from './components/UpdateToast.svelte';
 
   const versionLabel = formatVersion(__APP_VERSION__);
+  const audioPlayer = new AudioPlayer();
+  const engines = audioPlayer.listEngines();
 
   let notation = $state<NotationSystem>('english');
   let selectedPosition = $state<FretPosition | null>(null);
+  let activeEngineId = $state(audioPlayer.getEngineId());
+  let muted = $state(audioPlayer.isMuted());
+
+  $effect(() => () => {
+    audioPlayer.dispose();
+  });
 
   const selectedNote = $derived(
     selectedPosition
@@ -35,10 +45,31 @@
 
   function handleSelect(position: FretPosition): void {
     selectedPosition = position;
+    const note = getNoteAt(position.stringNumber, position.fret);
+    audioPlayer.playFrequency(note.frequencyHz);
   }
 
   function handleClear(): void {
     selectedPosition = null;
+  }
+
+  function handleReplay(): void {
+    if (selectedNote) {
+      audioPlayer.playFrequency(selectedNote.frequencyHz);
+    }
+  }
+
+  function handleSelectEngine(id: string): void {
+    audioPlayer.setEngine(id);
+    activeEngineId = id;
+    if (selectedNote && !muted) {
+      audioPlayer.playFrequency(selectedNote.frequencyHz);
+    }
+  }
+
+  function handleToggleMute(): void {
+    muted = !muted;
+    audioPlayer.setMuted(muted);
   }
 </script>
 
@@ -156,9 +187,19 @@
       </ul>
     </div>
 
+    <AudioControls
+      {engines}
+      {activeEngineId}
+      {muted}
+      onSelectEngine={handleSelectEngine}
+      onToggleMute={handleToggleMute}
+    />
+
     <NoteReadout
       {selectedNote}
       {notation}
+      {muted}
+      onReplay={selectedNote ? handleReplay : undefined}
       onClear={selectedNote ? handleClear : undefined}
     />
   </aside>
@@ -182,17 +223,20 @@
     max-height: 100dvh;
     overflow: hidden;
     margin-inline: auto;
-    padding: max(0.75rem, env(safe-area-inset-top)) var(--space-3)
-      max(0.75rem, env(safe-area-inset-bottom));
+    padding: max(0.6rem, env(safe-area-inset-top)) var(--space-3)
+      max(0.6rem, env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
+    gap: 0.5rem;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
 
   .panel {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 0.45rem;
     flex-shrink: 0;
   }
 
@@ -263,6 +307,7 @@
     line-height: 1;
     padding: 0.42rem 0.7rem;
     cursor: pointer;
+    touch-action: manipulation;
     transition:
       background-color 140ms ease,
       color 140ms ease;
@@ -302,7 +347,7 @@
 
     .panel {
       justify-content: center;
-      gap: var(--space-5);
+      gap: var(--space-4);
     }
 
     .topbar {

@@ -1,9 +1,39 @@
 <script lang="ts">
   import { applyUpdate, dismissUpdate, pwaState } from '../state/pwa.svelte';
+
+  let toastEl = $state<HTMLDivElement | null>(null);
+
+  $effect(() => {
+    const el = toastEl;
+    if (!el) {
+      return;
+    }
+
+    try {
+      const isOpen =
+        typeof el.matches === 'function' && el.matches(':popover-open');
+      if (pwaState.needRefresh) {
+        if (typeof el.showPopover === 'function' && !isOpen) {
+          el.showPopover();
+        }
+      } else if (typeof el.hidePopover === 'function' && isOpen) {
+        el.hidePopover();
+      }
+    } catch {
+      // Fallback safely in environments without Popover API support (e.g., jsdom).
+    }
+  });
 </script>
 
-{#if pwaState.needRefresh}
-  <div class="toast" role="status" aria-live="polite">
+<div
+  bind:this={toastEl}
+  popover="manual"
+  class="toast"
+  role="status"
+  aria-live="polite"
+  data-open={pwaState.needRefresh}
+>
+  {#if pwaState.needRefresh}
     <p class="message">New version available</p>
     <div class="actions">
       <button type="button" class="btn-primary" onclick={applyUpdate}>
@@ -13,26 +43,54 @@
         Dismiss
       </button>
     </div>
-  </div>
-{/if}
+  {/if}
+</div>
 
 <style>
   .toast {
     position: fixed;
-    inset-inline: var(--space-4);
-    inset-block-end: max(var(--space-4), env(safe-area-inset-bottom));
-    max-width: 26rem;
-    margin-inline: auto;
-    display: flex;
+    inset: auto var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+    margin: 0 auto;
+    width: min(calc(100% - 2 * var(--space-4)), 26rem);
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-md);
     background: var(--color-surface-elevated);
+    color: var(--color-text);
     border: 1px solid var(--color-border);
     box-shadow: var(--shadow-toast);
-    z-index: 50;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    opacity: 0;
+    transform: translateY(0.75rem);
+    transition:
+      opacity 180ms ease,
+      transform 180ms ease,
+      display 180ms allow-discrete,
+      overlay 180ms allow-discrete;
+  }
+
+  .toast:popover-open {
+    display: flex;
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .toast[data-open='true'] {
+    display: flex;
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  @starting-style {
+    .toast:popover-open,
+    .toast[data-open='true'] {
+      opacity: 0;
+      transform: translateY(0.75rem);
+    }
   }
 
   .message {

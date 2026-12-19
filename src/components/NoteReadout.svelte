@@ -10,10 +10,18 @@
   interface Props {
     selectedNote: ResolvedNote | null;
     notation: NotationSystem;
+    muted?: boolean;
+    onReplay?: () => void;
     onClear?: () => void;
   }
 
-  let { selectedNote, notation, onClear }: Props = $props();
+  let {
+    selectedNote,
+    notation,
+    muted = false,
+    onReplay,
+    onClear,
+  }: Props = $props();
 
   const noteTitle = $derived(
     selectedNote
@@ -47,16 +55,37 @@
       </div>
       <p class="position-line">{positionDetail}</p>
     </div>
-    {#if onClear}
-      <button
-        type="button"
-        class="clear-btn"
-        aria-label="Clear selected note"
-        onclick={onClear}
-      >
-        Clear
-      </button>
-    {/if}
+    <div class="readout-actions">
+      {#if onReplay}
+        <button
+          type="button"
+          class="action-btn replay-btn"
+          aria-label="Replay note"
+          disabled={muted}
+          onclick={onReplay}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M8 5v14l11-7z" />
+          </svg>
+        </button>
+      {/if}
+      {#if onClear}
+        <button
+          type="button"
+          class="action-btn"
+          aria-label="Clear selected note"
+          onclick={onClear}
+        >
+          Clear
+        </button>
+      {/if}
+    </div>
   {:else}
     <div class="readout-main">
       <p class="placeholder-title">Tap any open string or fret</p>
@@ -67,8 +96,8 @@
 
 <style>
   .readout {
-    min-height: 4.25rem;
-    padding: var(--space-3) var(--space-4);
+    min-height: 3.9rem;
+    padding: 0.6rem var(--space-3);
     border-radius: var(--radius-md);
     background: var(--color-surface);
     border: 1px solid var(--color-border-subtle);
@@ -76,14 +105,17 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: var(--space-2);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
 
   .readout-main {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 0.18rem;
   }
 
   .note-line {
@@ -94,7 +126,7 @@
   }
 
   .note-name {
-    font-size: 1.35rem;
+    font-size: 1.3rem;
     font-weight: 700;
     line-height: 1.15;
     letter-spacing: -0.02em;
@@ -103,39 +135,67 @@
 
   .meta-pill {
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     font-weight: 500;
     color: var(--color-text-muted);
     white-space: nowrap;
   }
 
   .placeholder-title {
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     font-weight: 600;
     line-height: 1.25;
     color: var(--color-text);
   }
 
   .position-line {
-    font-size: 0.8125rem;
+    font-size: 0.78rem;
     line-height: 1.25;
     color: var(--color-text-muted);
   }
 
-  .clear-btn {
+  .readout-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
     flex-shrink: 0;
-    padding: 0.3rem 0.65rem;
+  }
+
+  .action-btn {
+    padding: 0.32rem 0.62rem;
     border-radius: var(--radius-sm);
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-text-muted);
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 600;
     cursor: pointer;
+    touch-action: manipulation;
 
-    &:hover {
+    &:hover:not(:disabled) {
       background: var(--color-surface-elevated);
       color: var(--color-text);
+    }
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+
+  .replay-btn {
+    display: grid;
+    place-items: center;
+    width: 1.95rem;
+    height: 1.95rem;
+    padding: 0;
+    color: var(--color-accent-strong);
+    border-color: oklch(78% 0.165 75 / 35%);
+    background: var(--color-accent-soft);
+
+    &:hover:not(:disabled) {
+      background: oklch(78% 0.165 75 / 26%);
+      color: var(--color-accent-strong);
     }
   }
 </style>

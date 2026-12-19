@@ -176,7 +176,9 @@
     grid-template-rows: auto minmax(0, 1fr);
     column-gap: 0.35rem;
     row-gap: 0.25rem;
+    -webkit-user-select: none;
     user-select: none;
+    -webkit-touch-callout: none;
   }
 
   .string-headers {
