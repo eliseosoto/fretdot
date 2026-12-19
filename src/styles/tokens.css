@@ -1,0 +1,49 @@
+@layer tokens {
+  :root {
+    color-scheme: dark;
+
+    /* Surfaces & borders (oklch dark studio palette) */
+    --color-bg: oklch(18% 0.014 260);
+    --color-surface: oklch(23% 0.018 260);
+    --color-surface-elevated: oklch(27% 0.02 260);
+    --color-border: oklch(34% 0.02 260);
+    --color-border-subtle: oklch(29% 0.016 260);
+
+    /* Text (AA+ contrast on dark surfaces) */
+    --color-text: oklch(96% 0.008 260);
+    --color-text-muted: oklch(76% 0.018 260);
+    --color-text-subtle: oklch(68% 0.018 260);
+
+    /* Accents */
+    --color-accent: oklch(78% 0.165 75);
+    --color-accent-strong: oklch(84% 0.15 78);
+    --color-accent-soft: oklch(78% 0.165 75 / 16%);
+    --color-accent-ink: oklch(18% 0.02 65);
+    --color-success: oklch(76% 0.15 150);
+    --color-success-soft: oklch(76% 0.15 150 / 16%);
+
+    /* Typography */
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+    /* Spacing */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.25rem;
+    --space-6: 1.5rem;
+    --space-8: 2rem;
+
+    /* Radii */
+    --radius-sm: 0.5rem;
+    --radius-md: 0.75rem;
+    --radius-lg: 1.125rem;
+    --radius-pill: 999px;
+
+    /* Shadows */
+    --shadow-card:
+      0 18px 40px -24px oklch(0% 0 0 / 80%), 0 1px 0 oklch(100% 0 0 / 5%) inset;
+    --shadow-toast: 0 12px 32px -8px oklch(0% 0 0 / 70%);
+  }
+}
