@@ -1,0 +1,187 @@
+import {
+  A4_HZ,
+  A4_MIDI,
+  formatFrequency,
+  formatMidiNote,
+  formatPitchClass,
+  formatPitchClassBoth,
+  formatStringOrdinal,
+  frequencyToMidi,
+  getNoteAt,
+  getPositionsForPitchClass,
+  isAccidental,
+  isNatural,
+  midiToFrequency,
+  midiToOctave,
+  midiToPitchClass,
+  positionKey,
+  type PitchClass,
+} from '$lib/music';
+
+describe('music/notes', () => {
+  it('maps MIDI numbers to pitch classes and octaves', () => {
+    expect(midiToPitchClass(40)).toBe(4); // E2
+    expect(midiToPitchClass(60)).toBe(0); // C4
+    expect(midiToPitchClass(-1)).toBe(11); // wrap safely
+    expect(midiToOctave(40)).toBe(2);
+    expect(midiToOctave(60)).toBe(4);
+    expect(midiToOctave(69)).toBe(4);
+    expect(midiToOctave(76)).toBe(5);
+  });
+
+  it('converts MIDI and frequencies accurately', () => {
+    expect(midiToFrequency(A4_MIDI)).toBeCloseTo(A4_HZ, 5);
+    expect(midiToFrequency(40)).toBeCloseTo(82.4069, 3); // E2
+    expect(midiToFrequency(45)).toBeCloseTo(110, 5); // A2
+    expect(midiToFrequency(64)).toBeCloseTo(329.6276, 3); // E4
+    expect(midiToFrequency(76)).toBeCloseTo(659.2551, 3); // E5
+
+    expect(frequencyToMidi(440)).toBeCloseTo(69, 5);
+    expect(frequencyToMidi(midiToFrequency(44))).toBeCloseTo(44, 5);
+    expect(() => frequencyToMidi(0)).toThrow(RangeError);
+    expect(() => frequencyToMidi(-110)).toThrow(RangeError);
+    expect(() => frequencyToMidi(Number.NaN)).toThrow(RangeError);
+  });
+
+  it('classifies all 12 pitch classes as natural or accidental', () => {
+    const naturals = [0, 2, 4, 5, 7, 9, 11];
+    const accidentals = [1, 3, 6, 8, 10];
+    for (const pc of naturals as PitchClass[]) {
+      expect(isNatural(pc)).toBe(true);
+      expect(isAccidental(pc)).toBe(false);
+    }
+    for (const pc of accidentals as PitchClass[]) {
+      expect(isNatural(pc)).toBe(false);
+      expect(isAccidental(pc)).toBe(true);
+    }
+  });
+});
+
+describe('music/notation', () => {
+  it('formats all 12 pitch classes in English and Fixed-Do Solfège', () => {
+    const pcs: PitchClass[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    expect(pcs.map((pc) => formatPitchClass(pc, 'english', 'sharp'))).toEqual([
+      'C',
+      'C#',
+      'D',
+      'D#',
+      'E',
+      'F',
+      'F#',
+      'G',
+      'G#',
+      'A',
+      'A#',
+      'B',
+    ]);
+    expect(pcs.map((pc) => formatPitchClass(pc, 'english', 'flat'))).toEqual([
+      'C',
+      'D♭',
+      'D',
+      'E♭',
+      'E',
+      'F',
+      'G♭',
+      'G',
+      'A♭',
+      'A',
+      'B♭',
+      'B',
+    ]);
+    expect(pcs.map((pc) => formatPitchClass(pc, 'solfege', 'sharp'))).toEqual([
+      'Do',
+      'Do#',
+      'Re',
+      'Re#',
+      'Mi',
+      'Fa',
+      'Fa#',
+      'Sol',
+      'Sol#',
+      'La',
+      'La#',
+      'Si',
+    ]);
+    expect(pcs.map((pc) => formatPitchClass(pc, 'solfege', 'flat'))).toEqual([
+      'Do',
+      'Re♭',
+      'Re',
+      'Mi♭',
+      'Mi',
+      'Fa',
+      'Sol♭',
+      'Sol',
+      'La♭',
+      'La',
+      'Si♭',
+      'Si',
+    ]);
+  });
+
+  it('formats combined enharmonic labels only for accidentals', () => {
+    expect(formatPitchClassBoth(4, 'english')).toBe('E');
+    expect(formatPitchClassBoth(4, 'solfege')).toBe('Mi');
+    expect(formatPitchClassBoth(8, 'english')).toBe('G# / A♭');
+    expect(formatPitchClassBoth(8, 'solfege')).toBe('Sol# / La♭');
+  });
+
+  it('formats MIDI notes, string ordinals, and frequencies', () => {
+    expect(formatMidiNote(44, 'english', { includeOctave: true })).toBe('G#2');
+    expect(
+      formatMidiNote(44, 'solfege', {
+        accidental: 'flat',
+        includeOctave: true,
+      }),
+    ).toBe('La♭2');
+    expect(formatMidiNote(44, 'english', { showBothEnharmonics: true })).toBe(
+      'G# / A♭',
+    );
+    expect(formatStringOrdinal(6)).toBe('6th');
+    expect(formatStringOrdinal(3)).toBe('3rd');
+    expect(formatStringOrdinal(2)).toBe('2nd');
+    expect(formatStringOrdinal(1)).toBe('1st');
+    expect(formatFrequency(103.826)).toBe('103.8 Hz');
+  });
+});
+
+describe('music/fretboard', () => {
+  it('resolves all 6 open strings and fret 12 octaves accurately', () => {
+    expect(getNoteAt(6, 0).midi).toBe(40);
+    expect(getNoteAt(5, 0).midi).toBe(45);
+    expect(getNoteAt(4, 0).midi).toBe(50);
+    expect(getNoteAt(3, 0).midi).toBe(55);
+    expect(getNoteAt(2, 0).midi).toBe(59);
+    expect(getNoteAt(1, 0).midi).toBe(64);
+
+    expect(getNoteAt(6, 12).midi).toBe(52);
+    expect(getNoteAt(1, 12).midi).toBe(76);
+  });
+
+  it('matches unison crossings across adjacent strings', () => {
+    expect(getNoteAt(6, 5).midi).toBe(getNoteAt(5, 0).midi);
+    expect(getNoteAt(5, 5).midi).toBe(getNoteAt(4, 0).midi);
+    expect(getNoteAt(4, 5).midi).toBe(getNoteAt(3, 0).midi);
+    expect(getNoteAt(3, 4).midi).toBe(getNoteAt(2, 0).midi);
+    expect(getNoteAt(2, 5).midi).toBe(getNoteAt(1, 0).midi);
+  });
+
+  it('rejects out-of-range frets', () => {
+    expect(() => getNoteAt(6, -1)).toThrow(RangeError);
+    expect(() => getNoteAt(6, 25)).toThrow(RangeError);
+    expect(() => getNoteAt(6, 1.5)).toThrow(RangeError);
+  });
+
+  it('finds all 8 E positions across frets 0-12', () => {
+    const keys = getPositionsForPitchClass(4).map(positionKey);
+    expect(keys).toEqual([
+      '6:0',
+      '6:12',
+      '5:7',
+      '4:2',
+      '3:9',
+      '2:5',
+      '1:0',
+      '1:12',
+    ]);
+  });
+});

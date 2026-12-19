@@ -1,0 +1,438 @@
+<script lang="ts">
+  import {
+    DOUBLE_INLAY_FRETS,
+    MAX_FRET,
+    SINGLE_INLAY_FRETS,
+    STANDARD_TUNING,
+    positionKey,
+    type FretPosition,
+    type GuitarStringNumber,
+  } from '$lib/music';
+
+  export type MarkerTone = 'accent' | 'target' | 'correct' | 'wrong';
+
+  export interface FretMarker {
+    readonly position: FretPosition;
+    readonly label?: string;
+    readonly tone: MarkerTone;
+  }
+
+  interface Props {
+    markers?: readonly FretMarker[];
+    highlightedString?: GuitarStringNumber | null;
+    maxFret?: number;
+    interactive?: boolean;
+    onSelect?: (position: FretPosition) => void;
+  }
+
+  let {
+    markers = [],
+    highlightedString = null,
+    maxFret = MAX_FRET,
+    interactive = true,
+    onSelect,
+  }: Props = $props();
+
+  const frets = $derived(
+    Array.from({ length: maxFret }, (_, index) => index + 1),
+  );
+
+  const markerMap = $derived(
+    new Map(markers.map((marker) => [positionKey(marker.position), marker])),
+  );
+
+  function getMarker(
+    stringNumber: GuitarStringNumber,
+    fret: number,
+  ): FretMarker | undefined {
+    return markerMap.get(positionKey({ stringNumber, fret }));
+  }
+
+  function isLandmarkFret(fret: number): boolean {
+    return SINGLE_INLAY_FRETS.has(fret) || DOUBLE_INLAY_FRETS.has(fret);
+  }
+
+  function cellLabel(stringNumber: GuitarStringNumber, fret: number): string {
+    return fret === 0
+      ? `String ${stringNumber}, open`
+      : `String ${stringNumber}, fret ${fret}`;
+  }
+
+  function handleSelect(stringNumber: GuitarStringNumber, fret: number): void {
+    if (!interactive) {
+      return;
+    }
+    onSelect?.({ stringNumber, fret });
+  }
+</script>
+
+<div
+  class="fretboard"
+  style:--fret-count={maxFret}
+  role="group"
+  aria-label="Guitar fretboard"
+>
+  <div class="header-spacer" aria-hidden="true"></div>
+  <div class="string-headers" aria-hidden="true">
+    {#each STANDARD_TUNING as spec (spec.stringNumber)}
+      <span
+        class="string-header"
+        data-highlighted={highlightedString === spec.stringNumber}
+      >
+        {spec.stringNumber}
+      </span>
+    {/each}
+  </div>
+
+  <div class="rail" aria-hidden="true">
+    <span class="fret-num open-num">0</span>
+    <span class="rail-nut-gap"></span>
+    {#each frets as fret (fret)}
+      <span class="fret-num" data-landmark={isLandmarkFret(fret)}>
+        {fret}
+      </span>
+    {/each}
+  </div>
+
+  <div class="neck">
+    <div class="strings-layer" aria-hidden="true">
+      {#each STANDARD_TUNING as spec, index (spec.stringNumber)}
+        <span
+          class="string-line"
+          data-wound={spec.stringNumber >= 4}
+          data-highlighted={highlightedString === spec.stringNumber}
+          style:left={`${((index + 0.5) / STANDARD_TUNING.length) * 100}%`}
+          style:width={`${spec.gaugePx}px`}
+        ></span>
+      {/each}
+    </div>
+
+    {#snippet fretCell(
+      stringNumber: GuitarStringNumber,
+      fret: number,
+      marker: FretMarker | undefined,
+    )}
+      <button
+        type="button"
+        class={fret === 0 ? 'cell open-cell' : 'cell'}
+        aria-label={cellLabel(stringNumber, fret)}
+        aria-pressed={Boolean(marker)}
+        disabled={!interactive}
+        onclick={() => handleSelect(stringNumber, fret)}
+      >
+        {#if marker}
+          <span class="marker" data-tone={marker.tone}>
+            {marker.label ?? ''}
+          </span>
+        {:else if fret === 0}
+          <span class="open-ring" aria-hidden="true"></span>
+        {/if}
+      </button>
+    {/snippet}
+
+    <div class="open-row">
+      {#each STANDARD_TUNING as spec (spec.stringNumber)}
+        {@render fretCell(
+          spec.stringNumber,
+          0,
+          getMarker(spec.stringNumber, 0),
+        )}
+      {/each}
+    </div>
+
+    <div class="nut" aria-hidden="true"></div>
+
+    {#each frets as fret (fret)}
+      <div class="fret-row">
+        {#if SINGLE_INLAY_FRETS.has(fret)}
+          <span class="inlay" style:left="50%" aria-hidden="true"></span>
+        {:else if DOUBLE_INLAY_FRETS.has(fret)}
+          <span class="inlay" style:left="33.3333%" aria-hidden="true"></span>
+          <span class="inlay" style:left="66.6667%" aria-hidden="true"></span>
+        {/if}
+
+        {#each STANDARD_TUNING as spec (spec.stringNumber)}
+          {@render fretCell(
+            spec.stringNumber,
+            fret,
+            getMarker(spec.stringNumber, fret),
+          )}
+        {/each}
+      </div>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .fretboard {
+    --nut-height: 6px;
+    --fret-rows: minmax(0, 0.88fr) var(--nut-height)
+      repeat(var(--fret-count), minmax(0, 1fr));
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 0.35rem;
+    row-gap: 0.25rem;
+    user-select: none;
+  }
+
+  .string-headers {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-items: center;
+    padding-inline: 1px;
+  }
+
+  .string-header {
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--color-text-subtle);
+    line-height: 1;
+    padding-block: 0.15rem;
+
+    &[data-highlighted='true'] {
+      color: var(--color-accent-strong);
+    }
+  }
+
+  .rail {
+    display: grid;
+    grid-template-rows: var(--fret-rows);
+    border-block: 1px solid transparent;
+    min-height: 0;
+  }
+
+  .fret-num {
+    display: grid;
+    place-items: center end;
+    padding-inline-end: 0.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: var(--color-text-subtle);
+    line-height: 1;
+
+    &[data-landmark='true'] {
+      color: var(--color-text-muted);
+      font-weight: 600;
+    }
+  }
+
+  .open-num {
+    opacity: 0.8;
+  }
+
+  .neck {
+    position: relative;
+    container-type: inline-size;
+    display: grid;
+    grid-template-rows: var(--fret-rows);
+    min-height: 0;
+    border-radius: 0.75rem;
+    background: linear-gradient(
+      90deg,
+      oklch(22% 0.015 255) 0%,
+      var(--color-fretboard-bg) 18%,
+      var(--color-fretboard-bg) 82%,
+      oklch(19% 0.014 255) 100%
+    );
+    border: 1px solid var(--color-fretboard-edge);
+    box-shadow:
+      0 16px 36px -24px oklch(0% 0 0 / 85%),
+      0 1px 0 oklch(100% 0 0 / 4%) inset;
+    overflow: hidden;
+  }
+
+  .strings-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .string-line {
+    position: absolute;
+    inset-block: 0;
+    transform: translateX(-50%);
+    background: linear-gradient(
+      90deg,
+      oklch(100% 0 0 / 28%),
+      var(--color-string-plain) 45%,
+      oklch(0% 0 0 / 35%)
+    );
+    opacity: 0.78;
+
+    &[data-wound='true'] {
+      background: linear-gradient(
+        90deg,
+        oklch(92% 0.04 75 / 45%),
+        var(--color-string-wound) 48%,
+        oklch(0% 0 0 / 40%)
+      );
+      opacity: 0.85;
+    }
+
+    &[data-highlighted='true'] {
+      background: var(--color-accent);
+      opacity: 0.95;
+      box-shadow: 0 0 8px oklch(78% 0.165 75 / 65%);
+    }
+  }
+
+  .open-row {
+    position: relative;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    min-height: 0;
+    background: oklch(17% 0.014 260 / 80%);
+  }
+
+  .nut {
+    position: relative;
+    z-index: 2;
+    background: linear-gradient(
+      180deg,
+      oklch(92% 0.02 85) 0%,
+      var(--color-nut) 55%,
+      oklch(68% 0.02 80) 100%
+    );
+    box-shadow: 0 2px 4px oklch(0% 0 0 / 55%);
+  }
+
+  .fret-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    min-height: 0;
+    border-bottom: 2px solid var(--color-fret-wire);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+
+  .inlay {
+    position: absolute;
+    top: 50%;
+    width: clamp(0.6rem, 3.1cqi, 0.85rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(
+      circle at 35% 35%,
+      oklch(92% 0.01 85 / 35%),
+      var(--color-inlay)
+    );
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .cell {
+    position: relative;
+    z-index: 3;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+
+    &:disabled {
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline-offset: -3px;
+      border-radius: 0.35rem;
+    }
+
+    &:not(:disabled):hover::before {
+      content: '';
+      position: absolute;
+      width: clamp(1.6rem, 8.5cqi, 2.2rem);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: oklch(100% 0 0 / 8%);
+      pointer-events: none;
+    }
+
+    &:not(:disabled):active::before {
+      content: '';
+      position: absolute;
+      width: clamp(1.6rem, 8.5cqi, 2.2rem);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: oklch(78% 0.165 75 / 20%);
+      pointer-events: none;
+    }
+  }
+
+  .open-ring {
+    width: clamp(1.05rem, 5.2cqi, 1.35rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 1.75px solid oklch(78% 0.015 250 / 55%);
+    background: oklch(18% 0.014 260 / 85%);
+  }
+
+  .marker {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    min-width: clamp(1.7rem, 9.2cqi, 2.15rem);
+    height: clamp(1.7rem, 9.2cqi, 2.15rem);
+    padding-inline: 0.28rem;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-sans);
+    font-size: clamp(0.68rem, 3.2cqi, 0.82rem);
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    letter-spacing: -0.02em;
+    box-shadow: 0 3px 10px oklch(0% 0 0 / 55%);
+
+    &[data-tone='accent'] {
+      background: var(--color-accent);
+      color: var(--color-accent-ink);
+      box-shadow:
+        0 0 0 3px oklch(78% 0.165 75 / 24%),
+        0 3px 10px oklch(0% 0 0 / 55%);
+    }
+
+    &[data-tone='target'] {
+      background: var(--color-text);
+      color: var(--color-bg);
+      box-shadow:
+        0 0 0 3px oklch(96% 0.008 260 / 22%),
+        0 3px 10px oklch(0% 0 0 / 55%);
+    }
+
+    &[data-tone='correct'] {
+      background: var(--color-success);
+      color: oklch(16% 0.02 150);
+      box-shadow:
+        0 0 0 3px oklch(76% 0.15 150 / 26%),
+        0 3px 10px oklch(0% 0 0 / 55%);
+    }
+
+    &[data-tone='wrong'] {
+      background: var(--color-danger);
+      color: oklch(98% 0.01 25);
+      box-shadow:
+        0 0 0 3px oklch(68% 0.19 25 / 28%),
+        0 3px 10px oklch(0% 0 0 / 55%);
+    }
+  }
+</style>

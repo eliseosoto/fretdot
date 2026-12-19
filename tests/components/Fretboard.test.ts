@@ -1,0 +1,44 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import Fretboard from '../../src/components/Fretboard.svelte';
+
+describe('Fretboard', () => {
+  it('renders 78 interactive buttons for 6 strings across frets 0-12', () => {
+    render(Fretboard);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toHaveLength(78);
+  });
+
+  it('emits exact string and fret positions on click', async () => {
+    const onSelect = vi.fn();
+    render(Fretboard, { onSelect });
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'String 6, fret 4' }),
+    );
+    expect(onSelect).toHaveBeenCalledWith({ stringNumber: 6, fret: 4 });
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'String 1, open' }),
+    );
+    expect(onSelect).toHaveBeenCalledWith({ stringNumber: 1, fret: 0 });
+  });
+
+  it('renders markers with labels and sets aria-pressed', () => {
+    render(Fretboard, {
+      markers: [
+        {
+          position: { stringNumber: 6, fret: 4 },
+          label: 'G#',
+          tone: 'accent',
+        },
+      ],
+    });
+
+    const target = screen.getByRole('button', { name: 'String 6, fret 4' });
+    expect(target).toHaveAttribute('aria-pressed', 'true');
+    expect(target).toHaveTextContent('G#');
+
+    const other = screen.getByRole('button', { name: 'String 6, fret 5' });
+    expect(other).toHaveAttribute('aria-pressed', 'false');
+  });
+});

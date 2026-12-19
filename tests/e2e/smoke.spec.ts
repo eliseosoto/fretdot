@@ -7,7 +7,7 @@ interface WebAppManifest {
   icons: Array<{ src: string; sizes: string; type: string; purpose?: string }>;
 }
 
-test('loads walking skeleton, PWA manifest, and active service worker', async ({
+test('loads vertical fretboard shell, PWA manifest, and active service worker', async ({
   page,
   request,
 }) => {
@@ -64,6 +64,11 @@ test('loads walking skeleton, PWA manifest, and active service worker', async ({
     });
   });
   expect(serviceWorkerState).toBe('activated');
+
+  const noVerticalOverflow = await page.evaluate(
+    () => document.documentElement.scrollHeight <= window.innerHeight,
+  );
+  expect(noVerticalOverflow).toBe(true);
 
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot('home.png', { fullPage: true });
