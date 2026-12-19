@@ -22,6 +22,9 @@ const buildSha = (process.env.VITE_BUILD_SHA ?? 'dev').slice(0, 7);
 
 export default defineConfig({
   base,
+  build: {
+    target: 'esnext',
+  },
   resolve: {
     alias: {
       $lib: path.resolve(__dirname, 'src/lib'),

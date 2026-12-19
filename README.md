@@ -3,7 +3,8 @@
 Offline-first PWA for learning notes on the guitar fretboard.
 
 - **Live app**: https://eliseosoto.github.io/fretdot/
-- **Stack**: Vite 8, Svelte 5 (runes mode), TypeScript, `vite-plugin-pwa`, Baseline CSS
+- **Stack**: Vite 8 (`target: 'esnext'`), Svelte 5 (runes mode), TypeScript 6 (`ES2025`), `vite-plugin-pwa`, Baseline Newly Available (2026) CSS/JS
+- **Linting**: Prettier, ESLint, `@eslint/css` (`css/use-baseline: newly`), `eslint-plugin-baseline-js` (`baseline-js/use-baseline: newly`)
 - **Scope**: Standard tuning (`E A D G B E`), frets `0–12`, vertical mobile-first fretboard
 
 ## Local Development

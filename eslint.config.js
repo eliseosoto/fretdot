@@ -1,11 +1,14 @@
+import css from '@eslint/css';
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
+import baselineJs from 'eslint-plugin-baseline-js';
 import svelte from 'eslint-plugin-svelte';
+import { defineConfig } from 'eslint/config';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 import svelteConfig from './svelte.config.js';
 
-export default ts.config(
+export default defineConfig([
   {
     ignores: [
       'dist/**',
@@ -15,12 +18,25 @@ export default ts.config(
       'public/**',
     ],
   },
-  js.configs.recommended,
-  ...ts.configs.recommended,
-  ...svelte.configs['flat/recommended'],
-  prettier,
-  ...svelte.configs['flat/prettier'],
   {
+    files: ['**/*.css'],
+    language: 'css/css',
+    plugins: { css },
+    extends: ['css/recommended'],
+    rules: {
+      'css/no-invalid-properties': ['error', { allowUnknownVariables: true }],
+      'css/use-baseline': ['error', { available: 'newly' }],
+    },
+  },
+  {
+    files: ['**/*.{js,mjs,cjs,ts,svelte}'],
+    extends: [
+      js.configs.recommended,
+      ...ts.configs.recommended,
+      ...svelte.configs['flat/recommended'],
+      prettier,
+      ...svelte.configs['flat/prettier'],
+    ],
     languageOptions: {
       globals: {
         ...globals.browser,
@@ -41,4 +57,18 @@ export default ts.config(
       },
     },
   },
-);
+  {
+    files: ['src/**/*.{js,ts,svelte}'],
+    plugins: { 'baseline-js': baselineJs },
+    rules: {
+      'baseline-js/use-baseline': [
+        'error',
+        {
+          available: 'newly',
+          includeWebApis: { preset: 'auto' },
+          includeJsBuiltins: { preset: 'auto' },
+        },
+      ],
+    },
+  },
+]);
