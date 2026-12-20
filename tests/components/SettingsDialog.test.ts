@@ -4,6 +4,10 @@ import { DEFAULT_DRILL_CONFIG, type DrillConfig } from '$lib/practice';
 import SettingsDialog from '../../src/components/SettingsDialog.svelte';
 
 const ENGINES = createDefaultAudioRegistry().list();
+const FIRST_ENGINE = ENGINES[0];
+if (!FIRST_ENGINE) {
+  throw new Error('Expected at least one default audio engine.');
+}
 
 describe('SettingsDialog', () => {
   it('renders all preference sections and version info when open', () => {
@@ -12,7 +16,7 @@ describe('SettingsDialog', () => {
       notation: 'english',
       drillConfig: DEFAULT_DRILL_CONFIG,
       engines: ENGINES,
-      activeEngineId: ENGINES[0]!.id,
+      activeEngineId: FIRST_ENGINE.id,
       muted: false,
       versionLabel: 'v0.1.0',
       buildSha: 'abc1234',
@@ -26,8 +30,8 @@ describe('SettingsDialog', () => {
 
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeVisible();
     expect(screen.getByText('v0.1.0 · abc1234')).toBeInTheDocument();
-    expect(screen.getByText(ENGINES[0]!.label)).toBeInTheDocument();
-    expect(screen.getByText(ENGINES[0]!.description)).toBeInTheDocument();
+    expect(screen.getByText(FIRST_ENGINE.label)).toBeInTheDocument();
+    expect(screen.getByText(FIRST_ENGINE.description)).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Reset defaults' }),
     ).toBeVisible();
@@ -40,7 +44,7 @@ describe('SettingsDialog', () => {
       notation: 'english',
       drillConfig: { ...DEFAULT_DRILL_CONFIG, strings: [6] },
       engines: ENGINES,
-      activeEngineId: ENGINES[0]!.id,
+      activeEngineId: FIRST_ENGINE.id,
       muted: false,
       versionLabel: 'v0.1.0',
       buildSha: 'dev',
@@ -71,7 +75,7 @@ describe('SettingsDialog', () => {
       notation: 'english',
       drillConfig: config,
       engines: ENGINES,
-      activeEngineId: ENGINES[0]!.id,
+      activeEngineId: FIRST_ENGINE.id,
       muted: false,
       versionLabel: 'v0.1.0',
       buildSha: 'dev',
@@ -93,7 +97,7 @@ describe('SettingsDialog', () => {
     );
   });
 
-  it('adjusts maxFret when minFret moves above it and handles reset/close', async () => {
+  it('adjusts maxFret when minFret moves above it and handles reset/close/native close event', async () => {
     const onChangeDrillConfig = vi.fn();
     const onResetDefaults = vi.fn();
     const onClose = vi.fn();
@@ -103,7 +107,7 @@ describe('SettingsDialog', () => {
       notation: 'english',
       drillConfig: { ...DEFAULT_DRILL_CONFIG, minFret: 2, maxFret: 5 },
       engines: ENGINES,
-      activeEngineId: ENGINES[0]!.id,
+      activeEngineId: FIRST_ENGINE.id,
       muted: false,
       versionLabel: 'v0.1.0',
       buildSha: 'dev',
@@ -133,5 +137,11 @@ describe('SettingsDialog', () => {
       screen.getByRole('button', { name: 'Close settings' }),
     );
     expect(onClose).toHaveBeenCalledOnce();
+
+    await fireEvent(
+      screen.getByRole('dialog', { name: 'Settings' }),
+      new Event('close'),
+    );
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

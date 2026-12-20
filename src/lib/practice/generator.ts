@@ -4,7 +4,13 @@ import {
   resolveAccidentalForPrompt,
   resolveCandidateNotes,
 } from './config';
-import type { ActiveDrillMode, DrillConfig, DrillPrompt } from './types';
+import type {
+  ActiveDrillMode,
+  DrillConfig,
+  DrillPrompt,
+  FindFretPrompt,
+  NameNotePrompt,
+} from './types';
 
 export interface GeneratePromptOptions {
   readonly id?: number;
@@ -20,6 +26,21 @@ function promptKeyFor(mode: ActiveDrillMode, note: ResolvedNote): string {
   return `name:${positionKey(note.position)}`;
 }
 
+export function generatePrompt(
+  mode: 'find-fret',
+  config?: DrillConfig,
+  options?: GeneratePromptOptions,
+): FindFretPrompt;
+export function generatePrompt(
+  mode: 'name-note',
+  config?: DrillConfig,
+  options?: GeneratePromptOptions,
+): NameNotePrompt;
+export function generatePrompt(
+  mode: ActiveDrillMode,
+  config?: DrillConfig,
+  options?: GeneratePromptOptions,
+): DrillPrompt;
 export function generatePrompt(
   mode: ActiveDrillMode,
   config: DrillConfig = DEFAULT_DRILL_CONFIG,
@@ -62,12 +83,14 @@ export function generatePrompt(
     random,
   );
 
-  return {
+  const base = {
     id: options.id ?? 1,
-    mode,
     key: chosen.key,
     position: chosen.note.position,
     note: chosen.note,
     accidental,
   };
+  return mode === 'find-fret'
+    ? { ...base, mode: 'find-fret' }
+    : { ...base, mode: 'name-note' };
 }

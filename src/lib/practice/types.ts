@@ -18,34 +18,61 @@ export interface DrillConfig {
   readonly accidentals: AccidentalFilter;
 }
 
-export interface DrillPrompt {
+interface BaseDrillPrompt {
   readonly id: number;
-  readonly mode: ActiveDrillMode;
   readonly key: string;
   readonly position: FretPosition;
   readonly note: ResolvedNote;
   readonly accidental: AccidentalPreference;
 }
 
-export interface DrillEvaluation {
-  readonly correct: boolean;
-  readonly expectedPitchClass: PitchClass;
-  readonly tappedNote?: ResolvedNote;
-  readonly guessedPitchClass?: PitchClass;
+export interface FindFretPrompt extends BaseDrillPrompt {
+  readonly mode: 'find-fret';
 }
 
-export interface AttemptEvent {
+export interface NameNotePrompt extends BaseDrillPrompt {
+  readonly mode: 'name-note';
+}
+
+export type DrillPrompt = FindFretPrompt | NameNotePrompt;
+
+export interface FindFretEvaluation {
+  readonly mode: 'find-fret';
+  readonly correct: boolean;
+  readonly expectedPitchClass: PitchClass;
+  readonly tappedNote: ResolvedNote;
+}
+
+export interface NameNoteEvaluation {
+  readonly mode: 'name-note';
+  readonly correct: boolean;
+  readonly expectedPitchClass: PitchClass;
+  readonly guessedPitchClass: PitchClass;
+}
+
+export type DrillEvaluation = FindFretEvaluation | NameNoteEvaluation;
+
+interface BaseAttemptEvent {
   readonly promptId: number;
-  readonly mode: ActiveDrillMode;
   readonly targetPosition: FretPosition;
   readonly targetPitchClass: PitchClass;
   readonly correct: boolean;
   readonly firstAttempt: boolean;
   readonly responseMs: number;
   readonly timestampMs: number;
-  readonly tappedPosition?: FretPosition;
-  readonly guessedPitchClass?: PitchClass;
 }
+
+export interface FindFretAttemptEvent extends BaseAttemptEvent {
+  readonly mode: 'find-fret';
+  readonly tappedPosition: FretPosition;
+}
+
+export interface NameNoteAttemptEvent extends BaseAttemptEvent {
+  readonly mode: 'name-note';
+  readonly guessedPitchClass: PitchClass;
+}
+
+export type AttemptEvent = FindFretAttemptEvent | NameNoteAttemptEvent;
 
 export interface SessionStats {
   readonly completed: number;

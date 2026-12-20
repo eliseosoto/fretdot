@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { AudioPlayer } from '$lib/audio';
   import { APP_NAME, formatVersion } from '$lib/meta';
   import {
@@ -58,24 +59,24 @@
 
   let mode = $state<DrillMode>('explore');
   let notation = $state<NotationSystem>(initialPrefs.notation);
-  let drillConfig = $state<DrillConfig>(initialPrefs.drillConfig);
-  let selectedPosition = $state<FretPosition | null>(null);
+  let drillConfig = $state.raw<DrillConfig>(initialPrefs.drillConfig);
+  let selectedPosition = $state.raw<FretPosition | null>(null);
   let activeEngineId = $state(initialPrefs.audioEngineId);
   let muted = $state(initialPrefs.muted);
   let settingsOpen = $state(false);
 
-  let currentPrompt = $state<DrillPrompt | null>(null);
+  let currentPrompt = $state.raw<DrillPrompt | null>(null);
   let promptStartedMs = 0;
   let nextPromptId = 1;
   let hadWrongAttempt = $state(false);
   let promptSolved = $state(false);
   let feedbackText = $state<string | null>(null);
   let feedbackTone = $state<FeedbackTone>('neutral');
-  let drillCorrectPosition = $state<FretPosition | null>(null);
-  let drillWrongPosition = $state<FretPosition | null>(null);
+  let drillCorrectPosition = $state.raw<FretPosition | null>(null);
+  let drillWrongPosition = $state.raw<FretPosition | null>(null);
   let correctPitchClass = $state<PitchClass | null>(null);
-  let wrongPitchClasses = $state<PitchClass[]>([]);
-  let stats = $state<SessionStats>(INITIAL_SESSION_STATS);
+  let wrongPitchClasses = $state.raw<PitchClass[]>([]);
+  let stats = $state.raw<SessionStats>(INITIAL_SESSION_STATS);
 
   let advanceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -95,7 +96,7 @@
     }
   }
 
-  $effect(() => () => {
+  onDestroy(() => {
     clearAdvanceTimer();
     audioPlayer.dispose();
   });
@@ -218,7 +219,7 @@
     });
     nextPromptId += 1;
     currentPrompt = prompt;
-    promptStartedMs = Date.now();
+    promptStartedMs = performance.now();
     hadWrongAttempt = false;
     promptSolved = false;
     feedbackText = null;
@@ -237,10 +238,25 @@
     clearAdvanceTimer();
     advanceTimer = setTimeout(() => {
       advanceTimer = null;
-      if (mode === targetMode) {
+      if (mode === targetMode && !settingsOpen) {
         startPrompt(targetMode, { previousKey: key, playOnStart: true });
       }
     }, AUTO_ADVANCE_MS);
+  }
+
+  function handleOpenSettings(): void {
+    clearAdvanceTimer();
+    settingsOpen = true;
+  }
+
+  function handleCloseSettings(): void {
+    settingsOpen = false;
+    if (mode !== 'explore' && currentPrompt && promptSolved) {
+      startPrompt(mode, {
+        previousKey: currentPrompt.key,
+        playOnStart: mode === 'name-note',
+      });
+    }
   }
 
   function handleSelectMode(nextMode: DrillMode): void {
@@ -275,6 +291,10 @@
       return;
     }
 
+    if (currentPrompt.mode !== 'find-fret') {
+      return;
+    }
+
     if (
       position.stringNumber !== currentPrompt.position.stringNumber ||
       position.fret < drillConfig.minFret ||
@@ -291,7 +311,6 @@
     }
 
     const result = evaluateFindFret(currentPrompt, position, drillConfig);
-    const now = Date.now();
     const isFirst = !hadWrongAttempt;
     recordAttempt({
       promptId: currentPrompt.id,
@@ -300,8 +319,8 @@
       targetPitchClass: currentPrompt.note.pitchClass,
       correct: result.correct,
       firstAttempt: isFirst,
-      responseMs: Math.max(0, now - promptStartedMs),
-      timestampMs: now,
+      responseMs: Math.max(0, Math.round(performance.now() - promptStartedMs)),
+      timestampMs: Date.now(),
       tappedPosition: position,
     });
 
@@ -333,12 +352,16 @@
   }
 
   function handlePickNote(pitchClass: PitchClass): void {
-    if (mode !== 'name-note' || !currentPrompt || promptSolved) {
+    if (
+      mode !== 'name-note' ||
+      !currentPrompt ||
+      currentPrompt.mode !== 'name-note' ||
+      promptSolved
+    ) {
       return;
     }
 
     const result = evaluateNameNote(currentPrompt, pitchClass);
-    const now = Date.now();
     const isFirst = !hadWrongAttempt;
     recordAttempt({
       promptId: currentPrompt.id,
@@ -347,8 +370,8 @@
       targetPitchClass: currentPrompt.note.pitchClass,
       correct: result.correct,
       firstAttempt: isFirst,
-      responseMs: Math.max(0, now - promptStartedMs),
-      timestampMs: now,
+      responseMs: Math.max(0, Math.round(performance.now() - promptStartedMs)),
+      timestampMs: Date.now(),
       guessedPitchClass: pitchClass,
     });
 
@@ -444,7 +467,7 @@
 </script>
 
 <main class="workspace">
-  <aside class="panel">
+  <div class="panel">
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">
@@ -552,7 +575,7 @@
           aria-label="Settings"
           aria-haspopup="dialog"
           aria-expanded={settingsOpen}
-          onclick={() => (settingsOpen = true)}
+          onclick={handleOpenSettings}
         >
           <svg
             viewBox="0 0 24 24"
@@ -641,7 +664,7 @@
         />
       {/if}
     {/if}
-  </aside>
+  </div>
 
   <section class="board-stage" aria-label="Interactive fretboard">
     <Fretboard
@@ -663,7 +686,7 @@
   {muted}
   {versionLabel}
   buildSha={__BUILD_SHA__}
-  onClose={() => (settingsOpen = false)}
+  onClose={handleCloseSettings}
   onChangeNotation={handleChangeNotation}
   onChangeDrillConfig={handleChangeDrillConfig}
   onSelectEngine={handleSelectEngine}
@@ -671,7 +694,7 @@
   onResetDefaults={handleResetDefaults}
 />
 
-<UpdateToast />
+<UpdateToast modalOpen={settingsOpen} />
 
 <style>
   .workspace {
@@ -681,8 +704,10 @@
     max-height: 100dvh;
     overflow: hidden;
     margin-inline: auto;
-    padding: max(0.5rem, env(safe-area-inset-top)) var(--space-3)
-      max(0.5rem, env(safe-area-inset-bottom));
+    padding: max(0.5rem, env(safe-area-inset-top))
+      max(var(--space-3), env(safe-area-inset-right))
+      max(0.5rem, env(safe-area-inset-bottom))
+      max(var(--space-3), env(safe-area-inset-left));
     display: flex;
     flex-direction: column;
     gap: 0.42rem;
@@ -717,7 +742,7 @@
     place-items: center;
     flex-shrink: 0;
     border-radius: 0.5rem;
-    box-shadow: 0 6px 18px -8px oklch(78% 0.165 75 / 40%);
+    box-shadow: 0 6px 18px -8px oklch(from var(--color-accent) l c h / 40%);
   }
 
   .brand-text {
@@ -740,7 +765,7 @@
     font-weight: 500;
     color: var(--color-accent-strong);
     background: var(--color-accent-soft);
-    border: 1px solid oklch(78% 0.165 75 / 32%);
+    border: 1px solid oklch(from var(--color-accent) l c h / 32%);
     border-radius: var(--radius-pill);
     padding: 0.14rem 0.45rem;
     line-height: 1.1;
@@ -777,7 +802,7 @@
 
     &[aria-expanded='true'] {
       background: var(--color-accent-soft);
-      border-color: oklch(78% 0.165 75 / 45%);
+      border-color: oklch(from var(--color-accent) l c h / 45%);
       color: var(--color-accent-strong);
     }
   }
@@ -835,6 +860,29 @@
     width: 100%;
     display: flex;
     flex-direction: column;
+  }
+
+  @media (max-height: 43rem) {
+    .workspace {
+      height: auto;
+      max-height: none;
+      min-height: 100dvh;
+      overflow: visible;
+    }
+
+    .board-stage {
+      min-height: 31rem;
+    }
+  }
+
+  @media (min-width: 36rem) and (max-width: 51.999rem) and (max-height: 34rem) {
+    .workspace {
+      max-width: 50rem;
+      display: grid;
+      grid-template-columns: minmax(15rem, 1fr) minmax(15rem, 22rem);
+      align-items: start;
+      gap: var(--space-4);
+    }
   }
 
   @media (min-width: 52rem) {
@@ -908,7 +956,7 @@
 
     .pill-success {
       background: var(--color-success-soft);
-      border-color: oklch(76% 0.15 150 / 32%);
+      border-color: oklch(from var(--color-success) l c h / 32%);
       color: var(--color-success);
     }
 

@@ -46,8 +46,10 @@ export const STANDARD_TUNING: readonly GuitarStringSpec[] = [
   { stringNumber: 1, openMidi: 64, gaugePx: 1.2 }, // E4
 ];
 
-export const SINGLE_INLAY_FRETS = new Set<number>([3, 5, 7, 9]);
-export const DOUBLE_INLAY_FRETS = new Set<number>([12]);
+export const SINGLE_INLAY_FRETS: ReadonlySet<number> = new Set<number>([
+  3, 5, 7, 9,
+]);
+export const DOUBLE_INLAY_FRETS: ReadonlySet<number> = new Set<number>([12]);
 
 export function positionKey(position: FretPosition): string {
   return `${position.stringNumber}:${position.fret}`;
@@ -63,15 +65,16 @@ export function getNoteAt(
       `Fret must be an integer between 0 and ${HARD_MAX_FRET}: ${fret}`,
     );
   }
+  const normalizedFret = fret === 0 ? 0 : fret;
 
   const stringSpec = tuning.find((spec) => spec.stringNumber === stringNumber);
   if (!stringSpec) {
     throw new RangeError(`String ${stringNumber} not found in tuning`);
   }
 
-  const midi = stringSpec.openMidi + fret;
+  const midi = stringSpec.openMidi + normalizedFret;
   return {
-    position: { stringNumber, fret },
+    position: { stringNumber, fret: normalizedFret },
     midi,
     pitchClass: midiToPitchClass(midi),
     octave: midiToOctave(midi),

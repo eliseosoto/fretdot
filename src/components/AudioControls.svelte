@@ -79,9 +79,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.35rem;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
   }
 
   .segmented {
@@ -142,7 +139,7 @@
 
     &[aria-pressed='true'] {
       background: var(--color-danger-soft);
-      border-color: oklch(68% 0.19 25 / 35%);
+      border-color: oklch(from var(--color-danger) l c h / 35%);
       color: var(--color-danger-strong);
     }
 

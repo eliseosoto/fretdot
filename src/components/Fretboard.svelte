@@ -92,10 +92,105 @@
       : `String ${stringNumber}, fret ${fret}`;
   }
 
+  let neckEl = $state<HTMLDivElement | null>(null);
+  let focusedPos = $state<FretPosition>({ stringNumber: 6, fret: 0 });
+
+  const rovingTarget = $derived.by<FretPosition | null>(() => {
+    if (!interactive) {
+      return null;
+    }
+    if (isCellInteractive(focusedPos.stringNumber, focusedPos.fret)) {
+      return focusedPos;
+    }
+    for (const spec of STANDARD_TUNING) {
+      for (let fret = 0; fret <= maxFret; fret += 1) {
+        if (isCellInteractive(spec.stringNumber, fret)) {
+          return { stringNumber: spec.stringNumber, fret };
+        }
+      }
+    }
+    return null;
+  });
+
+  function focusCell(position: FretPosition): void {
+    focusedPos = position;
+    neckEl
+      ?.querySelector<HTMLButtonElement>(
+        `button[data-pos="${position.stringNumber}:${position.fret}"]`,
+      )
+      ?.focus();
+  }
+
+  function handleCellKeydown(
+    event: KeyboardEvent,
+    stringNumber: GuitarStringNumber,
+    fret: number,
+  ): void {
+    const stringIndex = STANDARD_TUNING.findIndex(
+      (spec) => spec.stringNumber === stringNumber,
+    );
+    if (stringIndex < 0) {
+      return;
+    }
+
+    let next: FretPosition | null = null;
+    if (event.key === 'ArrowUp') {
+      for (let candidate = fret - 1; candidate >= 0; candidate -= 1) {
+        if (isCellInteractive(stringNumber, candidate)) {
+          next = { stringNumber, fret: candidate };
+          break;
+        }
+      }
+    } else if (event.key === 'ArrowDown') {
+      for (let candidate = fret + 1; candidate <= maxFret; candidate += 1) {
+        if (isCellInteractive(stringNumber, candidate)) {
+          next = { stringNumber, fret: candidate };
+          break;
+        }
+      }
+    } else if (event.key === 'ArrowLeft') {
+      for (let idx = stringIndex - 1; idx >= 0; idx -= 1) {
+        const spec = STANDARD_TUNING[idx];
+        if (spec && isCellInteractive(spec.stringNumber, fret)) {
+          next = { stringNumber: spec.stringNumber, fret };
+          break;
+        }
+      }
+    } else if (event.key === 'ArrowRight') {
+      for (let idx = stringIndex + 1; idx < STANDARD_TUNING.length; idx += 1) {
+        const spec = STANDARD_TUNING[idx];
+        if (spec && isCellInteractive(spec.stringNumber, fret)) {
+          next = { stringNumber: spec.stringNumber, fret };
+          break;
+        }
+      }
+    } else if (event.key === 'Home') {
+      for (let candidate = 0; candidate <= maxFret; candidate += 1) {
+        if (isCellInteractive(stringNumber, candidate)) {
+          next = { stringNumber, fret: candidate };
+          break;
+        }
+      }
+    } else if (event.key === 'End') {
+      for (let candidate = maxFret; candidate >= 0; candidate -= 1) {
+        if (isCellInteractive(stringNumber, candidate)) {
+          next = { stringNumber, fret: candidate };
+          break;
+        }
+      }
+    }
+
+    if (next) {
+      event.preventDefault();
+      focusCell(next);
+    }
+  }
+
   function handleSelect(stringNumber: GuitarStringNumber, fret: number): void {
     if (!isCellInteractive(stringNumber, fret)) {
       return;
     }
+    focusedPos = { stringNumber, fret };
     onSelect?.({ stringNumber, fret });
   }
 </script>
@@ -134,7 +229,7 @@
     {/each}
   </div>
 
-  <div class="neck">
+  <div class="neck" bind:this={neckEl}>
     <div class="strings-layer" aria-hidden="true">
       {#each STANDARD_TUNING as spec, index (spec.stringNumber)}
         <span
@@ -157,11 +252,19 @@
       <button
         type="button"
         class={fret === 0 ? 'cell open-cell' : 'cell'}
+        data-pos={`${stringNumber}:${fret}`}
         aria-label={cellLabel(stringNumber, fret)}
         aria-pressed={Boolean(marker)}
         disabled={!isCellInteractive(stringNumber, fret)}
+        tabindex={rovingTarget &&
+        rovingTarget.stringNumber === stringNumber &&
+        rovingTarget.fret === fret
+          ? 0
+          : -1}
         data-inactive={activeStringSet !== null &&
           !activeStringSet.has(stringNumber)}
+        onfocus={() => (focusedPos = { stringNumber, fret })}
+        onkeydown={(event) => handleCellKeydown(event, stringNumber, fret)}
         onclick={() => handleSelect(stringNumber, fret)}
       >
         {#if marker}
@@ -220,9 +323,6 @@
     grid-template-rows: auto minmax(0, 1fr);
     column-gap: 0.35rem;
     row-gap: 0.25rem;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
   }
 
   .string-headers {
@@ -330,7 +430,7 @@
     &[data-highlighted='true'] {
       background: var(--color-accent);
       opacity: 0.95;
-      box-shadow: 0 0 8px oklch(78% 0.165 75 / 65%);
+      box-shadow: 0 0 8px oklch(from var(--color-accent) l c h / 65%);
     }
 
     &[data-inactive='true'] {
@@ -437,7 +537,7 @@
       width: clamp(1.6rem, 8.5cqi, 2.2rem);
       aspect-ratio: 1;
       border-radius: 50%;
-      background: oklch(78% 0.165 75 / 20%);
+      background: oklch(from var(--color-accent) l c h / 20%);
       pointer-events: none;
     }
   }
@@ -475,7 +575,7 @@
       background: var(--color-accent);
       color: var(--color-accent-ink);
       box-shadow:
-        0 0 0 3px oklch(78% 0.165 75 / 24%),
+        0 0 0 3px oklch(from var(--color-accent) l c h / 24%),
         0 3px 10px oklch(0% 0 0 / 55%);
     }
 
@@ -483,7 +583,7 @@
       background: var(--color-text);
       color: var(--color-bg);
       box-shadow:
-        0 0 0 3px oklch(96% 0.008 260 / 22%),
+        0 0 0 3px oklch(from var(--color-text) l c h / 22%),
         0 3px 10px oklch(0% 0 0 / 55%);
     }
 
@@ -491,7 +591,7 @@
       background: var(--color-success);
       color: oklch(16% 0.02 150);
       box-shadow:
-        0 0 0 3px oklch(76% 0.15 150 / 26%),
+        0 0 0 3px oklch(from var(--color-success) l c h / 26%),
         0 3px 10px oklch(0% 0 0 / 55%);
     }
 
@@ -499,7 +599,7 @@
       background: var(--color-danger);
       color: oklch(16% 0.02 25);
       box-shadow:
-        0 0 0 3px oklch(68% 0.19 25 / 28%),
+        0 0 0 3px oklch(from var(--color-danger) l c h / 28%),
         0 3px 10px oklch(0% 0 0 / 55%);
     }
   }

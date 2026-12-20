@@ -81,4 +81,32 @@ describe('Fretboard', () => {
     await fireEvent.click(fret5);
     expect(onSelect).toHaveBeenCalledWith({ stringNumber: 6, fret: 5 });
   });
+
+  it('supports roving tabindex and arrow-key navigation skipping disabled cells', async () => {
+    const { rerender } = render(Fretboard);
+    const buttons = screen.getAllByRole('button');
+    expect(
+      buttons.filter((button) => button.getAttribute('tabindex') === '0'),
+    ).toHaveLength(1);
+
+    const start = screen.getByRole('button', { name: 'String 6, open' });
+    start.focus();
+    await fireEvent.keyDown(start, { key: 'ArrowDown' });
+    expect(
+      screen.getByRole('button', { name: 'String 6, fret 1' }),
+    ).toHaveFocus();
+
+    await fireEvent.keyDown(
+      screen.getByRole('button', { name: 'String 6, fret 1' }),
+      { key: 'ArrowRight' },
+    );
+    expect(
+      screen.getByRole('button', { name: 'String 5, fret 1' }),
+    ).toHaveFocus();
+
+    await rerender({ activeFretRange: { min: 5, max: 9 } });
+    expect(
+      screen.getByRole('button', { name: 'String 6, fret 5' }),
+    ).toHaveAttribute('tabindex', '0');
+  });
 });

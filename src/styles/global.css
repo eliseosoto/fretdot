@@ -41,7 +41,7 @@
     background:
       radial-gradient(
         ellipse 80% 45% at 50% -10%,
-        oklch(78% 0.165 75 / 12%),
+        oklch(from var(--color-accent) l c h / 12%),
         transparent 65%
       ),
       var(--color-bg);

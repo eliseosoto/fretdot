@@ -37,15 +37,37 @@ export interface PrefsStorageOptions extends NormalizePrefsOptions {
   readonly storage?: StorageLike | null;
 }
 
-const VALID_NOTATIONS = new Set<string>(['english', 'solfege']);
-const VALID_ACCIDENTALS = new Set<string>(['all', 'natural', 'sharp', 'flat']);
+const NOTATION_VALUES = [
+  'english',
+  'solfege',
+] as const satisfies readonly NotationSystem[];
+const ACCIDENTAL_VALUES = [
+  'all',
+  'natural',
+  'sharp',
+  'flat',
+] as const satisfies readonly AccidentalFilter[];
+const VALID_NOTATIONS = new Set<string>(NOTATION_VALUES);
+const VALID_ACCIDENTALS = new Set<string>(ACCIDENTAL_VALUES);
 const STRING_ORDER: readonly GuitarStringNumber[] = STANDARD_TUNING.map(
   (spec) => spec.stringNumber,
 );
 const VALID_STRINGS = new Set<number>(STRING_ORDER);
 
+function isNotationSystem(value: unknown): value is NotationSystem {
+  return typeof value === 'string' && VALID_NOTATIONS.has(value);
+}
+
+function isAccidentalFilter(value: unknown): value is AccidentalFilter {
+  return typeof value === 'string' && VALID_ACCIDENTALS.has(value);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function ownProperty(record: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
 function getDefaultStorage(): StorageLike | null {
@@ -103,16 +125,21 @@ export function normalizeDrillConfig(raw: unknown): DrillConfig {
     return createDefaultPrefs().drillConfig;
   }
 
-  const strings = normalizeStrings(raw.strings);
-  const rawMin = normalizeFret(raw.minFret, DEFAULT_DRILL_CONFIG.minFret);
-  const rawMax = normalizeFret(raw.maxFret, DEFAULT_DRILL_CONFIG.maxFret);
+  const strings = normalizeStrings(ownProperty(raw, 'strings'));
+  const rawMin = normalizeFret(
+    ownProperty(raw, 'minFret'),
+    DEFAULT_DRILL_CONFIG.minFret,
+  );
+  const rawMax = normalizeFret(
+    ownProperty(raw, 'maxFret'),
+    DEFAULT_DRILL_CONFIG.maxFret,
+  );
   const minFret = Math.min(rawMin, rawMax);
   const maxFret = Math.max(rawMin, rawMax);
-  const accidentals: AccidentalFilter =
-    typeof raw.accidentals === 'string' &&
-    VALID_ACCIDENTALS.has(raw.accidentals)
-      ? (raw.accidentals as AccidentalFilter)
-      : DEFAULT_DRILL_CONFIG.accidentals;
+  const rawAccidentals = ownProperty(raw, 'accidentals');
+  const accidentals: AccidentalFilter = isAccidentalFilter(rawAccidentals)
+    ? rawAccidentals
+    : DEFAULT_DRILL_CONFIG.accidentals;
 
   const candidate: DrillConfig = { strings, minFret, maxFret, accidentals };
   if (resolveCandidateNotes(candidate).length === 0) {
@@ -131,24 +158,27 @@ export function normalizePrefs(
     return defaults;
   }
 
-  const notation: NotationSystem =
-    typeof raw.notation === 'string' && VALID_NOTATIONS.has(raw.notation)
-      ? (raw.notation as NotationSystem)
-      : defaults.notation;
+  const rawNotation = ownProperty(raw, 'notation');
+  const notation: NotationSystem = isNotationSystem(rawNotation)
+    ? rawNotation
+    : defaults.notation;
 
-  const drillConfig = normalizeDrillConfig(raw.drillConfig);
+  const drillConfig = normalizeDrillConfig(ownProperty(raw, 'drillConfig'));
 
   let audioEngineId = defaults.audioEngineId;
-  if (typeof raw.audioEngineId === 'string' && raw.audioEngineId.length > 0) {
+  const rawEngineId = ownProperty(raw, 'audioEngineId');
+  if (typeof rawEngineId === 'string') {
+    const trimmed = rawEngineId.trim();
     if (
-      !options.validEngineIds ||
-      options.validEngineIds.includes(raw.audioEngineId)
+      trimmed.length > 0 &&
+      (!options.validEngineIds || options.validEngineIds.includes(trimmed))
     ) {
-      audioEngineId = raw.audioEngineId;
+      audioEngineId = trimmed;
     }
   }
 
-  const muted = typeof raw.muted === 'boolean' ? raw.muted : defaults.muted;
+  const rawMuted = ownProperty(raw, 'muted');
+  const muted = typeof rawMuted === 'boolean' ? rawMuted : defaults.muted;
 
   return {
     notation,

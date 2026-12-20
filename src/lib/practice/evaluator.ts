@@ -4,7 +4,13 @@ import {
   type FretPosition,
   type PitchClass,
 } from '$lib/music';
-import type { DrillConfig, DrillEvaluation, DrillPrompt } from './types';
+import type {
+  DrillConfig,
+  FindFretEvaluation,
+  FindFretPrompt,
+  NameNoteEvaluation,
+  NameNotePrompt,
+} from './types';
 
 /**
  * Evaluates a tap in "Find the fret" mode.
@@ -13,10 +19,10 @@ import type { DrillConfig, DrillEvaluation, DrillPrompt } from './types';
  * an octave-agnostic prompt when both are in range).
  */
 export function evaluateFindFret(
-  prompt: DrillPrompt,
+  prompt: FindFretPrompt,
   tappedPosition: FretPosition,
   config?: Pick<DrillConfig, 'minFret' | 'maxFret'>,
-): DrillEvaluation {
+): FindFretEvaluation {
   const minFret = config ? Math.max(0, Math.min(config.minFret, MAX_FRET)) : 0;
   const maxFret = config
     ? Math.max(minFret, Math.min(config.maxFret, MAX_FRET))
@@ -33,6 +39,7 @@ export function evaluateFindFret(
     tappedNote.pitchClass === prompt.note.pitchClass;
 
   return {
+    mode: 'find-fret',
     correct,
     expectedPitchClass: prompt.note.pitchClass,
     tappedNote,
@@ -43,10 +50,11 @@ export function evaluateFindFret(
  * Evaluates a chromatic button guess in "Name the note" mode.
  */
 export function evaluateNameNote(
-  prompt: DrillPrompt,
+  prompt: NameNotePrompt,
   guessedPitchClass: PitchClass,
-): DrillEvaluation {
+): NameNoteEvaluation {
   return {
+    mode: 'name-note',
     correct: guessedPitchClass === prompt.note.pitchClass,
     expectedPitchClass: prompt.note.pitchClass,
     guessedPitchClass,

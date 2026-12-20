@@ -63,9 +63,6 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.32rem;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
   }
 
   .note-key {
@@ -97,7 +94,7 @@
     }
 
     &:hover:not(:disabled) {
-      border-color: oklch(78% 0.165 75 / 55%);
+      border-color: oklch(from var(--color-accent) l c h / 55%);
       color: var(--color-accent-strong);
     }
 
@@ -107,13 +104,13 @@
 
     &[data-state='correct'] {
       background: var(--color-success-soft);
-      border-color: oklch(76% 0.15 150 / 70%);
+      border-color: oklch(from var(--color-success) l c h / 70%);
       color: var(--color-success);
     }
 
     &[data-state='wrong'] {
       background: var(--color-danger-soft);
-      border-color: oklch(68% 0.19 25 / 60%);
+      border-color: oklch(from var(--color-danger) l c h / 60%);
       color: var(--color-danger-strong);
       opacity: 0.75;
     }

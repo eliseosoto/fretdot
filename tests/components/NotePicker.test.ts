@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import NotePicker from '../../src/components/NotePicker.svelte';
 
 describe('NotePicker', () => {
-  it('renders 12 chromatic keys with combined enharmonic names in English and Solfège', () => {
+  it('renders 12 chromatic keys with combined enharmonic names in English and Solfège', async () => {
     const onPick = vi.fn();
     const { rerender } = render(NotePicker, {
       notation: 'english',
@@ -13,7 +13,7 @@ describe('NotePicker', () => {
     expect(buttons).toHaveLength(12);
     expect(screen.getByRole('button', { name: 'G# / A♭' })).toBeInTheDocument();
 
-    void rerender({ notation: 'solfege', onPick });
+    await rerender({ notation: 'solfege', onPick });
     expect(
       screen.getByRole('button', { name: 'Sol# / La♭' }),
     ).toBeInTheDocument();

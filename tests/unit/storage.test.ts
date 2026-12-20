@@ -147,4 +147,12 @@ describe('storage/prefs', () => {
     expect(clearPrefs(storage)).toBe(true);
     expect(loadPrefs({ storage })).toEqual(createDefaultPrefs());
   });
+
+  it('rejects whitespace-only engine IDs and ignores inherited prototype properties', () => {
+    const proto = { notation: 'solfege', muted: true };
+    const inherited = Object.create(proto) as Record<string, unknown>;
+    inherited.audioEngineId = '   ';
+
+    expect(normalizePrefs(inherited)).toEqual(createDefaultPrefs());
+  });
 });

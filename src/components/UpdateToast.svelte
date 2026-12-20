@@ -1,18 +1,21 @@
 <script lang="ts">
+  import type { Attachment } from 'svelte/attachments';
   import { applyUpdate, dismissUpdate, pwaState } from '../state/pwa.svelte';
 
-  let toastEl = $state<HTMLDivElement | null>(null);
+  interface Props {
+    modalOpen?: boolean;
+  }
 
-  $effect(() => {
-    const el = toastEl;
-    if (!el) {
-      return;
-    }
+  let { modalOpen = false }: Props = $props();
 
+  const visible = $derived(pwaState.needRefresh && !modalOpen);
+
+  const syncPopover: Attachment<HTMLDivElement> = (el) => {
+    const isVisible = visible;
     try {
       const isOpen =
         typeof el.matches === 'function' && el.matches(':popover-open');
-      if (pwaState.needRefresh) {
+      if (isVisible) {
         if (typeof el.showPopover === 'function' && !isOpen) {
           el.showPopover();
         }
@@ -22,32 +25,48 @@
     } catch {
       // Fallback safely in environments without Popover API support (e.g., jsdom).
     }
-  });
+  };
+
+  const cleanupPopover: Attachment<HTMLDivElement> = (el) => {
+    return () => {
+      try {
+        if (
+          typeof el.matches === 'function' &&
+          el.matches(':popover-open') &&
+          typeof el.hidePopover === 'function'
+        ) {
+          el.hidePopover();
+        }
+      } catch {
+        // Ignore teardown errors when Popover API is unavailable.
+      }
+    };
+  };
 </script>
 
 <div
-  bind:this={toastEl}
+  {@attach syncPopover}
+  {@attach cleanupPopover}
   popover="manual"
   class="toast"
   role="status"
-  aria-live="polite"
-  data-open={pwaState.needRefresh}
+  inert={!visible}
+  data-open={visible}
 >
-  {#if pwaState.needRefresh}
-    <p class="message">New version available</p>
-    <div class="actions">
-      <button type="button" class="btn-primary" onclick={applyUpdate}>
-        Reload
-      </button>
-      <button type="button" class="btn-ghost" onclick={dismissUpdate}>
-        Dismiss
-      </button>
-    </div>
-  {/if}
+  <p class="message">New version available</p>
+  <div class="actions">
+    <button type="button" class="btn-primary" onclick={applyUpdate}>
+      Reload
+    </button>
+    <button type="button" class="btn-ghost" onclick={dismissUpdate}>
+      Dismiss
+    </button>
+  </div>
 </div>
 
 <style>
   .toast {
+    display: none;
     position: fixed;
     inset: auto var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
     margin: 0 auto;
@@ -69,16 +88,10 @@
     transition:
       opacity 180ms ease,
       transform 180ms ease,
-      display 180ms allow-discrete,
-      overlay 180ms allow-discrete;
+      display 180ms allow-discrete;
   }
 
-  .toast:popover-open {
-    display: flex;
-    opacity: 1;
-    transform: translateY(0);
-  }
-
+  .toast:popover-open,
   .toast[data-open='true'] {
     display: flex;
     opacity: 1;
@@ -111,6 +124,7 @@
     font-size: 0.875rem;
     font-weight: 600;
     cursor: pointer;
+    touch-action: manipulation;
     border: 1px solid transparent;
     transition: background-color 140ms ease;
   }

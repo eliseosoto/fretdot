@@ -12,6 +12,7 @@ interface WebAppManifest {
 test('loads vertical fretboard shell, PWA manifest, and active service worker', async ({
   page,
   request,
+  context,
 }) => {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
@@ -48,6 +49,12 @@ test('loads vertical fretboard shell, PWA manifest, and active service worker', 
   expect(manifest.orientation).toBeUndefined();
   expect(manifest.icons.length).toBeGreaterThanOrEqual(3);
 
+  for (const icon of manifest.icons) {
+    const iconUrl = new URL(icon.src, manifestUrl).toString();
+    const iconResponse = await request.get(iconUrl);
+    expect(iconResponse.status(), icon.src).toBe(200);
+  }
+
   const serviceWorkerState = await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready;
     const worker = registration.active;
@@ -76,6 +83,17 @@ test('loads vertical fretboard shell, PWA manifest, and active service worker', 
 
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot('home.png', { fullPage: true });
+
+  // Verify the app reloads offline cleanly from the Workbox precache.
+  await context.setOffline(true);
+  await page.reload();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Fretdot' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('group', { name: 'Guitar fretboard' }),
+  ).toBeVisible();
+  await context.setOffline(false);
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);

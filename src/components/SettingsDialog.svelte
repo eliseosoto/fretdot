@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Attachment } from 'svelte/attachments';
   import type { AudioEngineInfo } from '$lib/audio';
   import {
     MAX_FRET,
@@ -57,17 +58,11 @@
     { id: 'flat', label: 'Flat ♭' },
   ];
 
-  let dialogEl = $state<HTMLDialogElement | null>(null);
   let rangeNotice = $state<string | null>(null);
+  let pointerDownOutside = false;
 
-  $effect(() => {
-    const el = dialogEl;
-    if (!el) {
-      return;
-    }
-
+  const syncDialog: Attachment<HTMLDialogElement> = (el) => {
     if (open) {
-      rangeNotice = null;
       if (typeof el.showModal === 'function') {
         if (!el.open) {
           el.showModal();
@@ -82,7 +77,35 @@
     } else {
       el.removeAttribute('open');
     }
-  });
+  };
+
+  const unmountClose: Attachment<HTMLDialogElement> = (el) => {
+    return () => {
+      if (el.open && typeof el.close === 'function') {
+        el.close();
+      }
+    };
+  };
+
+  function isPointOutsideDialog(
+    el: HTMLDialogElement,
+    event: PointerEvent,
+  ): boolean {
+    const rect = el.getBoundingClientRect();
+    return (
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom
+    );
+  }
+
+  function supportsNativeClosedBy(): boolean {
+    return (
+      typeof HTMLDialogElement !== 'undefined' &&
+      'closedBy' in HTMLDialogElement.prototype
+    );
+  }
 
   function applyDrillConfig(next: DrillConfig): void {
     if (resolveCandidateNotes(next).length === 0) {
@@ -124,15 +147,42 @@
     applyDrillConfig({ ...drillConfig, accidentals });
   }
 
-  function handleDialogClick(event: MouseEvent): void {
-    if (event.target === dialogEl) {
+  function handleClose(): void {
+    rangeNotice = null;
+    onClose();
+  }
+
+  function handlePointerDown(event: PointerEvent): void {
+    if (supportsNativeClosedBy()) {
+      pointerDownOutside = false;
+      return;
+    }
+    const el = event.currentTarget as HTMLDialogElement;
+    pointerDownOutside = event.target === el && isPointOutsideDialog(el, event);
+  }
+
+  function handlePointerUp(event: PointerEvent): void {
+    if (!pointerDownOutside || supportsNativeClosedBy()) {
+      pointerDownOutside = false;
+      return;
+    }
+    pointerDownOutside = false;
+    const el = event.currentTarget as HTMLDialogElement;
+    if (event.target === el && isPointOutsideDialog(el, event)) {
+      handleClose();
+    }
+  }
+
+  function handleDialogClose(): void {
+    rangeNotice = null;
+    if (open) {
       onClose();
     }
   }
 
   function handleDialogCancel(event: Event): void {
     event.preventDefault();
-    onClose();
+    handleClose();
   }
 
   function handleReset(): void {
@@ -142,11 +192,14 @@
 </script>
 
 <dialog
-  bind:this={dialogEl}
+  {@attach syncDialog}
+  {@attach unmountClose}
   class="settings-dialog"
   aria-labelledby="settings-title"
-  data-open={open}
-  onclick={handleDialogClick}
+  closedby="any"
+  onpointerdown={handlePointerDown}
+  onpointerup={handlePointerUp}
+  onclose={handleDialogClose}
   oncancel={handleDialogCancel}
 >
   <div class="dialog-shell">
@@ -156,7 +209,7 @@
         type="button"
         class="icon-btn"
         aria-label="Close settings"
-        onclick={onClose}
+        onclick={handleClose}
       >
         <svg
           viewBox="0 0 24 24"
@@ -359,8 +412,7 @@
     transition:
       opacity 180ms ease,
       transform 180ms ease,
-      display 180ms allow-discrete,
-      overlay 180ms allow-discrete;
+      display 180ms allow-discrete;
   }
 
   .settings-dialog::backdrop {
@@ -369,8 +421,7 @@
     transition:
       background-color 180ms ease,
       backdrop-filter 180ms ease,
-      display 180ms allow-discrete,
-      overlay 180ms allow-discrete;
+      display 180ms allow-discrete;
   }
 
   .settings-dialog[open] {
@@ -400,7 +451,7 @@
     display: flex;
     flex-direction: column;
     width: 100%;
-    max-height: inherit;
+    flex: 1;
     min-height: 0;
   }
 
@@ -448,7 +499,6 @@
     flex-direction: column;
     gap: var(--space-4);
     overflow-y: auto;
-    overscroll-behavior: contain;
   }
 
   .section {
@@ -483,7 +533,7 @@
     font-weight: 600;
     color: var(--color-accent-strong);
     background: var(--color-accent-soft);
-    border: 1px solid oklch(78% 0.165 75 / 30%);
+    border: 1px solid oklch(from var(--color-accent) l c h / 30%);
     border-radius: var(--radius-pill);
     padding: 0.1rem 0.48rem;
     line-height: 1.25;
@@ -558,7 +608,7 @@
 
     &[aria-pressed='true'] {
       background: var(--color-accent-soft);
-      border-color: oklch(78% 0.165 75 / 55%);
+      border-color: oklch(from var(--color-accent) l c h / 55%);
       color: var(--color-accent-strong);
     }
 
@@ -610,7 +660,7 @@
     line-height: 1.35;
     color: var(--color-accent-strong);
     background: var(--color-accent-soft);
-    border: 1px solid oklch(78% 0.165 75 / 30%);
+    border: 1px solid oklch(from var(--color-accent) l c h / 30%);
     border-radius: var(--radius-sm);
     padding: 0.4rem 0.6rem;
   }
@@ -628,7 +678,7 @@
 
     &[aria-pressed='true'] {
       background: var(--color-danger-soft);
-      border-color: oklch(68% 0.19 25 / 35%);
+      border-color: oklch(from var(--color-danger) l c h / 35%);
       color: var(--color-danger-strong);
     }
 
@@ -661,7 +711,7 @@
 
     &[aria-pressed='true'] {
       background: var(--color-accent-soft);
-      border-color: oklch(78% 0.165 75 / 55%);
+      border-color: oklch(from var(--color-accent) l c h / 55%);
     }
 
     &:not([aria-pressed='true']):hover {

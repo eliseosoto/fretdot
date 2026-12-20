@@ -69,3 +69,33 @@ test('plays notes via pluggable audio controls, toggles Solfège, and fits frets
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
+
+test('keeps fretboard usable on landscape mobile viewports in Name mode', async ({
+  page,
+}) => {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      consoleErrors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    pageErrors.push(error.message);
+  });
+
+  await page.setViewportSize({ width: 812, height: 375 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  await page.getByRole('button', { name: 'Name' }).click();
+
+  const rowHeight = await page
+    .locator('.fret-row')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().height);
+  expect(rowHeight).toBeGreaterThanOrEqual(28);
+
+  expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});

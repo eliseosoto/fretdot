@@ -46,7 +46,7 @@ export function synthesizeKarplusStrongSamples(
   frequencyHz: number,
   sampleRate: number,
   options: KarplusStrongOptions = {},
-): Float32Array {
+): Float32Array<ArrayBuffer> {
   if (!Number.isFinite(frequencyHz) || frequencyHz <= 0) {
     throw new RangeError(
       `Frequency must be a positive finite number: ${frequencyHz}`,
@@ -207,7 +207,11 @@ export class KarplusStrongEngine implements AudioEngine {
     ctx: BaseAudioContext,
     options: PlayNoteOptions,
   ): AudioBuffer {
-    const brightness = options.brightness ?? DEFAULT_BRIGHTNESS;
+    const brightness = clamp(
+      options.brightness ?? DEFAULT_BRIGHTNESS,
+      0.15,
+      0.98,
+    );
     const durationKey =
       options.durationSec !== undefined
         ? Math.round(options.durationSec * 100)
@@ -216,6 +220,8 @@ export class KarplusStrongEngine implements AudioEngine {
 
     const cached = this.cache.get(key);
     if (cached) {
+      this.cache.delete(key);
+      this.cache.set(key, cached);
       return cached;
     }
 
@@ -228,7 +234,7 @@ export class KarplusStrongEngine implements AudioEngine {
       },
     );
     const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
-    buffer.copyToChannel(new Float32Array(samples), 0);
+    buffer.copyToChannel(samples, 0);
 
     if (this.cache.size >= MAX_CACHED_BUFFERS) {
       const oldestKey = this.cache.keys().next().value;

@@ -33,16 +33,45 @@ export default defineConfig([
     extends: [
       js.configs.recommended,
       ...ts.configs.recommended,
-      ...svelte.configs['flat/recommended'],
+      ...svelte.configs.recommended,
       prettier,
-      ...svelte.configs['flat/prettier'],
+      ...svelte.configs.prettier,
     ],
+  },
+  {
+    files: ['src/**/*.{js,ts,svelte}'],
     languageOptions: {
       globals: {
         ...globals.browser,
-        ...globals.node,
         __APP_VERSION__: 'readonly',
         __BUILD_SHA__: 'readonly',
+      },
+    },
+  },
+  {
+    files: ['*.config.{js,ts}', 'scripts/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
+  {
+    files: ['tests/**/*.ts'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+        ...globals.vitest,
+        __APP_VERSION__: 'readonly',
+        __BUILD_SHA__: 'readonly',
+      },
+    },
+  },
+  {
+    files: ['tests/components/**/*.ts', 'tests/setup.ts'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
       },
     },
   },
@@ -67,7 +96,12 @@ export default defineConfig([
   },
   {
     files: ['src/**/*.{js,ts,svelte}'],
-    plugins: { 'baseline-js': baselineJs },
+    plugins: {
+      'baseline-js': {
+        meta: baselineJs.meta,
+        rules: baselineJs.rules,
+      },
+    },
     rules: {
       'baseline-js/use-baseline': [
         'error',

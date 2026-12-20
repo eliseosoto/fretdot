@@ -86,11 +86,15 @@ describe('audio/karplusStrong', () => {
     expect(a).toEqual(b);
 
     let peak = 0;
+    let nonFiniteCount = 0;
     for (let i = 0; i < a.length; i += 1) {
       const sample = a[i] ?? 0;
-      expect(Number.isFinite(sample)).toBe(true);
+      if (!Number.isFinite(sample)) {
+        nonFiniteCount += 1;
+      }
       peak = Math.max(peak, Math.abs(sample));
     }
+    expect(nonFiniteCount).toBe(0);
     expect(peak).toBeGreaterThan(0.5);
     expect(peak).toBeLessThanOrEqual(1);
 
@@ -119,6 +123,102 @@ describe('audio/karplusStrong', () => {
         `${target.label} detected ${detectedHz.toFixed(2)} Hz vs ${target.hz} Hz`,
       ).toBeLessThan(15);
     }
+  });
+
+  it('caches buffers across repeated notes (including clamped brightness) and clears cache on dispose', async () => {
+    const { KarplusStrongEngine } = await import('$lib/audio');
+    const engine = new KarplusStrongEngine();
+    const createBuffer = vi.fn(() => ({ copyToChannel: vi.fn() }));
+    const makeSource = () => ({
+      buffer: null as AudioBuffer | null,
+      onended: null as (() => void) | null,
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      start: vi.fn(),
+    });
+    const ctx = {
+      currentTime: 0,
+      sampleRate: 44100,
+      createBuffer,
+      createBufferSource: vi.fn(makeSource),
+      createGain: vi.fn(() => ({
+        gain: { value: 1 },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      })),
+    } as unknown as BaseAudioContext;
+    const dest = {} as AudioNode;
+
+    engine.playNote(ctx, dest, { frequencyHz: 110, brightness: 1.5 });
+    engine.playNote(ctx, dest, { frequencyHz: 110, brightness: 0.98 });
+    expect(createBuffer).toHaveBeenCalledTimes(1);
+
+    engine.dispose();
+    engine.playNote(ctx, dest, { frequencyHz: 110, brightness: 0.98 });
+    expect(createBuffer).toHaveBeenCalledTimes(2);
+  });
+
+  it('wires CleanToneEngine oscillators, filter, envelope, and disconnects on ended', async () => {
+    const { CleanToneEngine } = await import('$lib/audio');
+    const engine = new CleanToneEngine();
+    const oscDisconnects: ReturnType<typeof vi.fn>[] = [];
+    const oscs: Array<{
+      type: string;
+      frequency: { setValueAtTime: ReturnType<typeof vi.fn> };
+      connect: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+      onended: (() => void) | null;
+    }> = [];
+    const makeOsc = () => {
+      const disconnect = vi.fn();
+      oscDisconnects.push(disconnect);
+      const osc = {
+        type: '',
+        frequency: { setValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        disconnect,
+        start: vi.fn(),
+        stop: vi.fn(),
+        onended: null as (() => void) | null,
+      };
+      oscs.push(osc);
+      return osc;
+    };
+    const gainDisconnect = vi.fn();
+    const filterDisconnect = vi.fn();
+    const ctx = {
+      currentTime: 0,
+      createOscillator: vi.fn(makeOsc),
+      createGain: vi.fn(() => ({
+        gain: {
+          setValueAtTime: vi.fn(),
+          linearRampToValueAtTime: vi.fn(),
+          exponentialRampToValueAtTime: vi.fn(),
+        },
+        connect: vi.fn(),
+        disconnect: gainDisconnect,
+      })),
+      createBiquadFilter: vi.fn(() => ({
+        type: '',
+        frequency: { setValueAtTime: vi.fn() },
+        Q: { setValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        disconnect: filterDisconnect,
+      })),
+    } as unknown as BaseAudioContext;
+
+    engine.playNote(ctx, {} as AudioNode, { frequencyHz: 220 });
+    expect(oscs).toHaveLength(2);
+    expect(oscs[0]?.start).toHaveBeenCalledWith(0);
+    expect(oscs[1]?.start).toHaveBeenCalledWith(0);
+
+    oscs[0]?.onended?.();
+    expect(oscDisconnects[0]).toHaveBeenCalledTimes(1);
+    expect(oscDisconnects[1]).toHaveBeenCalledTimes(1);
+    expect(filterDisconnect).toHaveBeenCalledTimes(1);
+    expect(gainDisconnect).toHaveBeenCalledTimes(2);
   });
 });
 

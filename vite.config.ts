@@ -1,12 +1,9 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { svelteTesting } from '@testing-library/svelte/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function normalizeBase(raw: string | undefined): string {
   const value = (raw ?? '/').trim();
@@ -27,7 +24,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      $lib: path.resolve(__dirname, 'src/lib'),
+      $lib: path.resolve(import.meta.dirname, 'src/lib'),
     },
   },
   define: {
@@ -79,9 +76,25 @@ export default defineConfig({
     }),
   ],
   test: {
-    environment: 'jsdom',
     globals: true,
-    include: ['tests/unit/**/*.test.ts', 'tests/components/**/*.test.ts'],
-    setupFiles: ['tests/setup.ts'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          environment: 'node',
+          include: ['tests/unit/**/*.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'components',
+          environment: 'jsdom',
+          include: ['tests/components/**/*.test.ts'],
+          setupFiles: ['tests/setup.ts'],
+        },
+      },
+    ],
   },
 });

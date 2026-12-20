@@ -17,12 +17,12 @@
     /* Accents */
     --color-accent: oklch(78% 0.165 75);
     --color-accent-strong: oklch(84% 0.15 78);
-    --color-accent-soft: oklch(78% 0.165 75 / 16%);
+    --color-accent-soft: oklch(from var(--color-accent) l c h / 16%);
     --color-accent-ink: oklch(18% 0.02 65);
     --color-success: oklch(76% 0.15 150);
-    --color-success-soft: oklch(76% 0.15 150 / 16%);
+    --color-success-soft: oklch(from var(--color-success) l c h / 16%);
     --color-danger: oklch(68% 0.19 25);
-    --color-danger-soft: oklch(68% 0.19 25 / 18%);
+    --color-danger-soft: oklch(from var(--color-danger) l c h / 18%);
     --color-danger-strong: oklch(83% 0.12 25);
 
     /* Fretboard instrument palette */

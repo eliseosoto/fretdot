@@ -17,5 +17,11 @@ export type {
   DrillEvaluation,
   DrillMode,
   DrillPrompt,
+  FindFretAttemptEvent,
+  FindFretEvaluation,
+  FindFretPrompt,
+  NameNoteAttemptEvent,
+  NameNoteEvaluation,
+  NameNotePrompt,
   SessionStats,
 } from './types';

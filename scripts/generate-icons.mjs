@@ -1,10 +1,8 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+const rootDir = path.resolve(import.meta.dirname, '..');
 const svgPath = path.join(rootDir, 'public', 'favicon.svg');
 const outDir = path.join(rootDir, 'public', 'icons');
 
@@ -37,39 +35,42 @@ try {
       viewport: { width: target.size, height: target.size },
       deviceScaleFactor: 1,
     });
-    const page = await context.newPage();
-    const innerPercent = 100 - target.paddingPercent * 2;
-    await page.setContent(`
-      <!doctype html>
-      <html>
-        <head>
-          <style>
-            * { margin: 0; padding: 0; box-sizing: border-box; }
-            html, body {
-              width: 100%;
-              height: 100%;
-              background: ${target.bg};
-              display: grid;
-              place-items: center;
-              overflow: hidden;
-            }
-            img {
-              width: ${innerPercent}%;
-              height: ${innerPercent}%;
-              display: block;
-            }
-          </style>
-        </head>
-        <body>
-          <img src="${svgDataUri}" alt="" />
-        </body>
-      </html>
-    `);
-    await page.screenshot({
-      path: path.join(outDir, target.file),
-      omitBackground: target.bg === 'transparent',
-    });
-    await context.close();
+    try {
+      const page = await context.newPage();
+      const innerPercent = 100 - target.paddingPercent * 2;
+      await page.setContent(`
+        <!doctype html>
+        <html>
+          <head>
+            <style>
+              * { margin: 0; padding: 0; box-sizing: border-box; }
+              html, body {
+                width: 100%;
+                height: 100%;
+                background: ${target.bg};
+                display: grid;
+                place-items: center;
+                overflow: hidden;
+              }
+              img {
+                width: ${innerPercent}%;
+                height: ${innerPercent}%;
+                display: block;
+              }
+            </style>
+          </head>
+          <body>
+            <img src="${svgDataUri}" alt="" />
+          </body>
+        </html>
+      `);
+      await page.screenshot({
+        path: path.join(outDir, target.file),
+        omitBackground: target.bg === 'transparent',
+      });
+    } finally {
+      await context.close();
+    }
   }
 } finally {
   await browser.close();

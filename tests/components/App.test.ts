@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { formatVersion } from '$lib/meta';
 import App from '../../src/App.svelte';
 
 describe('App', () => {
@@ -8,7 +9,9 @@ describe('App', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Fretdot' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('v0.1.0')).toBeInTheDocument();
+    expect(
+      screen.getByText(formatVersion(__APP_VERSION__)),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Explore' })).toHaveAttribute(
       'aria-pressed',
       'true',
