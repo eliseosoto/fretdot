@@ -135,4 +135,52 @@ describe('App', () => {
       spy.mockRestore();
     }
   });
+
+  it('persists preferences via Settings dialog and resets defaults', async () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.0);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const dialog = screen.getByRole('dialog', { name: 'Settings' });
+      expect(dialog).toBeVisible();
+
+      await fireEvent.click(
+        screen.getByRole('button', { name: /Solfège \(Do, Re, Mi\)/ }),
+      );
+      await fireEvent.change(screen.getByLabelText('Minimum fret'), {
+        target: { value: '5' },
+      });
+      await fireEvent.change(screen.getByLabelText('Maximum fret'), {
+        target: { value: '5' },
+      });
+      await fireEvent.click(screen.getByRole('button', { name: 'Tone' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Sound on' }));
+
+      const stored = JSON.parse(
+        window.localStorage.getItem('fretdot:prefs:v1') ?? '{}',
+      );
+      expect(stored.notation).toBe('solfege');
+      expect(stored.drillConfig.minFret).toBe(5);
+      expect(stored.drillConfig.maxFret).toBe(5);
+      expect(stored.muted).toBe(true);
+
+      // Prompt regenerated in new 5-5 range (6th string fret 5 = A = La)
+      expect(
+        screen.getByRole('region', { name: 'Practice prompt' }),
+      ).toHaveTextContent('Find La on the 6th string');
+
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reset defaults' }),
+      );
+      expect(window.localStorage.getItem('fretdot:prefs:v1')).toBeNull();
+      expect(screen.getByRole('button', { name: 'EN' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

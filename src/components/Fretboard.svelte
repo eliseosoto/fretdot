@@ -17,10 +17,16 @@
     readonly tone: MarkerTone;
   }
 
+  export interface FretRange {
+    readonly min: number;
+    readonly max: number;
+  }
+
   interface Props {
     markers?: readonly FretMarker[];
     highlightedString?: GuitarStringNumber | null;
     activeStrings?: readonly GuitarStringNumber[] | null;
+    activeFretRange?: FretRange | null;
     maxFret?: number;
     interactive?: boolean;
     onSelect?: (position: FretPosition) => void;
@@ -30,6 +36,7 @@
     markers = [],
     highlightedString = null,
     activeStrings = null,
+    activeFretRange = null,
     maxFret = MAX_FRET,
     interactive = true,
     onSelect,
@@ -44,6 +51,13 @@
       return false;
     }
     return activeStringSet ? activeStringSet.has(stringNumber) : true;
+  }
+
+  function isFretOutOfRange(fret: number): boolean {
+    if (!activeFretRange) {
+      return false;
+    }
+    return fret < activeFretRange.min || fret > activeFretRange.max;
   }
 
   const frets = $derived(
@@ -98,10 +112,16 @@
   </div>
 
   <div class="rail" aria-hidden="true">
-    <span class="fret-num open-num">0</span>
+    <span class="fret-num open-num" data-out-of-range={isFretOutOfRange(0)}>
+      0
+    </span>
     <span class="rail-nut-gap"></span>
     {#each frets as fret (fret)}
-      <span class="fret-num" data-landmark={isLandmarkFret(fret)}>
+      <span
+        class="fret-num"
+        data-landmark={isLandmarkFret(fret)}
+        data-out-of-range={isFretOutOfRange(fret)}
+      >
         {fret}
       </span>
     {/each}
@@ -147,7 +167,7 @@
       </button>
     {/snippet}
 
-    <div class="open-row">
+    <div class="open-row" data-out-of-range={isFretOutOfRange(0)}>
       {#each STANDARD_TUNING as spec (spec.stringNumber)}
         {@render fretCell(
           spec.stringNumber,
@@ -160,7 +180,7 @@
     <div class="nut" aria-hidden="true"></div>
 
     {#each frets as fret (fret)}
-      <div class="fret-row">
+      <div class="fret-row" data-out-of-range={isFretOutOfRange(fret)}>
         {#if SINGLE_INLAY_FRETS.has(fret)}
           <span class="inlay" style:left="50%" aria-hidden="true"></span>
         {:else if DOUBLE_INLAY_FRETS.has(fret)}
@@ -239,6 +259,10 @@
     &[data-landmark='true'] {
       color: var(--color-text-muted);
       font-weight: 600;
+    }
+
+    &[data-out-of-range='true'] {
+      opacity: 0.3;
     }
   }
 
@@ -326,6 +350,16 @@
       oklch(68% 0.02 80) 100%
     );
     box-shadow: 0 2px 4px oklch(0% 0 0 / 55%);
+  }
+
+  .open-row[data-out-of-range='true']::after,
+  .fret-row[data-out-of-range='true']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: oklch(12% 0.012 260 / 50%);
+    pointer-events: none;
+    z-index: 2;
   }
 
   .fret-row {

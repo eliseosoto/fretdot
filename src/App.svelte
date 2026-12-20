@@ -10,7 +10,6 @@
     type PitchClass,
   } from '$lib/music';
   import {
-    DEFAULT_DRILL_CONFIG,
     INITIAL_SESSION_STATS,
     evaluateFindFret,
     evaluateNameNote,
@@ -18,10 +17,17 @@
     updateSessionStats,
     type ActiveDrillMode,
     type AttemptEvent,
+    type DrillConfig,
     type DrillMode,
     type DrillPrompt,
     type SessionStats,
   } from '$lib/practice';
+  import {
+    clearPrefs,
+    createDefaultPrefs,
+    loadPrefs,
+    savePrefs,
+  } from '$lib/storage';
   import AudioControls from './components/AudioControls.svelte';
   import Fretboard, { type FretMarker } from './components/Fretboard.svelte';
   import NotePicker from './components/NotePicker.svelte';
@@ -29,6 +35,7 @@
   import PromptHeader, {
     type FeedbackTone,
   } from './components/PromptHeader.svelte';
+  import SettingsDialog from './components/SettingsDialog.svelte';
   import UpdateToast from './components/UpdateToast.svelte';
 
   const AUTO_ADVANCE_MS = 850;
@@ -41,12 +48,20 @@
   const versionLabel = formatVersion(__APP_VERSION__);
   const audioPlayer = new AudioPlayer();
   const engines = audioPlayer.listEngines();
+  const defaultEngineId = audioPlayer.getEngineId();
+  const validEngineIds = engines.map((engine) => engine.id);
+  const initialPrefs = loadPrefs({ validEngineIds, defaultEngineId });
+
+  audioPlayer.setEngine(initialPrefs.audioEngineId);
+  audioPlayer.setMuted(initialPrefs.muted);
 
   let mode = $state<DrillMode>('explore');
-  let notation = $state<NotationSystem>('english');
+  let notation = $state<NotationSystem>(initialPrefs.notation);
+  let drillConfig = $state<DrillConfig>(initialPrefs.drillConfig);
   let selectedPosition = $state<FretPosition | null>(null);
-  let activeEngineId = $state(audioPlayer.getEngineId());
-  let muted = $state(audioPlayer.isMuted());
+  let activeEngineId = $state(initialPrefs.audioEngineId);
+  let muted = $state(initialPrefs.muted);
+  let settingsOpen = $state(false);
 
   let currentPrompt = $state<DrillPrompt | null>(null);
   let promptStartedMs = 0;
@@ -62,6 +77,15 @@
   let stats = $state<SessionStats>(INITIAL_SESSION_STATS);
 
   let advanceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function persistPrefs(): void {
+    savePrefs({
+      notation,
+      drillConfig,
+      audioEngineId: activeEngineId,
+      muted,
+    });
+  }
 
   function clearAdvanceTimer(): void {
     if (advanceTimer !== null) {
@@ -94,6 +118,12 @@
     }
     return null;
   });
+
+  const activeFretRange = $derived(
+    mode === 'explore'
+      ? null
+      : { min: drillConfig.minFret, max: drillConfig.maxFret },
+  );
 
   const markers = $derived.by<FretMarker[]>(() => {
     if (mode === 'explore') {
@@ -181,7 +211,7 @@
     options: { previousKey?: string | null; playOnStart?: boolean } = {},
   ): void {
     clearAdvanceTimer();
-    const prompt = generatePrompt(targetMode, DEFAULT_DRILL_CONFIG, {
+    const prompt = generatePrompt(targetMode, drillConfig, {
       id: nextPromptId,
       previousKey: options.previousKey ?? null,
     });
@@ -357,9 +387,26 @@
     }
   }
 
+  function handleChangeNotation(nextNotation: NotationSystem): void {
+    if (notation === nextNotation) {
+      return;
+    }
+    notation = nextNotation;
+    persistPrefs();
+  }
+
+  function handleChangeDrillConfig(nextConfig: DrillConfig): void {
+    drillConfig = nextConfig;
+    persistPrefs();
+    if (mode !== 'explore') {
+      startPrompt(mode, { playOnStart: mode === 'name-note' });
+    }
+  }
+
   function handleSelectEngine(id: string): void {
     audioPlayer.setEngine(id);
     activeEngineId = id;
+    persistPrefs();
     if (muted) {
       return;
     }
@@ -373,6 +420,21 @@
   function handleToggleMute(): void {
     muted = !muted;
     audioPlayer.setMuted(muted);
+    persistPrefs();
+  }
+
+  function handleResetDefaults(): void {
+    const defaults = createDefaultPrefs(defaultEngineId);
+    notation = defaults.notation;
+    drillConfig = defaults.drillConfig;
+    activeEngineId = defaults.audioEngineId;
+    muted = defaults.muted;
+    audioPlayer.setEngine(defaults.audioEngineId);
+    audioPlayer.setMuted(defaults.muted);
+    clearPrefs();
+    if (mode !== 'explore') {
+      startPrompt(mode, { playOnStart: mode === 'name-note' });
+    }
   }
 </script>
 
@@ -459,22 +521,50 @@
         </div>
       </div>
 
-      <div class="notation-toggle" role="group" aria-label="Notation system">
+      <div class="topbar-actions">
+        <div class="notation-toggle" role="group" aria-label="Notation system">
+          <button
+            type="button"
+            class="toggle-btn"
+            aria-pressed={notation === 'english'}
+            onclick={() => handleChangeNotation('english')}
+          >
+            EN
+          </button>
+          <button
+            type="button"
+            class="toggle-btn"
+            aria-pressed={notation === 'solfege'}
+            onclick={() => handleChangeNotation('solfege')}
+          >
+            Solfège
+          </button>
+        </div>
+
         <button
           type="button"
-          class="toggle-btn"
-          aria-pressed={notation === 'english'}
-          onclick={() => (notation = 'english')}
+          class="settings-btn"
+          aria-label="Settings"
+          aria-haspopup="dialog"
+          aria-expanded={settingsOpen}
+          onclick={() => (settingsOpen = true)}
         >
-          EN
-        </button>
-        <button
-          type="button"
-          class="toggle-btn"
-          aria-pressed={notation === 'solfege'}
-          onclick={() => (notation = 'solfege')}
-        >
-          Solfège
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="3" />
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+            />
+          </svg>
         </button>
       </div>
     </header>
@@ -486,7 +576,9 @@
           <span class="dot" aria-hidden="true"></span>
           Offline-ready PWA
         </li>
-        <li class="pill">Standard tuning · 0–12</li>
+        <li class="pill">
+          Standard tuning · {drillConfig.minFret}–{drillConfig.maxFret}
+        </li>
       </ul>
     </div>
 
@@ -549,10 +641,28 @@
       {markers}
       {highlightedString}
       {activeStrings}
+      {activeFretRange}
       onSelect={handleSelectFret}
     />
   </section>
 </main>
+
+<SettingsDialog
+  open={settingsOpen}
+  {notation}
+  {drillConfig}
+  {engines}
+  {activeEngineId}
+  {muted}
+  {versionLabel}
+  buildSha={__BUILD_SHA__}
+  onClose={() => (settingsOpen = false)}
+  onChangeNotation={handleChangeNotation}
+  onChangeDrillConfig={handleChangeDrillConfig}
+  onSelectEngine={handleSelectEngine}
+  onToggleMute={handleToggleMute}
+  onResetDefaults={handleResetDefaults}
+/>
 
 <UpdateToast />
 
@@ -627,6 +737,42 @@
     border-radius: var(--radius-pill);
     padding: 0.14rem 0.45rem;
     line-height: 1.1;
+  }
+
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+  }
+
+  .settings-btn {
+    width: 1.95rem;
+    height: 1.95rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    touch-action: manipulation;
+    flex-shrink: 0;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease,
+      border-color 140ms ease;
+
+    &:hover {
+      color: var(--color-text);
+      border-color: var(--color-border);
+    }
+
+    &[aria-expanded='true'] {
+      background: var(--color-accent-soft);
+      border-color: oklch(78% 0.165 75 / 45%);
+      color: var(--color-accent-strong);
+    }
   }
 
   .notation-toggle,

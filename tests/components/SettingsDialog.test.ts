@@ -1,0 +1,137 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { createDefaultAudioRegistry } from '$lib/audio';
+import { DEFAULT_DRILL_CONFIG, type DrillConfig } from '$lib/practice';
+import SettingsDialog from '../../src/components/SettingsDialog.svelte';
+
+const ENGINES = createDefaultAudioRegistry().list();
+
+describe('SettingsDialog', () => {
+  it('renders all preference sections and version info when open', () => {
+    render(SettingsDialog, {
+      open: true,
+      notation: 'english',
+      drillConfig: DEFAULT_DRILL_CONFIG,
+      engines: ENGINES,
+      activeEngineId: ENGINES[0]!.id,
+      muted: false,
+      versionLabel: 'v0.1.0',
+      buildSha: 'abc1234',
+      onClose: vi.fn(),
+      onChangeNotation: vi.fn(),
+      onChangeDrillConfig: vi.fn(),
+      onSelectEngine: vi.fn(),
+      onToggleMute: vi.fn(),
+      onResetDefaults: vi.fn(),
+    });
+
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    expect(screen.getByText('v0.1.0 · abc1234')).toBeInTheDocument();
+    expect(screen.getByText(ENGINES[0]!.label)).toBeInTheDocument();
+    expect(screen.getByText(ENGINES[0]!.description)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Reset defaults' }),
+    ).toBeVisible();
+  });
+
+  it('prevents deselecting the last active string', async () => {
+    const onChangeDrillConfig = vi.fn();
+    render(SettingsDialog, {
+      open: true,
+      notation: 'english',
+      drillConfig: { ...DEFAULT_DRILL_CONFIG, strings: [6] },
+      engines: ENGINES,
+      activeEngineId: ENGINES[0]!.id,
+      muted: false,
+      versionLabel: 'v0.1.0',
+      buildSha: 'dev',
+      onClose: vi.fn(),
+      onChangeNotation: vi.fn(),
+      onChangeDrillConfig,
+      onSelectEngine: vi.fn(),
+      onToggleMute: vi.fn(),
+      onResetDefaults: vi.fn(),
+    });
+
+    const string6 = screen.getByRole('button', { name: 'String 6' });
+    expect(string6).toBeDisabled();
+    await fireEvent.click(string6);
+    expect(onChangeDrillConfig).not.toHaveBeenCalled();
+  });
+
+  it('clamps fret range and relaxes Natural when a range has zero natural notes', async () => {
+    const onChangeDrillConfig = vi.fn();
+    const config: DrillConfig = {
+      strings: [6, 5],
+      minFret: 4,
+      maxFret: 4,
+      accidentals: 'all',
+    };
+    render(SettingsDialog, {
+      open: true,
+      notation: 'english',
+      drillConfig: config,
+      engines: ENGINES,
+      activeEngineId: ENGINES[0]!.id,
+      muted: false,
+      versionLabel: 'v0.1.0',
+      buildSha: 'dev',
+      onClose: vi.fn(),
+      onChangeNotation: vi.fn(),
+      onChangeDrillConfig,
+      onSelectEngine: vi.fn(),
+      onToggleMute: vi.fn(),
+      onResetDefaults: vi.fn(),
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Natural' }));
+    expect(onChangeDrillConfig).toHaveBeenCalledWith({
+      ...config,
+      accidentals: 'all',
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'No natural notes in that range',
+    );
+  });
+
+  it('adjusts maxFret when minFret moves above it and handles reset/close', async () => {
+    const onChangeDrillConfig = vi.fn();
+    const onResetDefaults = vi.fn();
+    const onClose = vi.fn();
+
+    render(SettingsDialog, {
+      open: true,
+      notation: 'english',
+      drillConfig: { ...DEFAULT_DRILL_CONFIG, minFret: 2, maxFret: 5 },
+      engines: ENGINES,
+      activeEngineId: ENGINES[0]!.id,
+      muted: false,
+      versionLabel: 'v0.1.0',
+      buildSha: 'dev',
+      onClose,
+      onChangeNotation: vi.fn(),
+      onChangeDrillConfig,
+      onSelectEngine: vi.fn(),
+      onToggleMute: vi.fn(),
+      onResetDefaults,
+    });
+
+    await fireEvent.change(screen.getByLabelText('Minimum fret'), {
+      target: { value: '8' },
+    });
+    expect(onChangeDrillConfig).toHaveBeenCalledWith({
+      ...DEFAULT_DRILL_CONFIG,
+      minFret: 8,
+      maxFret: 8,
+    });
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Reset defaults' }),
+    );
+    expect(onResetDefaults).toHaveBeenCalledOnce();
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Close settings' }),
+    );
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
