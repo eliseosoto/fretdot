@@ -7,8 +7,10 @@ import './styles/tokens.css';
 
 import { mount } from 'svelte';
 import App from './App.svelte';
+import { initI18n } from './state/i18n.svelte';
 import { initPwa } from './state/pwa.svelte';
 
+initI18n();
 initPwa();
 
 const target = document.getElementById('app');

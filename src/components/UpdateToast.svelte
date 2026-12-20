@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Attachment } from 'svelte/attachments';
+  import { i18n } from '../state/i18n.svelte';
   import { applyUpdate, dismissUpdate, pwaState } from '../state/pwa.svelte';
 
   interface Props {
@@ -53,13 +54,13 @@
   inert={!visible}
   data-open={visible}
 >
-  <p class="message">New version available</p>
+  <p class="message">{i18n.messages.updateToast.message}</p>
   <div class="actions">
     <button type="button" class="btn-primary" onclick={applyUpdate}>
-      Reload
+      {i18n.messages.updateToast.reload}
     </button>
     <button type="button" class="btn-ghost" onclick={dismissUpdate}>
-      Dismiss
+      {i18n.messages.updateToast.dismiss}
     </button>
   </div>
 </div>

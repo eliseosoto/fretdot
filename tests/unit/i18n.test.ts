@@ -1,0 +1,176 @@
+import {
+  enUS,
+  esMX,
+  formatFrequencyHz,
+  getAudioEngineCopy,
+  resolveLocale,
+  selectPlural,
+  type MessageCatalog,
+} from '$lib/i18n';
+import type { GuitarStringNumber } from '$lib/music';
+
+function collectShape(value: unknown, prefix = ''): Map<string, string> {
+  const entries = new Map<string, string>();
+  if (typeof value === 'object' && value !== null) {
+    for (const [key, child] of Object.entries(value)) {
+      const path = prefix ? `${prefix}.${key}` : key;
+      if (typeof child === 'object' && child !== null) {
+        for (const [nestedPath, kind] of collectShape(child, path)) {
+          entries.set(nestedPath, kind);
+        }
+      } else {
+        entries.set(path, typeof child);
+      }
+    }
+  }
+  return entries;
+}
+
+function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
+  const strings: readonly GuitarStringNumber[] = [6, 5, 4, 3, 2, 1];
+  const frets = Array.from({ length: 13 }, (_, index) => index);
+
+  expect(
+    catalog.meta.description.trim().length,
+    `${label}.meta`,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.topbar.settingsLabel.trim().length,
+    `${label}.topbar`,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.intro.tuningRange(0, 12).trim().length,
+    `${label}.intro`,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.readout.octaveAndFrequency(2, 82.4069).trim().length,
+  ).toBeGreaterThan(0);
+  expect(catalog.readout.emptySubtitle(0, 12).trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.scoreRatio(3, 5).trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.streak(4).trim().length).toBeGreaterThan(0);
+  expect(catalog.settings.fretRangePill(0, 12).trim().length).toBeGreaterThan(
+    0,
+  );
+
+  for (const s of strings) {
+    expect(catalog.settings.stringButtonLabel(s).trim().length).toBeGreaterThan(
+      0,
+    );
+    const findParts = catalog.prompt.findFretParts('G#', s);
+    expect(findParts.length).toBeGreaterThan(0);
+    for (const part of findParts) {
+      expect(part.value.trim().length).toBeGreaterThan(0);
+    }
+
+    for (const f of frets) {
+      expect(
+        catalog.readout.positionDetail(s, f).trim().length,
+      ).toBeGreaterThan(0);
+      expect(catalog.fretboard.cellLabel(s, f).trim().length).toBeGreaterThan(
+        0,
+      );
+      const nameParts = catalog.prompt.nameNoteParts(s, f);
+      expect(nameParts.length).toBeGreaterThan(0);
+      for (const part of nameParts) {
+        expect(part.value.trim().length).toBeGreaterThan(0);
+      }
+      expect(
+        catalog.prompt.feedbackFindCorrect('G#', f).trim().length,
+      ).toBeGreaterThan(0);
+    }
+  }
+
+  for (const f of frets) {
+    expect(catalog.settings.fretOption(f).trim().length).toBeGreaterThan(0);
+  }
+}
+
+describe('i18n catalogs', () => {
+  it('keeps en-US and es-MX key trees and value types in exact parity', () => {
+    const enShape = collectShape(enUS);
+    const esShape = collectShape(esMX);
+
+    expect([...esShape.keys()].sort()).toEqual([...enShape.keys()].sort());
+    for (const [key, kind] of enShape) {
+      expect(esShape.get(key), key).toBe(kind);
+    }
+
+    assertNonEmptyCatalog(enUS, 'en-US');
+    assertNonEmptyCatalog(esMX, 'es-MX');
+  });
+
+  it('preserves agreed en-US and es-MX guitar terminology', () => {
+    expect(enUS.audio.engines['karplus-strong'].shortLabel).toBe('Pluck');
+    expect(enUS.audio.engines['clean-tone'].shortLabel).toBe('Tone');
+    expect(enUS.readout.positionDetail(6, 4)).toBe('6th string · Fret 4');
+    expect(enUS.readout.positionDetail(3, 0)).toBe('3rd string · Open');
+    expect(enUS.readout.positionDetail(2, 1)).toBe('2nd string · Fret 1');
+    expect(enUS.readout.positionDetail(1, 0)).toBe('1st string · Open');
+
+    expect(esMX.audio.engines['karplus-strong'].shortLabel).toBe('Cuerda');
+    expect(esMX.audio.engines['clean-tone'].shortLabel).toBe('Tono');
+    expect(esMX.settings.stringButtonLabel(6)).toBe('Cuerda 6');
+    expect(esMX.settings.stringButtonLabel(1)).toBe('Cuerda 1');
+    expect(esMX.readout.positionDetail(6, 4)).toBe('Cuerda 6 · Traste 4');
+    expect(esMX.readout.positionDetail(6, 4)).not.toContain('ª');
+
+    const esFind = esMX.prompt
+      .findFretParts('Sol#', 6)
+      .map((part) => part.value)
+      .join(' ');
+    expect(esFind).toBe('Encuentra Sol# en la Cuerda 6');
+  });
+
+  it('falls back to engine metadata for custom unregistered audio engines', () => {
+    const custom = {
+      id: 'custom-synth',
+      label: 'Custom Synth',
+      shortLabel: 'Synth',
+      description: 'Third-party engine',
+    };
+    expect(getAudioEngineCopy(esMX, custom)).toEqual({
+      label: 'Custom Synth',
+      shortLabel: 'Synth',
+      description: 'Third-party engine',
+    });
+    expect(
+      getAudioEngineCopy(esMX, {
+        id: 'toString',
+        label: 'Safe Fallback',
+        shortLabel: 'Safe',
+        description: 'Prototype key ignored',
+      }),
+    ).toEqual({
+      label: 'Safe Fallback',
+      shortLabel: 'Safe',
+      description: 'Prototype key ignored',
+    });
+  });
+});
+
+describe('i18n resolveLocale & formatters', () => {
+  it('honors explicit overrides and negotiates browser locales cleanly', () => {
+    expect(resolveLocale('en-US', ['es-MX'])).toBe('en-US');
+    expect(resolveLocale('es-MX', ['en-US'])).toBe('es-MX');
+    expect(resolveLocale('auto', ['es-MX'])).toBe('es-MX');
+    expect(resolveLocale('auto', ['es-419'])).toBe('es-MX');
+    expect(resolveLocale('auto', ['es-ES'])).toBe('es-MX');
+    expect(resolveLocale('auto', ['es'])).toBe('es-MX');
+    expect(resolveLocale('auto', ['en-GB'])).toBe('en-US');
+    expect(resolveLocale('auto', ['fr-FR', 'es-AR', 'en-US'])).toBe('es-MX');
+    expect(resolveLocale('auto', ['not_a_valid_tag@@@', 'es'])).toBe('es-MX');
+    expect(resolveLocale('auto', ['ja-JP'])).toBe('en-US');
+    expect(resolveLocale('auto', [])).toBe('en-US');
+  });
+
+  it('formats frequencies and cardinal plurals via Intl', () => {
+    expect(formatFrequencyHz(82.4069, 'en-US')).toBe('82.4 Hz');
+    expect(formatFrequencyHz(82.4069, 'es-MX')).toBe('82.4 Hz');
+    expect(
+      selectPlural(1, 'en-US', { one: '1 note', other: 'many notes' }),
+    ).toBe('1 note');
+    expect(
+      selectPlural(2, 'en-US', { one: '1 note', other: 'many notes' }),
+    ).toBe('many notes');
+  });
+});

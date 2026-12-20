@@ -15,6 +15,7 @@ export type {
   AttemptEvent,
   DrillConfig,
   DrillEvaluation,
+  DrillFeedback,
   DrillMode,
   DrillPrompt,
   FindFretAttemptEvent,

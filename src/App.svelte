@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { AudioPlayer } from '$lib/audio';
+  import type { LocalePreference } from '$lib/i18n';
   import { APP_NAME, formatVersion } from '$lib/meta';
   import {
+    MAX_FRET,
     formatPitchClass,
-    formatPitchClassBoth,
     getNoteAt,
     type FretPosition,
     type NotationSystem,
@@ -19,6 +20,7 @@
     type ActiveDrillMode,
     type AttemptEvent,
     type DrillConfig,
+    type DrillFeedback,
     type DrillMode,
     type DrillPrompt,
     type SessionStats,
@@ -33,19 +35,14 @@
   import Fretboard, { type FretMarker } from './components/Fretboard.svelte';
   import NotePicker from './components/NotePicker.svelte';
   import NoteReadout from './components/NoteReadout.svelte';
-  import PromptHeader, {
-    type FeedbackTone,
-  } from './components/PromptHeader.svelte';
+  import PromptHeader from './components/PromptHeader.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import UpdateToast from './components/UpdateToast.svelte';
+  import { i18n, setLocalePreference } from './state/i18n.svelte';
   import { pwaState } from './state/pwa.svelte';
 
   const AUTO_ADVANCE_MS = 850;
-  const MODES: readonly { readonly id: DrillMode; readonly label: string }[] = [
-    { id: 'explore', label: 'Explore' },
-    { id: 'find-fret', label: 'Find' },
-    { id: 'name-note', label: 'Name' },
-  ];
+  const MODE_IDS: readonly DrillMode[] = ['explore', 'find-fret', 'name-note'];
 
   const versionLabel = formatVersion(__APP_VERSION__);
   const audioPlayer = new AudioPlayer();
@@ -54,10 +51,12 @@
   const validEngineIds = engines.map((engine) => engine.id);
   const initialPrefs = loadPrefs({ validEngineIds, defaultEngineId });
 
+  setLocalePreference(initialPrefs.locale);
   audioPlayer.setEngine(initialPrefs.audioEngineId);
   audioPlayer.setMuted(initialPrefs.muted);
 
   let mode = $state<DrillMode>('explore');
+  let localePreference = $state<LocalePreference>(initialPrefs.locale);
   let notation = $state<NotationSystem>(initialPrefs.notation);
   let drillConfig = $state.raw<DrillConfig>(initialPrefs.drillConfig);
   let selectedPosition = $state.raw<FretPosition | null>(null);
@@ -70,8 +69,7 @@
   let nextPromptId = 1;
   let hadWrongAttempt = $state(false);
   let promptSolved = $state(false);
-  let feedbackText = $state<string | null>(null);
-  let feedbackTone = $state<FeedbackTone>('neutral');
+  let feedback = $state.raw<DrillFeedback | null>(null);
   let drillCorrectPosition = $state.raw<FretPosition | null>(null);
   let drillWrongPosition = $state.raw<FretPosition | null>(null);
   let correctPitchClass = $state<PitchClass | null>(null);
@@ -82,6 +80,7 @@
 
   function persistPrefs(): void {
     savePrefs({
+      locale: localePreference,
       notation,
       drillConfig,
       audioEngineId: activeEngineId,
@@ -222,8 +221,7 @@
     promptStartedMs = performance.now();
     hadWrongAttempt = false;
     promptSolved = false;
-    feedbackText = null;
-    feedbackTone = 'neutral';
+    feedback = null;
     drillCorrectPosition = null;
     drillWrongPosition = null;
     correctPitchClass = null;
@@ -267,8 +265,7 @@
     mode = nextMode;
     if (nextMode === 'explore') {
       currentPrompt = null;
-      feedbackText = null;
-      feedbackTone = 'neutral';
+      feedback = null;
       return;
     }
     startPrompt(nextMode, { playOnStart: nextMode === 'name-note' });
@@ -329,25 +326,21 @@
       drillWrongPosition = null;
       drillCorrectPosition = position;
       stats = updateSessionStats(stats, isFirst);
-      const noteLabel = formatPitchClass(
-        currentPrompt.note.pitchClass,
-        notation,
-        currentPrompt.accidental,
-      );
-      const spot = position.fret === 0 ? 'Open' : `Fret ${position.fret}`;
-      feedbackText = `Correct! ${noteLabel} · ${spot}`;
-      feedbackTone = 'correct';
+      feedback = {
+        kind: 'find-correct',
+        pitchClass: currentPrompt.note.pitchClass,
+        accidental: currentPrompt.accidental,
+        fret: position.fret,
+      };
       scheduleAdvance('find-fret', currentPrompt.key);
     } else {
       hadWrongAttempt = true;
       drillWrongPosition = position;
-      const wrongLabel = formatPitchClass(
-        tappedNote.pitchClass,
-        notation,
-        currentPrompt.accidental,
-      );
-      feedbackText = `That's ${wrongLabel} — try again`;
-      feedbackTone = 'wrong';
+      feedback = {
+        kind: 'find-wrong',
+        pitchClass: tappedNote.pitchClass,
+        accidental: currentPrompt.accidental,
+      };
     }
   }
 
@@ -380,16 +373,20 @@
       correctPitchClass = pitchClass;
       stats = updateSessionStats(stats, isFirst);
       audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
-      feedbackText = `Correct! ${formatPitchClassBoth(pitchClass, notation)}`;
-      feedbackTone = 'correct';
+      feedback = {
+        kind: 'name-correct',
+        pitchClass,
+      };
       scheduleAdvance('name-note', currentPrompt.key);
     } else {
       hadWrongAttempt = true;
       if (!wrongPitchClasses.includes(pitchClass)) {
         wrongPitchClasses = [...wrongPitchClasses, pitchClass];
       }
-      feedbackText = `Not ${formatPitchClassBoth(pitchClass, notation)} — try again`;
-      feedbackTone = 'wrong';
+      feedback = {
+        kind: 'name-wrong',
+        pitchClass,
+      };
     }
   }
 
@@ -413,6 +410,15 @@
     } else if (currentPrompt) {
       audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
     }
+  }
+
+  function handleChangeLocale(nextLocale: LocalePreference): void {
+    if (localePreference === nextLocale) {
+      return;
+    }
+    localePreference = nextLocale;
+    setLocalePreference(nextLocale);
+    persistPrefs();
   }
 
   function handleChangeNotation(nextNotation: NotationSystem): void {
@@ -453,6 +459,8 @@
 
   function handleResetDefaults(): void {
     const defaults = createDefaultPrefs(defaultEngineId);
+    localePreference = defaults.locale;
+    setLocalePreference(defaults.locale);
     notation = defaults.notation;
     drillConfig = defaults.drillConfig;
     activeEngineId = defaults.audioEngineId;
@@ -550,14 +558,18 @@
       </div>
 
       <div class="topbar-actions">
-        <div class="notation-toggle" role="group" aria-label="Notation system">
+        <div
+          class="notation-toggle"
+          role="group"
+          aria-label={i18n.messages.topbar.notationGroupLabel}
+        >
           <button
             type="button"
             class="toggle-btn"
             aria-pressed={notation === 'english'}
             onclick={() => handleChangeNotation('english')}
           >
-            EN
+            {i18n.messages.topbar.notationEnglish}
           </button>
           <button
             type="button"
@@ -565,14 +577,14 @@
             aria-pressed={notation === 'solfege'}
             onclick={() => handleChangeNotation('solfege')}
           >
-            Solfège
+            {i18n.messages.topbar.notationSolfege}
           </button>
         </div>
 
         <button
           type="button"
           class="settings-btn"
-          aria-label="Settings"
+          aria-label={i18n.messages.topbar.settingsLabel}
           aria-haspopup="dialog"
           aria-expanded={settingsOpen}
           onclick={handleOpenSettings}
@@ -598,30 +610,37 @@
     </header>
 
     <div class="desktop-intro">
-      <p class="tagline">Learn every note on the guitar fretboard</p>
-      <ul class="status-pills" aria-label="App status">
+      <p class="tagline">{i18n.messages.intro.tagline}</p>
+      <ul class="status-pills" aria-label={i18n.messages.intro.statusLabel}>
         {#if pwaState.offlineReady}
           <li class="pill pill-success">
             <span class="dot" aria-hidden="true"></span>
-            Offline-ready PWA
+            {i18n.messages.intro.offlineReady}
           </li>
         {/if}
         <li class="pill">
-          Standard tuning · {drillConfig.minFret}–{drillConfig.maxFret}
+          {i18n.messages.intro.tuningRange(
+            mode === 'explore' ? 0 : drillConfig.minFret,
+            mode === 'explore' ? MAX_FRET : drillConfig.maxFret,
+          )}
         </li>
       </ul>
     </div>
 
     <div class="controls-row">
-      <div class="mode-toggle" role="group" aria-label="Practice mode">
-        {#each MODES as item (item.id)}
+      <div
+        class="mode-toggle"
+        role="group"
+        aria-label={i18n.messages.modes.groupLabel}
+      >
+        {#each MODE_IDS as id (id)}
           <button
             type="button"
             class="mode-btn"
-            aria-pressed={mode === item.id}
-            onclick={() => handleSelectMode(item.id)}
+            aria-pressed={mode === id}
+            onclick={() => handleSelectMode(id)}
           >
-            {item.label}
+            {i18n.messages.modes.labels[id]}
           </button>
         {/each}
       </div>
@@ -648,8 +667,7 @@
         prompt={currentPrompt}
         {notation}
         {stats}
-        {feedbackText}
-        {feedbackTone}
+        {feedback}
         {muted}
         onPlayPrompt={mode === 'name-note' ? handleReplay : undefined}
         onSkip={handleSkip}
@@ -666,7 +684,10 @@
     {/if}
   </div>
 
-  <section class="board-stage" aria-label="Interactive fretboard">
+  <section
+    class="board-stage"
+    aria-label={i18n.messages.fretboard.sectionLabel}
+  >
     <Fretboard
       {markers}
       {highlightedString}
@@ -679,6 +700,7 @@
 
 <SettingsDialog
   open={settingsOpen}
+  {localePreference}
   {notation}
   {drillConfig}
   {engines}
@@ -687,6 +709,7 @@
   {versionLabel}
   buildSha={__BUILD_SHA__}
   onClose={handleCloseSettings}
+  onChangeLocale={handleChangeLocale}
   onChangeNotation={handleChangeNotation}
   onChangeDrillConfig={handleChangeDrillConfig}
   onSelectEngine={handleSelectEngine}
@@ -826,7 +849,7 @@
     font-size: 0.74rem;
     font-weight: 600;
     line-height: 1;
-    padding: 0.38rem 0.62rem;
+    padding: 0.38rem 0.48rem;
     cursor: pointer;
     touch-action: manipulation;
     transition:
@@ -843,11 +866,15 @@
     }
   }
 
+  .toggle-btn {
+    padding: 0.38rem 0.54rem;
+  }
+
   .controls-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.35rem;
+    gap: 0.25rem;
   }
 
   .desktop-intro {
@@ -909,6 +936,11 @@
 
     h1 {
       font-size: 1.85rem;
+    }
+
+    .toggle-btn,
+    .mode-btn {
+      padding: 0.38rem 0.62rem;
     }
 
     .controls-row {

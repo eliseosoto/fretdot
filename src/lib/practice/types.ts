@@ -74,6 +74,27 @@ export interface NameNoteAttemptEvent extends BaseAttemptEvent {
 
 export type AttemptEvent = FindFretAttemptEvent | NameNoteAttemptEvent;
 
+export type DrillFeedback =
+  | {
+      readonly kind: 'find-correct';
+      readonly pitchClass: PitchClass;
+      readonly accidental: AccidentalPreference;
+      readonly fret: number;
+    }
+  | {
+      readonly kind: 'find-wrong';
+      readonly pitchClass: PitchClass;
+      readonly accidental: AccidentalPreference;
+    }
+  | {
+      readonly kind: 'name-correct';
+      readonly pitchClass: PitchClass;
+    }
+  | {
+      readonly kind: 'name-wrong';
+      readonly pitchClass: PitchClass;
+    };
+
 export interface SessionStats {
   readonly completed: number;
   readonly firstTryCorrect: number;

@@ -5,6 +5,7 @@
     type NotationSystem,
     type PitchClass,
   } from '$lib/music';
+  import { i18n } from '../state/i18n.svelte';
 
   interface Props {
     notation: NotationSystem;
@@ -52,7 +53,7 @@
   </button>
 {/snippet}
 
-<div class="picker" role="group" aria-label="Choose note name">
+<div class="picker" role="group" aria-label={i18n.messages.picker.groupLabel}>
   {#each PITCH_CLASSES as pc (pc)}
     {@render noteKey(pc, stateFor(pc))}
   {/each}

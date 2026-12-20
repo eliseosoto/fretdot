@@ -31,6 +31,7 @@ describe('storage/prefs', () => {
   it('round-trips valid prefs through storage', () => {
     const storage = createMemoryStorage();
     const custom = {
+      locale: 'es-MX' as const,
       notation: 'solfege' as const,
       drillConfig: {
         strings: [6, 5, 4] as const,
@@ -65,6 +66,7 @@ describe('storage/prefs', () => {
   it('normalizes invalid fields, clamps frets, orders strings, and rejects unknown engines', () => {
     const normalized = normalizePrefs(
       {
+        locale: 'fr-FR',
         notation: 'german',
         drillConfig: {
           strings: [1, 99, 6, 1, 3],
@@ -82,6 +84,7 @@ describe('storage/prefs', () => {
     );
 
     expect(normalized).toEqual({
+      locale: 'auto',
       notation: 'english',
       drillConfig: {
         strings: [6, 3, 1],
@@ -92,6 +95,12 @@ describe('storage/prefs', () => {
       audioEngineId: KARPLUS_STRONG_ID,
       muted: false,
     });
+  });
+
+  it('keeps Letter notation default even when stored locale is es-MX without notation', () => {
+    const normalized = normalizePrefs({ locale: 'es-MX' });
+    expect(normalized.locale).toBe('es-MX');
+    expect(normalized.notation).toBe('english');
   });
 
   it('falls back to all strings when stored strings array is empty', () => {

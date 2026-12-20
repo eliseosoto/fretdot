@@ -186,4 +186,68 @@ describe('App', () => {
       spy.mockRestore();
     }
   });
+
+  it('switches UI to es-MX while keeping Letter notation default and updates active prompts live', async () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Español (MX)' }),
+      );
+
+      expect(document.documentElement.lang).toBe('es-MX');
+      const stored = JSON.parse(
+        window.localStorage.getItem('fretdot:prefs:v1') ?? '{}',
+      );
+      expect(stored.locale).toBe('es-MX');
+      expect(stored.notation).toBe('english');
+
+      expect(screen.getByRole('dialog', { name: 'Ajustes' })).toBeVisible();
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Cerrar ajustes' }),
+      );
+
+      expect(
+        screen.getByRole('button', { name: 'Explorar' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Buscar' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(
+        screen.getByRole('button', { name: 'Nombrar' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Cuerda' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Tono' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'C, D, E' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+
+      expect(
+        screen.getByRole('region', { name: 'Ejercicio de práctica' }),
+      ).toHaveTextContent('Encuentra G en la Cuerda 6');
+
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Cuerda 6, traste 3' }),
+      );
+      expect(
+        screen.getByRole('region', { name: 'Ejercicio de práctica' }),
+      ).toHaveTextContent('¡Correcto!');
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Ajustes' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Restablecer' }),
+      );
+      expect(document.documentElement.lang).toBe('en-US');
+      expect(screen.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

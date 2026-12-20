@@ -13,6 +13,7 @@ describe('SettingsDialog', () => {
   it('renders all preference sections and version info when open', () => {
     render(SettingsDialog, {
       open: true,
+      localePreference: 'auto',
       notation: 'english',
       drillConfig: DEFAULT_DRILL_CONFIG,
       engines: ENGINES,
@@ -21,6 +22,7 @@ describe('SettingsDialog', () => {
       versionLabel: 'v0.1.0',
       buildSha: 'abc1234',
       onClose: vi.fn(),
+      onChangeLocale: vi.fn(),
       onChangeNotation: vi.fn(),
       onChangeDrillConfig: vi.fn(),
       onSelectEngine: vi.fn(),
@@ -33,6 +35,9 @@ describe('SettingsDialog', () => {
     expect(screen.getByText(FIRST_ENGINE.label)).toBeInTheDocument();
     expect(screen.getByText(FIRST_ENGINE.description)).toBeInTheDocument();
     expect(
+      screen.getByRole('group', { name: 'Interface language' }),
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole('button', { name: 'Reset defaults' }),
     ).toBeVisible();
   });
@@ -41,6 +46,7 @@ describe('SettingsDialog', () => {
     const onChangeDrillConfig = vi.fn();
     render(SettingsDialog, {
       open: true,
+      localePreference: 'auto',
       notation: 'english',
       drillConfig: { ...DEFAULT_DRILL_CONFIG, strings: [6] },
       engines: ENGINES,
@@ -49,6 +55,7 @@ describe('SettingsDialog', () => {
       versionLabel: 'v0.1.0',
       buildSha: 'dev',
       onClose: vi.fn(),
+      onChangeLocale: vi.fn(),
       onChangeNotation: vi.fn(),
       onChangeDrillConfig,
       onSelectEngine: vi.fn(),
@@ -72,6 +79,7 @@ describe('SettingsDialog', () => {
     };
     render(SettingsDialog, {
       open: true,
+      localePreference: 'auto',
       notation: 'english',
       drillConfig: config,
       engines: ENGINES,
@@ -80,6 +88,7 @@ describe('SettingsDialog', () => {
       versionLabel: 'v0.1.0',
       buildSha: 'dev',
       onClose: vi.fn(),
+      onChangeLocale: vi.fn(),
       onChangeNotation: vi.fn(),
       onChangeDrillConfig,
       onSelectEngine: vi.fn(),
@@ -97,13 +106,15 @@ describe('SettingsDialog', () => {
     );
   });
 
-  it('adjusts maxFret when minFret moves above it and handles reset/close/native close event', async () => {
+  it('adjusts maxFret when minFret moves above it and handles language, reset, close, and native close event', async () => {
     const onChangeDrillConfig = vi.fn();
+    const onChangeLocale = vi.fn();
     const onResetDefaults = vi.fn();
     const onClose = vi.fn();
 
     render(SettingsDialog, {
       open: true,
+      localePreference: 'auto',
       notation: 'english',
       drillConfig: { ...DEFAULT_DRILL_CONFIG, minFret: 2, maxFret: 5 },
       engines: ENGINES,
@@ -112,12 +123,16 @@ describe('SettingsDialog', () => {
       versionLabel: 'v0.1.0',
       buildSha: 'dev',
       onClose,
+      onChangeLocale,
       onChangeNotation: vi.fn(),
       onChangeDrillConfig,
       onSelectEngine: vi.fn(),
       onToggleMute: vi.fn(),
       onResetDefaults,
     });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Español (MX)' }));
+    expect(onChangeLocale).toHaveBeenCalledWith('es-MX');
 
     await fireEvent.change(screen.getByLabelText('From fret'), {
       target: { value: '8' },

@@ -8,6 +8,7 @@
     type FretPosition,
     type GuitarStringNumber,
   } from '$lib/music';
+  import { i18n } from '../state/i18n.svelte';
 
   export type MarkerTone = 'accent' | 'target' | 'correct' | 'wrong';
 
@@ -87,9 +88,7 @@
   }
 
   function cellLabel(stringNumber: GuitarStringNumber, fret: number): string {
-    return fret === 0
-      ? `String ${stringNumber}, open`
-      : `String ${stringNumber}, fret ${fret}`;
+    return i18n.messages.fretboard.cellLabel(stringNumber, fret);
   }
 
   let neckEl = $state<HTMLDivElement | null>(null);
@@ -199,7 +198,7 @@
   class="fretboard"
   style:--fret-count={maxFret}
   role="group"
-  aria-label="Guitar fretboard"
+  aria-label={i18n.messages.fretboard.groupLabel}
 >
   <div class="header-spacer" aria-hidden="true"></div>
   <div class="string-headers" aria-hidden="true">

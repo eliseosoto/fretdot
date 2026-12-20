@@ -14,6 +14,7 @@ vi.mock('virtual:pwa-register', () => ({
 }));
 
 import UpdateToast from '../../src/components/UpdateToast.svelte';
+import { setLocalePreference } from '../../src/state/i18n.svelte';
 import { dismissUpdate, initPwa } from '../../src/state/pwa.svelte';
 
 describe('UpdateToast', () => {
@@ -29,6 +30,19 @@ describe('UpdateToast', () => {
     expect(toast).toHaveAttribute('data-open', 'false');
     // Svelte 5 sets the DOM `inert` property directly; jsdom does not reflect it to an attribute.
     expect(toast.inert).toBe(true);
+  });
+
+  it('renders localized es-MX copy when locale is switched', () => {
+    setLocalePreference('es-MX');
+    render(UpdateToast);
+    const toast = screen.getByRole('status', { hidden: true });
+    expect(toast).toHaveTextContent('Nueva versión disponible');
+    expect(
+      screen.getByRole('button', { name: 'Recargar', hidden: true }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Descartar', hidden: true }),
+    ).toBeInTheDocument();
   });
 
   it('opens on update, defers while modalOpen is true, calls updateSW on Reload, and dismisses cleanly', async () => {

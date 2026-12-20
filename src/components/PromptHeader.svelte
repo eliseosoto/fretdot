@@ -1,10 +1,11 @@
 <script lang="ts">
   import {
     formatPitchClass,
-    formatStringOrdinal,
+    formatPitchClassBoth,
     type NotationSystem,
   } from '$lib/music';
-  import type { DrillPrompt, SessionStats } from '$lib/practice';
+  import type { DrillFeedback, DrillPrompt, SessionStats } from '$lib/practice';
+  import { i18n } from '../state/i18n.svelte';
 
   export type FeedbackTone = 'neutral' | 'correct' | 'wrong';
 
@@ -12,8 +13,7 @@
     prompt: DrillPrompt;
     notation: NotationSystem;
     stats: SessionStats;
-    feedbackText: string | null;
-    feedbackTone: FeedbackTone;
+    feedback: DrillFeedback | null;
     muted?: boolean;
     onPlayPrompt?: () => void;
     onSkip: () => void;
@@ -23,8 +23,7 @@
     prompt,
     notation,
     stats,
-    feedbackText,
-    feedbackTone,
+    feedback,
     muted = false,
     onPlayPrompt,
     onSkip,
@@ -34,34 +33,71 @@
     formatPitchClass(prompt.note.pitchClass, notation, prompt.accidental),
   );
 
-  const stringLabel = $derived(
-    `${formatStringOrdinal(prompt.position.stringNumber)} string`,
+  const questionParts = $derived(
+    prompt.mode === 'find-fret'
+      ? i18n.messages.prompt.findFretParts(
+          targetNoteLabel,
+          prompt.position.stringNumber,
+        )
+      : i18n.messages.prompt.nameNoteParts(
+          prompt.position.stringNumber,
+          prompt.position.fret,
+        ),
   );
 
-  const fretLabel = $derived(
-    prompt.position.fret === 0 ? 'Open' : `Fret ${prompt.position.fret}`,
-  );
+  const feedbackTone = $derived.by<FeedbackTone>(() => {
+    if (!feedback) {
+      return 'neutral';
+    }
+    return feedback.kind === 'find-correct' || feedback.kind === 'name-correct'
+      ? 'correct'
+      : 'wrong';
+  });
+
+  const feedbackText = $derived.by<string | null>(() => {
+    if (!feedback) {
+      return null;
+    }
+    switch (feedback.kind) {
+      case 'find-correct':
+        return i18n.messages.prompt.feedbackFindCorrect(
+          formatPitchClass(feedback.pitchClass, notation, feedback.accidental),
+          feedback.fret,
+        );
+      case 'find-wrong':
+        return i18n.messages.prompt.feedbackFindWrong(
+          formatPitchClass(feedback.pitchClass, notation, feedback.accidental),
+        );
+      case 'name-correct':
+        return i18n.messages.prompt.feedbackNameCorrect(
+          formatPitchClassBoth(feedback.pitchClass, notation),
+        );
+      case 'name-wrong':
+        return i18n.messages.prompt.feedbackNameWrong(
+          formatPitchClassBoth(feedback.pitchClass, notation),
+        );
+    }
+  });
 </script>
 
 <section
   class="prompt-card"
   data-tone={feedbackTone}
-  aria-label="Practice prompt"
+  aria-label={i18n.messages.prompt.sectionLabel}
 >
   <div class="prompt-main">
     <div class="question-row" aria-live="polite" aria-atomic="true">
-      {#if prompt.mode === 'find-fret'}
-        <p class="question">
-          Find
-          <strong class="target-pill">{targetNoteLabel}</strong>
-          on the <span class="emphasis">{stringLabel}</span>
-        </p>
-      {:else}
-        <p class="question">
-          Name note:
-          <span class="emphasis">{stringLabel} · {fretLabel}</span>
-        </p>
-      {/if}
+      <p class="question">
+        {#each questionParts as part, index (index)}
+          {index > 0 ? ' ' : ''}{#if part.kind === 'note'}<strong
+              class="target-pill"
+            >
+              {part.value}
+            </strong>{:else if part.kind === 'emphasis'}<span class="emphasis">
+              {part.value}
+            </span>{:else}{part.value}{/if}
+        {/each}
+      </p>
     </div>
 
     <div class="meta-row">
@@ -69,16 +105,23 @@
         {#if feedbackText}
           {feedbackText}
         {:else if prompt.mode === 'find-fret'}
-          Tap the fret or open string below
+          {i18n.messages.prompt.findHint}
         {:else}
-          Pick the matching note name
+          {i18n.messages.prompt.nameHint}
         {/if}
       </p>
 
-      <div class="stats" aria-label="Session score">
-        <span class="stat-pill">{stats.firstTryCorrect}/{stats.completed}</span>
+      <div class="stats" aria-label={i18n.messages.prompt.scoreLabel}>
+        <span class="stat-pill">
+          {i18n.messages.prompt.scoreRatio(
+            stats.firstTryCorrect,
+            stats.completed,
+          )}
+        </span>
         {#if stats.streak >= 2}
-          <span class="stat-pill stat-streak">×{stats.streak}</span>
+          <span class="stat-pill stat-streak">
+            {i18n.messages.prompt.streak(stats.streak)}
+          </span>
         {/if}
       </div>
     </div>
@@ -89,7 +132,7 @@
       <button
         type="button"
         class="action-btn play-btn"
-        aria-label="Play target note"
+        aria-label={i18n.messages.prompt.playTargetLabel}
         disabled={muted}
         onclick={onPlayPrompt}
       >
@@ -104,7 +147,9 @@
         </svg>
       </button>
     {/if}
-    <button type="button" class="action-btn" onclick={onSkip}>Skip</button>
+    <button type="button" class="action-btn" onclick={onSkip}>
+      {i18n.messages.prompt.skip}
+    </button>
   </div>
 </section>
 
@@ -177,6 +222,7 @@
   }
 
   .feedback {
+    min-width: 0;
     font-size: 0.76rem;
     line-height: 1.2;
     color: var(--color-text-muted);

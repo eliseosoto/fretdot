@@ -1,4 +1,5 @@
 import { KARPLUS_STRONG_ID } from '$lib/audio';
+import { isLocalePreference, type LocalePreference } from '$lib/i18n';
 import { storageKey } from '$lib/meta';
 import {
   MAX_FRET,
@@ -16,6 +17,7 @@ import {
 export const PREFS_STORAGE_KEY = storageKey('prefs:v1');
 
 export interface UserPrefs {
+  readonly locale: LocalePreference;
   readonly notation: NotationSystem;
   readonly drillConfig: DrillConfig;
   readonly audioEngineId: string;
@@ -85,6 +87,7 @@ export function createDefaultPrefs(
   defaultEngineId: string = KARPLUS_STRONG_ID,
 ): UserPrefs {
   return {
+    locale: 'auto',
     notation: 'english',
     drillConfig: {
       strings: [...DEFAULT_DRILL_CONFIG.strings],
@@ -158,6 +161,11 @@ export function normalizePrefs(
     return defaults;
   }
 
+  const rawLocale = ownProperty(raw, 'locale');
+  const locale: LocalePreference = isLocalePreference(rawLocale)
+    ? rawLocale
+    : defaults.locale;
+
   const rawNotation = ownProperty(raw, 'notation');
   const notation: NotationSystem = isNotationSystem(rawNotation)
     ? rawNotation
@@ -181,6 +189,7 @@ export function normalizePrefs(
   const muted = typeof rawMuted === 'boolean' ? rawMuted : defaults.muted;
 
   return {
+    locale,
     notation,
     drillConfig,
     audioEngineId,

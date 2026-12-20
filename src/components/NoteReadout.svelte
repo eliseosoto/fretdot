@@ -1,11 +1,11 @@
 <script lang="ts">
   import {
-    formatFrequency,
+    MAX_FRET,
     formatPitchClassBoth,
-    formatStringOrdinal,
     type NotationSystem,
     type ResolvedNote,
   } from '$lib/music';
+  import { i18n } from '../state/i18n.svelte';
 
   interface Props {
     selectedNote: ResolvedNote | null;
@@ -29,26 +29,24 @@
       : null,
   );
 
-  const positionDetail = $derived.by(() => {
-    if (!selectedNote) {
-      return null;
-    }
-    const stringLabel = `${formatStringOrdinal(selectedNote.position.stringNumber)} string`;
-    const fretLabel =
-      selectedNote.position.fret === 0
-        ? 'Open'
-        : `Fret ${selectedNote.position.fret}`;
-    return `${stringLabel} · ${fretLabel}`;
-  });
+  const positionDetail = $derived(
+    selectedNote
+      ? i18n.messages.readout.positionDetail(
+          selectedNote.position.stringNumber,
+          selectedNote.position.fret,
+        )
+      : null,
+  );
 </script>
 
-<section class="readout" aria-label="Selected note">
+<section class="readout" aria-label={i18n.messages.readout.sectionLabel}>
   {#if selectedNote && noteTitle && positionDetail}
     <div class="readout-main" aria-live="polite" aria-atomic="true">
       <div class="note-line">
         <span class="note-name">{noteTitle}</span>
         <span class="meta-pill">
-          Octave {selectedNote.octave} · {formatFrequency(
+          {i18n.messages.readout.octaveAndFrequency(
+            selectedNote.octave,
             selectedNote.frequencyHz,
           )}
         </span>
@@ -60,7 +58,7 @@
         <button
           type="button"
           class="action-btn replay-btn"
-          aria-label="Replay note"
+          aria-label={i18n.messages.readout.replayLabel}
           disabled={muted}
           onclick={onReplay}
         >
@@ -79,17 +77,19 @@
         <button
           type="button"
           class="action-btn"
-          aria-label="Clear selected note"
+          aria-label={i18n.messages.readout.clearLabel}
           onclick={onClear}
         >
-          Clear
+          {i18n.messages.readout.clear}
         </button>
       {/if}
     </div>
   {:else}
     <div class="readout-main">
-      <p class="placeholder-title">Tap any open string or fret</p>
-      <p class="position-line">Standard tuning · Frets 0–12</p>
+      <p class="placeholder-title">{i18n.messages.readout.emptyTitle}</p>
+      <p class="position-line">
+        {i18n.messages.readout.emptySubtitle(0, MAX_FRET)}
+      </p>
     </div>
   {/if}
 </section>

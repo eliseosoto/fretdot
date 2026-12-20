@@ -2,6 +2,13 @@
   import type { Attachment } from 'svelte/attachments';
   import type { AudioEngineInfo } from '$lib/audio';
   import {
+    LOCALE_AUTONYMS,
+    LOCALE_FULL_AUTONYMS,
+    SUPPORTED_LOCALES,
+    getAudioEngineCopy,
+    type LocalePreference,
+  } from '$lib/i18n';
+  import {
     MAX_FRET,
     STANDARD_TUNING,
     type GuitarStringNumber,
@@ -12,9 +19,11 @@
     type AccidentalFilter,
     type DrillConfig,
   } from '$lib/practice';
+  import { i18n } from '../state/i18n.svelte';
 
   interface Props {
     open: boolean;
+    localePreference: LocalePreference;
     notation: NotationSystem;
     drillConfig: DrillConfig;
     engines: readonly AudioEngineInfo[];
@@ -23,6 +32,7 @@
     versionLabel: string;
     buildSha: string;
     onClose: () => void;
+    onChangeLocale: (locale: LocalePreference) => void;
     onChangeNotation: (notation: NotationSystem) => void;
     onChangeDrillConfig: (config: DrillConfig) => void;
     onSelectEngine: (id: string) => void;
@@ -32,6 +42,7 @@
 
   let {
     open,
+    localePreference,
     notation,
     drillConfig,
     engines,
@@ -40,6 +51,7 @@
     versionLabel,
     buildSha,
     onClose,
+    onChangeLocale,
     onChangeNotation,
     onChangeDrillConfig,
     onSelectEngine,
@@ -48,18 +60,19 @@
   }: Props = $props();
 
   const FRET_OPTIONS = Array.from({ length: MAX_FRET + 1 }, (_, i) => i);
-  const ACCIDENTAL_OPTIONS: readonly {
-    readonly id: AccidentalFilter;
-    readonly label: string;
-  }[] = [
-    { id: 'all', label: 'All' },
-    { id: 'natural', label: 'Natural' },
-    { id: 'sharp', label: 'Sharp #' },
-    { id: 'flat', label: 'Flat ♭' },
+  const ACCIDENTAL_IDS: readonly AccidentalFilter[] = [
+    'all',
+    'natural',
+    'sharp',
+    'flat',
   ];
 
-  let rangeNotice = $state<string | null>(null);
+  let rangeNoticeActive = $state(false);
   let pointerDownOutside = false;
+
+  function engineCopy(engine: AudioEngineInfo) {
+    return getAudioEngineCopy(i18n.messages, engine);
+  }
 
   const syncDialog: Attachment<HTMLDialogElement> = (el) => {
     if (open) {
@@ -109,11 +122,11 @@
 
   function applyDrillConfig(next: DrillConfig): void {
     if (resolveCandidateNotes(next).length === 0) {
-      rangeNotice = 'No natural notes in that range — showing All.';
+      rangeNoticeActive = true;
       onChangeDrillConfig({ ...next, accidentals: 'all' });
       return;
     }
-    rangeNotice = null;
+    rangeNoticeActive = false;
     onChangeDrillConfig(next);
   }
 
@@ -148,7 +161,7 @@
   }
 
   function handleClose(): void {
-    rangeNotice = null;
+    rangeNoticeActive = false;
     onClose();
   }
 
@@ -174,7 +187,7 @@
   }
 
   function handleDialogClose(): void {
-    rangeNotice = null;
+    rangeNoticeActive = false;
     if (open) {
       onClose();
     }
@@ -186,7 +199,7 @@
   }
 
   function handleReset(): void {
-    rangeNotice = null;
+    rangeNoticeActive = false;
     onResetDefaults();
   }
 </script>
@@ -204,11 +217,11 @@
 >
   <div class="dialog-shell">
     <header class="dialog-header">
-      <h2 id="settings-title">Settings</h2>
+      <h2 id="settings-title">{i18n.messages.settings.title}</h2>
       <button
         type="button"
         class="icon-btn"
-        aria-label="Close settings"
+        aria-label={i18n.messages.settings.closeLabel}
         onclick={handleClose}
       >
         <svg
@@ -231,16 +244,22 @@
     <div class="dialog-body">
       <section class="section" aria-labelledby="settings-notation-label">
         <div class="section-head">
-          <h3 id="settings-notation-label">Notation</h3>
+          <h3 id="settings-notation-label">
+            {i18n.messages.settings.notation}
+          </h3>
         </div>
-        <div class="segmented" role="group" aria-label="Notation system">
+        <div
+          class="segmented"
+          role="group"
+          aria-label={i18n.messages.settings.notationGroupLabel}
+        >
           <button
             type="button"
             class="seg-btn"
             aria-pressed={notation === 'english'}
             onclick={() => onChangeNotation('english')}
           >
-            EN (C, D, E)
+            {i18n.messages.settings.notationEnglish}
           </button>
           <button
             type="button"
@@ -248,15 +267,55 @@
             aria-pressed={notation === 'solfege'}
             onclick={() => onChangeNotation('solfege')}
           >
-            Solfège (Do, Re, Mi)
+            {i18n.messages.settings.notationSolfege}
           </button>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="settings-language-label">
+        <div class="section-head">
+          <h3 id="settings-language-label">
+            {i18n.messages.settings.language}
+          </h3>
+          {#if localePreference === 'auto'}
+            <span class="meta-hint">{LOCALE_FULL_AUTONYMS[i18n.locale]}</span>
+          {/if}
+        </div>
+        <div
+          class="segmented segmented-3"
+          role="group"
+          aria-label={i18n.messages.settings.languageGroupLabel}
+        >
+          <button
+            type="button"
+            class="seg-btn"
+            aria-pressed={localePreference === 'auto'}
+            onclick={() => onChangeLocale('auto')}
+          >
+            {i18n.messages.settings.languageAuto}
+          </button>
+          {#each SUPPORTED_LOCALES as localeId (localeId)}
+            <button
+              type="button"
+              class="seg-btn"
+              lang={localeId}
+              aria-pressed={localePreference === localeId}
+              onclick={() => onChangeLocale(localeId)}
+            >
+              {LOCALE_AUTONYMS[localeId]}
+            </button>
+          {/each}
         </div>
       </section>
 
       <section class="section" aria-labelledby="settings-strings-label">
         <div class="section-head">
-          <h3 id="settings-strings-label">Active strings</h3>
-          <span class="meta-hint">Drills only · min 1</span>
+          <h3 id="settings-strings-label">
+            {i18n.messages.settings.activeStrings}
+          </h3>
+          <span class="meta-hint">
+            {i18n.messages.settings.activeStringsHint}
+          </span>
         </div>
         {#snippet stringToggle(
           stringNumber: GuitarStringNumber,
@@ -267,14 +326,18 @@
             type="button"
             class="string-btn"
             aria-pressed={isSelected}
-            aria-label={`String ${stringNumber}`}
+            aria-label={i18n.messages.settings.stringButtonLabel(stringNumber)}
             disabled={isOnlySelected}
             onclick={() => handleToggleString(stringNumber)}
           >
             {stringNumber}
           </button>
         {/snippet}
-        <div class="strings-row" role="group" aria-label="Active drill strings">
+        <div
+          class="strings-row"
+          role="group"
+          aria-label={i18n.messages.settings.activeStringsGroupLabel}
+        >
           {#each STANDARD_TUNING as spec (spec.stringNumber)}
             {@render stringToggle(
               spec.stringNumber,
@@ -288,14 +351,17 @@
 
       <section class="section" aria-labelledby="settings-frets-label">
         <div class="section-head">
-          <h3 id="settings-frets-label">Fret range</h3>
+          <h3 id="settings-frets-label">{i18n.messages.settings.fretRange}</h3>
           <span class="meta-pill">
-            {drillConfig.minFret}–{drillConfig.maxFret}
+            {i18n.messages.settings.fretRangePill(
+              drillConfig.minFret,
+              drillConfig.maxFret,
+            )}
           </span>
         </div>
         <div class="range-grid">
           <label class="field">
-            <span class="field-label">From fret</span>
+            <span class="field-label">{i18n.messages.settings.fromFret}</span>
             <select
               class="select"
               value={drillConfig.minFret}
@@ -303,13 +369,13 @@
             >
               {#each FRET_OPTIONS as fret (fret)}
                 <option value={fret}>
-                  {fret === 0 ? '0 (Open)' : `Fret ${fret}`}
+                  {i18n.messages.settings.fretOption(fret)}
                 </option>
               {/each}
             </select>
           </label>
           <label class="field">
-            <span class="field-label">To fret</span>
+            <span class="field-label">{i18n.messages.settings.toFret}</span>
             <select
               class="select"
               value={drillConfig.maxFret}
@@ -317,7 +383,7 @@
             >
               {#each FRET_OPTIONS as fret (fret)}
                 <option value={fret}>
-                  {fret === 0 ? '0 (Open)' : `Fret ${fret}`}
+                  {i18n.messages.settings.fretOption(fret)}
                 </option>
               {/each}
             </select>
@@ -327,42 +393,54 @@
 
       <section class="section" aria-labelledby="settings-accidentals-label">
         <div class="section-head">
-          <h3 id="settings-accidentals-label">Accidentals</h3>
+          <h3 id="settings-accidentals-label">
+            {i18n.messages.settings.accidentals}
+          </h3>
         </div>
         <div
           class="accidentals-grid"
           role="group"
-          aria-label="Accidentals filter"
+          aria-label={i18n.messages.settings.accidentalsGroupLabel}
         >
-          {#each ACCIDENTAL_OPTIONS as option (option.id)}
+          {#each ACCIDENTAL_IDS as id (id)}
             <button
               type="button"
               class="seg-btn"
-              aria-pressed={drillConfig.accidentals === option.id}
-              onclick={() => handleSelectAccidentals(option.id)}
+              aria-pressed={drillConfig.accidentals === id}
+              onclick={() => handleSelectAccidentals(id)}
             >
-              {option.label}
+              {i18n.messages.settings.accidentalLabels[id]}
             </button>
           {/each}
         </div>
-        {#if rangeNotice}
-          <p class="notice" role="status">{rangeNotice}</p>
+        {#if rangeNoticeActive}
+          <p class="notice" role="status">
+            {i18n.messages.settings.noNaturalNotesNotice}
+          </p>
         {/if}
       </section>
 
       <section class="section" aria-labelledby="settings-audio-label">
         <div class="section-head">
-          <h3 id="settings-audio-label">Audio engine</h3>
+          <h3 id="settings-audio-label">
+            {i18n.messages.settings.audioEngine}
+          </h3>
           <button
             type="button"
             class="mute-pill"
             aria-pressed={muted}
             onclick={onToggleMute}
           >
-            {muted ? 'Muted' : 'Sound on'}
+            {muted
+              ? i18n.messages.settings.muted
+              : i18n.messages.settings.soundOn}
           </button>
         </div>
-        <div class="engine-list" role="group" aria-label="Choose audio engine">
+        <div
+          class="engine-list"
+          role="group"
+          aria-label={i18n.messages.settings.chooseAudioEngineLabel}
+        >
           {#each engines as engine (engine.id)}
             <button
               type="button"
@@ -370,8 +448,8 @@
               aria-pressed={engine.id === activeEngineId}
               onclick={() => onSelectEngine(engine.id)}
             >
-              <span class="engine-title">{engine.label}</span>
-              <span class="engine-desc">{engine.description}</span>
+              <span class="engine-title">{engineCopy(engine).label}</span>
+              <span class="engine-desc">{engineCopy(engine).description}</span>
             </button>
           {/each}
         </div>
@@ -380,13 +458,13 @@
 
     <footer class="dialog-footer">
       <div class="about">
-        <span class="about-label">Build</span>
+        <span class="about-label">{i18n.messages.settings.buildLabel}</span>
         <span class="about-value selectable">
           {versionLabel} · {buildSha}
         </span>
       </div>
       <button type="button" class="reset-btn" onclick={handleReset}>
-        Reset defaults
+        {i18n.messages.settings.resetDefaults}
       </button>
     </footer>
   </div>
@@ -397,7 +475,7 @@
     padding: 0;
     margin: auto;
     width: min(calc(100% - 1.5rem), 26rem);
-    max-height: min(calc(100dvh - 2rem), 42rem);
+    max-height: min(calc(100dvh - 2rem), 46rem);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface-elevated);
@@ -497,7 +575,7 @@
     padding: var(--space-4);
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: 0.85rem;
     overflow-y: auto;
   }
 
@@ -547,6 +625,10 @@
     border-radius: var(--radius-md);
     background: var(--color-surface);
     border: 1px solid var(--color-border-subtle);
+  }
+
+  .segmented-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .accidentals-grid {
