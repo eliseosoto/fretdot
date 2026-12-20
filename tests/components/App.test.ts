@@ -250,4 +250,80 @@ describe('App', () => {
       spy.mockRestore();
     }
   });
+
+  it('silently records first-attempt Find and Name outcomes and preserves progress on Reset defaults', async () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      render(App);
+
+      // Find mode: 0.05 * 78 -> String 6, fret 3 = G. Miss first, then retry correctly.
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 4' }),
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3' }),
+      );
+
+      // Name mode: 0.05 * 78 -> String 6, fret 3 = G. Answer correctly on first attempt.
+      await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'G' }));
+
+      const beforeReset = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(beforeReset.cards['find-fret:6:3']?.reps).toBe(1);
+      expect(beforeReset.cards['find-fret:6:3']?.lapses).toBe(1);
+      expect(beforeReset.cards['find-fret:6:3']?.recentOutcomes).toEqual([
+        false,
+      ]);
+      expect(beforeReset.cards['name-note:6:3']?.reps).toBe(1);
+      expect(beforeReset.cards['name-note:6:3']?.lapses).toBe(0);
+      expect(beforeReset.cards['name-note:6:3']?.recentOutcomes).toEqual([
+        true,
+      ]);
+
+      // Resetting preferences must not wipe learning progress.
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reset defaults' }),
+      );
+      const afterReset = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(afterReset).toEqual(beforeReset);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('resets prompt response timer after closing Settings on an unsolved prompt', async () => {
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    let now = 1_000;
+    const perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      // Wait 6 seconds in Settings, close, then answer in 500ms.
+      now += 200;
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      now += 6_000;
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+      now += 500;
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3' }),
+      );
+
+      const stored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(stored.cards['find-fret:6:3']?.ewmaResponseMs).toBe(500);
+    } finally {
+      randSpy.mockRestore();
+      perfSpy.mockRestore();
+    }
+  });
 });

@@ -52,6 +52,8 @@ export interface NameNoteEvaluation {
 
 export type DrillEvaluation = FindFretEvaluation | NameNoteEvaluation;
 
+export type AttemptInputSource = 'touch' | 'mic';
+
 interface BaseAttemptEvent {
   readonly promptId: number;
   readonly targetPosition: FretPosition;
@@ -60,6 +62,7 @@ interface BaseAttemptEvent {
   readonly firstAttempt: boolean;
   readonly responseMs: number;
   readonly timestampMs: number;
+  readonly inputSource?: AttemptInputSource;
 }
 
 export interface FindFretAttemptEvent extends BaseAttemptEvent {

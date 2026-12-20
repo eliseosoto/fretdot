@@ -11,3 +11,14 @@ export {
   type StorageLike,
   type UserPrefs,
 } from './prefs';
+
+export {
+  PROGRESS_STORAGE_KEY,
+  clearProgress,
+  exportProgressJson,
+  importProgressJson,
+  loadProgress,
+  normalizeProgress,
+  saveProgress,
+  type ProgressStorageOptions,
+} from './progress';
