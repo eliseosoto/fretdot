@@ -21,6 +21,12 @@ export function createEmptyProgressState(nowMs = 0): ProgressState {
   };
 }
 
+function nextUpdatedAt(currentMs: number, candidateMs: number): number {
+  return Number.isFinite(candidateMs) && candidateMs >= 0
+    ? Math.max(currentMs, candidateMs)
+    : currentMs;
+}
+
 function resolveAttemptPositions(
   event: AttemptEvent,
   options: RecordAttemptOptions,
@@ -35,7 +41,7 @@ function resolveAttemptPositions(
   if (options.mirrorOpenOctave) {
     if (primary.fret === 0) {
       positions.push({ stringNumber: primary.stringNumber, fret: MAX_FRET });
-    } else if (primary.fret === MAX_FRET && event.correct) {
+    } else if (primary.fret === MAX_FRET) {
       positions.push({ stringNumber: primary.stringNumber, fret: 0 });
     }
   }
@@ -77,7 +83,7 @@ export function recordProgressAttempt(
   return {
     ...state,
     cards: nextCards,
-    updatedAtMs: Math.max(state.updatedAtMs, event.timestampMs),
+    updatedAtMs: nextUpdatedAt(state.updatedAtMs, event.timestampMs),
   };
 }
 
@@ -92,7 +98,7 @@ export function markChapterTestedOut(
   return {
     ...state,
     testedOutChapterIds: [...state.testedOutChapterIds, chapterId],
-    updatedAtMs: Math.max(state.updatedAtMs, nowMs),
+    updatedAtMs: nextUpdatedAt(state.updatedAtMs, nowMs),
   };
 }
 
@@ -107,7 +113,7 @@ export function markLessonSeen(
   return {
     ...state,
     seenLessonChapterIds: [...state.seenLessonChapterIds, chapterId],
-    updatedAtMs: Math.max(state.updatedAtMs, nowMs),
+    updatedAtMs: nextUpdatedAt(state.updatedAtMs, nowMs),
   };
 }
 
@@ -118,6 +124,6 @@ export function recordCompletedSession(
   return {
     ...state,
     totalSessionsCompleted: state.totalSessionsCompleted + 1,
-    updatedAtMs: Math.max(state.updatedAtMs, nowMs),
+    updatedAtMs: nextUpdatedAt(state.updatedAtMs, nowMs),
   };
 }

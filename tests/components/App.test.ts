@@ -296,4 +296,34 @@ describe('App', () => {
       spy.mockRestore();
     }
   });
+
+  it('resets prompt response timer after closing Settings on an unsolved prompt', async () => {
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    let now = 1_000;
+    const perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      // Wait 6 seconds in Settings, close, then answer in 500ms.
+      now += 200;
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      now += 6_000;
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+      now += 500;
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3' }),
+      );
+
+      const stored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(stored.cards['find-fret:6:3']?.ewmaResponseMs).toBe(500);
+    } finally {
+      randSpy.mockRestore();
+      perfSpy.mockRestore();
+    }
+  });
 });

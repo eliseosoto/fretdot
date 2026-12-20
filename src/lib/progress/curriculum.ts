@@ -188,7 +188,7 @@ const DEFAULT_CHAPTERS: readonly ChapterDefinition[] = [
       { position: { stringNumber: 2, fret: 1 }, role: 'target' },
       { position: { stringNumber: 1, fret: 8 }, role: 'target' },
     ],
-    defaultSessionLength: 16,
+    defaultSessionLength: 12,
     testOutLength: 10,
   },
   {
@@ -244,18 +244,40 @@ export function getChapterById(
   return track.chapters.find((chapter) => chapter.id === chapterId);
 }
 
+interface ChapterMetrics {
+  readonly familiarCount: number;
+  readonly fluentCount: number;
+  readonly masteredCount: number;
+  readonly dueCount: number;
+  readonly accuracy: number | null;
+  readonly medianResponseMs: number | null;
+}
+
+interface TrackEvalCaches {
+  readonly metrics: Map<string, ChapterMetrics>;
+  readonly satisfied: Map<string, boolean>;
+  readonly unlocked: Map<string, boolean>;
+}
+
+function createTrackEvalCaches(): TrackEvalCaches {
+  return {
+    metrics: new Map(),
+    satisfied: new Map(),
+    unlocked: new Map(),
+  };
+}
+
 function getChapterFamiliarMetrics(
   state: ProgressState,
   chapter: ChapterDefinition,
   nowMs: number,
-): {
-  familiarCount: number;
-  fluentCount: number;
-  masteredCount: number;
-  dueCount: number;
-  accuracy: number | null;
-  medianResponseMs: number | null;
-} {
+  caches: TrackEvalCaches,
+): ChapterMetrics {
+  const cached = caches.metrics.get(chapter.id);
+  if (cached) {
+    return cached;
+  }
+
   let familiarCount = 0;
   let fluentCount = 0;
   let masteredCount = 0;
@@ -295,7 +317,7 @@ function getChapterFamiliarMetrics(
     }
   }
 
-  return {
+  const metrics: ChapterMetrics = {
     familiarCount,
     fluentCount,
     masteredCount,
@@ -303,50 +325,81 @@ function getChapterFamiliarMetrics(
     accuracy: outcomeTotal === 0 ? null : outcomeHits / outcomeTotal,
     medianResponseMs: computeMedian(responseSamples),
   };
+  caches.metrics.set(chapter.id, metrics);
+  return metrics;
 }
 
-function isChapterClearedForUnlock(
+function isChapterSatisfied(
   state: ProgressState,
   chapter: ChapterDefinition,
   nowMs: number,
-  cache: Map<string, boolean>,
+  caches: TrackEvalCaches,
 ): boolean {
-  const cached = cache.get(chapter.id);
+  const cached = caches.satisfied.get(chapter.id);
   if (cached !== undefined) {
     return cached;
   }
-  if (state.testedOutChapterIds.includes(chapter.id)) {
-    cache.set(chapter.id, true);
-    return true;
-  }
-  const metrics = getChapterFamiliarMetrics(state, chapter, nowMs);
+  const testedOut = state.testedOutChapterIds.includes(chapter.id);
+  const metrics = getChapterFamiliarMetrics(state, chapter, nowMs, caches);
   const ratio =
     chapter.positions.length === 0
       ? 1
       : metrics.familiarCount / chapter.positions.length;
-  const cleared = ratio >= CHAPTER_UNLOCK_RATIO;
-  cache.set(chapter.id, cleared);
-  return cleared;
+  const satisfied = testedOut || ratio >= CHAPTER_UNLOCK_RATIO;
+  caches.satisfied.set(chapter.id, satisfied);
+  return satisfied;
 }
 
-export function getChapterProgress(
+function isChapterUnlocked(
   state: ProgressState,
   chapter: ChapterDefinition,
   nowMs: number,
-  track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
-): ChapterProgressSummary {
-  const totalPositions = chapter.positions.length;
-  const metrics = getChapterFamiliarMetrics(state, chapter, nowMs);
-  const clearedCache = new Map<string, boolean>();
+  track: CurriculumTrack,
+  caches: TrackEvalCaches,
+  visiting: Set<string> = new Set(),
+): boolean {
+  const cached = caches.unlocked.get(chapter.id);
+  if (cached !== undefined) {
+    return cached;
+  }
+  if (visiting.has(chapter.id)) {
+    return false;
+  }
 
+  if (
+    chapter.prerequisites.length === 0 ||
+    isChapterSatisfied(state, chapter, nowMs, caches)
+  ) {
+    caches.unlocked.set(chapter.id, true);
+    return true;
+  }
+
+  visiting.add(chapter.id);
   const unlocked = chapter.prerequisites.every((prereqId) => {
     const prereq = getChapterById(prereqId, track);
     if (!prereq) {
       return true;
     }
-    return isChapterClearedForUnlock(state, prereq, nowMs, clearedCache);
+    return (
+      isChapterUnlocked(state, prereq, nowMs, track, caches, visiting) &&
+      isChapterSatisfied(state, prereq, nowMs, caches)
+    );
   });
+  visiting.delete(chapter.id);
+  caches.unlocked.set(chapter.id, unlocked);
+  return unlocked;
+}
 
+function buildChapterProgress(
+  state: ProgressState,
+  chapter: ChapterDefinition,
+  nowMs: number,
+  track: CurriculumTrack,
+  caches: TrackEvalCaches,
+): ChapterProgressSummary {
+  const totalPositions = chapter.positions.length;
+  const metrics = getChapterFamiliarMetrics(state, chapter, nowMs, caches);
+  const unlocked = isChapterUnlocked(state, chapter, nowMs, track, caches);
   const testedOut = state.testedOutChapterIds.includes(chapter.id);
   const lessonSeen = state.seenLessonChapterIds.includes(chapter.id);
   const familiarRatio =
@@ -385,13 +438,29 @@ export function getChapterProgress(
   };
 }
 
+export function getChapterProgress(
+  state: ProgressState,
+  chapter: ChapterDefinition,
+  nowMs: number,
+  track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
+): ChapterProgressSummary {
+  return buildChapterProgress(
+    state,
+    chapter,
+    nowMs,
+    track,
+    createTrackEvalCaches(),
+  );
+}
+
 export function getTrackProgress(
   state: ProgressState,
   nowMs: number,
   track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
 ): ChapterProgressSummary[] {
+  const caches = createTrackEvalCaches();
   return track.chapters.map((chapter) =>
-    getChapterProgress(state, chapter, nowMs, track),
+    buildChapterProgress(state, chapter, nowMs, track, caches),
   );
 }
 
@@ -401,6 +470,7 @@ export function getUnlockedReviewPositions(
   nowMs: number,
   track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
 ): FretPosition[] {
+  const caches = createTrackEvalCaches();
   const currentKeys = new Set(chapter.positions.map((pos) => positionKey(pos)));
   const seen = new Set<string>();
   const review: FretPosition[] = [];
@@ -409,8 +479,7 @@ export function getUnlockedReviewPositions(
     if (candidate.order >= chapter.order) {
       continue;
     }
-    const summary = getChapterProgress(state, candidate, nowMs, track);
-    if (!summary.unlocked) {
+    if (!isChapterUnlocked(state, candidate, nowMs, track, caches)) {
       continue;
     }
     for (const position of candidate.positions) {

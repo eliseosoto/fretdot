@@ -113,5 +113,36 @@ describe('progress storage persistence', () => {
     expect(
       importProgressJson(JSON.stringify({ ...state, version: 999 })),
     ).toBeNull();
+    expect(importProgressJson('{"version":1}')).toBeNull();
+
+    const clamped = normalizeProgress({
+      version: PROGRESS_SCHEMA_VERSION,
+      cards: {
+        'find-fret:6:3': {
+          mode: 'find-fret',
+          position: { stringNumber: 6, fret: 3 },
+          stabilityDays: 2,
+          difficulty: 5,
+          lastReviewMs: 1_000,
+          reps: 2,
+          lapses: 9,
+          ewmaResponseMs: 1_200,
+          recentOutcomes: [true, false],
+        },
+        'find-fret:5:3': {
+          mode: 'find-fret',
+          position: { stringNumber: 5, fret: 3 },
+          stabilityDays: 2,
+          difficulty: 5,
+          lastReviewMs: -50,
+          reps: 2,
+          lapses: 0,
+          ewmaResponseMs: 1_200,
+          recentOutcomes: [true, true],
+        },
+      },
+    });
+    expect(clamped.cards['find-fret:6:3']?.lapses).toBe(2);
+    expect(clamped.cards['find-fret:5:3']).toBeUndefined();
   });
 });

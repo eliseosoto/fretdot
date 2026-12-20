@@ -181,4 +181,89 @@ describe('Hybrid FSRS and progress recording', () => {
     expect(openName.cards['name-note:6:0']?.reps).toBe(1);
     expect(openName.cards['name-note:6:12']).toBeUndefined();
   });
+
+  it('handles non-finite responseMs and timestampMs without poisoning EWMA or lastReviewMs', () => {
+    expect(gradeAttempt(true, Number.POSITIVE_INFINITY)).toEqual({
+      rating: 3,
+      distracted: true,
+    });
+    expect(gradeAttempt(true, Number.NaN)).toEqual({
+      rating: 3,
+      distracted: true,
+    });
+
+    const pos = { stringNumber: 6 as const, fret: 5 };
+    const card = updateCardProgress(undefined, 'find-fret', pos, {
+      correct: true,
+      responseMs: Number.POSITIVE_INFINITY,
+      timestampMs: Number.NaN,
+    });
+    expect(card.ewmaResponseMs).toBeNull();
+    expect(card.lastReviewMs).toBe(0);
+    expect(Number.isFinite(card.lastReviewMs)).toBe(true);
+  });
+
+  it('recovers from difficulty=10 on Easy and smooths same-day Hard/Again stability', () => {
+    const pos = { stringNumber: 4 as const, fret: 5 };
+    const stuckHard = {
+      key: 'find-fret:4:5' as const,
+      mode: 'find-fret' as const,
+      position: pos,
+      stabilityDays: 15,
+      difficulty: 10,
+      lastReviewMs: 1_000,
+      reps: 5,
+      lapses: 2,
+      ewmaResponseMs: 1_500,
+      recentOutcomes: [true, true, true, true, true],
+    };
+
+    const eased = updateCardProgress(stuckHard, 'find-fret', pos, {
+      correct: true,
+      responseMs: 1_000,
+      timestampMs: 2_000,
+    });
+    expect(eased.difficulty).toBeLessThan(9);
+
+    const sameDayHard = updateCardProgress(stuckHard, 'find-fret', pos, {
+      correct: true,
+      responseMs: 4_500,
+      timestampMs: 60_000,
+    });
+    expect(sameDayHard.stabilityDays).toBeGreaterThanOrEqual(15);
+
+    const sixtyDayMastered = { ...stuckHard, stabilityDays: 60 };
+    const sameDayLapse = updateCardProgress(
+      sixtyDayMastered,
+      'find-fret',
+      pos,
+      {
+        correct: false,
+        responseMs: 2_000,
+        timestampMs: 60_000,
+      },
+    );
+    expect(sameDayLapse.stabilityDays).toBeLessThanOrEqual(4.0);
+  });
+
+  it('mirrors misses symmetrically between fret 0 and fret 12', () => {
+    const empty = createEmptyProgressState();
+    const missedOctave = recordProgressAttempt(
+      empty,
+      {
+        promptId: 1,
+        mode: 'find-fret',
+        targetPosition: { stringNumber: 6, fret: 12 },
+        targetPitchClass: 4,
+        correct: false,
+        firstAttempt: true,
+        responseMs: 1_500,
+        timestampMs: 1_000,
+        tappedPosition: { stringNumber: 6, fret: 11 },
+      },
+      { mirrorOpenOctave: true },
+    );
+    expect(missedOctave.cards['find-fret:6:12']?.lapses).toBe(1);
+    expect(missedOctave.cards['find-fret:6:0']?.lapses).toBe(1);
+  });
 });

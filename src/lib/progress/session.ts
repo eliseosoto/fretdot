@@ -21,6 +21,12 @@ import {
   positionListMirrorsOpenOctave,
 } from './curriculum';
 import {
+  DISTRACTION_CUTOFF_MS,
+  EWMA_MAX_RESPONSE_MS,
+  TOUCH_EASY_MS,
+  normalizeResponseMs,
+} from './fsrs';
+import {
   MASTERY_TIER_RANK,
   computeMedian,
   getCardFromState,
@@ -28,9 +34,14 @@ import {
   getWeakPositions,
   isCardDue,
 } from './mastery';
-import { markChapterTestedOut, recordProgressAttempt } from './state';
+import {
+  markChapterTestedOut,
+  recordCompletedSession,
+  recordProgressAttempt,
+} from './state';
 import type {
   ChapterDefinition,
+  CompletedSessionResult,
   CurriculumTrack,
   GuidedSessionBlock,
   GuidedSessionState,
@@ -157,22 +168,26 @@ function pickWeighted(
   weights: readonly number[],
   random: () => number,
 ): AdaptivePromptOption {
+  const first = options[0];
+  if (!first) {
+    throw new RangeError('pickWeighted received no options.');
+  }
   const total = weights.reduce((sum, w) => sum + Math.max(0, w), 0);
   if (total <= 0) {
     const idx = Math.min(
       options.length - 1,
       Math.max(0, Math.floor(random() * options.length)),
     );
-    return options[idx] as AdaptivePromptOption;
+    return options[idx] ?? first;
   }
   let target = random() * total;
   for (let i = 0; i < options.length; i += 1) {
     target -= Math.max(0, weights[i] ?? 0);
     if (target < 0) {
-      return options[i] as AdaptivePromptOption;
+      return options[i] ?? first;
     }
   }
-  return options[options.length - 1] as AdaptivePromptOption;
+  return options[options.length - 1] ?? first;
 }
 
 function buildPrompt(
@@ -208,7 +223,7 @@ export function selectAdaptivePrompt(
     reviewPositions = [],
     accidentalFilter,
     progress,
-    nowMs = 0,
+    nowMs = Date.now(),
     previousKey = null,
     excludeKeys = [],
     reviewRatio = DEFAULT_REVIEW_RATIO,
@@ -293,7 +308,7 @@ export function createOneNoteSweepPrompts(
   const {
     progress,
     count,
-    nowMs = 0,
+    nowMs = Date.now(),
     candidatePositions,
     random = Math.random,
   } = options;
@@ -309,7 +324,7 @@ export function createOneNoteSweepPrompts(
     const positions = getPositionsForPitchClass(pc, {
       minFret: 0,
       maxFret: 11,
-    });
+    }).filter((pos) => !allowedSet || allowedSet.has(positionKey(pos)));
     let totalWeight = 0;
     for (const pos of positions) {
       totalWeight += cardSelectionWeight(progress, 'find-fret', pos, nowMs);
@@ -424,7 +439,7 @@ export function createGuidedSession(
     chapter,
     focus = 'both',
     progress,
-    nowMs = 0,
+    nowMs = Date.now(),
     random = Math.random,
     track = DEFAULT_CURRICULUM_TRACK,
   } = options;
@@ -561,20 +576,29 @@ export function submitSessionAttempt(
   event: AttemptEvent,
   progress: ProgressState,
 ): { session: GuidedSessionState; progress: ProgressState } {
-  if (session.completed || !session.currentPrompt) {
+  if (
+    session.completed ||
+    !session.currentPrompt ||
+    session.currentPromptAnswered ||
+    event.promptId !== session.currentPrompt.id ||
+    event.mode !== session.currentPrompt.mode
+  ) {
+    return { session, progress };
+  }
+
+  if (
+    event.firstAttempt &&
+    session.attempts.some((attempt) => attempt.promptId === event.promptId)
+  ) {
     return { session, progress };
   }
 
   const mirrorsOpen =
     event.mode === 'find-fret' &&
-    (positionListMirrorsOpenOctave(
-      session.candidatePositions,
+    positionListMirrorsOpenOctave(
+      [...session.candidatePositions, ...session.reviewPositions],
       event.targetPosition.stringNumber,
-    ) ||
-      positionListMirrorsOpenOctave(
-        session.reviewPositions,
-        event.targetPosition.stringNumber,
-      ));
+    );
 
   const nextProgress = recordProgressAttempt(progress, event, {
     mirrorOpenOctave: mirrorsOpen,
@@ -593,6 +617,7 @@ export function submitSessionAttempt(
   }
 
   const record: SessionAttemptRecord = {
+    promptId: event.promptId,
     promptKey: session.currentPrompt.key,
     mode: event.mode,
     position: event.targetPosition,
@@ -646,7 +671,7 @@ export function advanceSessionPrompt(
     return session;
   }
 
-  const nowMs = options.nowMs ?? session.startedAtMs;
+  const nowMs = options.nowMs ?? Date.now();
   const random = options.random ?? Math.random;
   const activeBlock = session.blocks[session.currentBlockIndex];
   if (!activeBlock) {
@@ -795,6 +820,20 @@ export function acknowledgeBlockTransition(
   return { ...session, blockTransitionPending: false };
 }
 
+function evaluateTestOutPassed(
+  session: GuidedSessionState,
+  firstTryCorrect: number,
+): boolean | null {
+  if (session.kind !== 'test-out') {
+    return null;
+  }
+  return (
+    session.completed &&
+    session.totalTargetPrompts > 0 &&
+    firstTryCorrect / session.totalTargetPrompts >= TEST_OUT_PASS_ACCURACY
+  );
+}
+
 export function summarizeSession(
   session: GuidedSessionState,
   beforeProgress: ProgressState,
@@ -802,12 +841,33 @@ export function summarizeSession(
   nowMs: number,
   track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
 ): SessionSummary {
-  const totalPrompts = session.attempts.length;
+  const totalPrompts = session.completed
+    ? session.totalTargetPrompts
+    : session.attempts.length;
   const firstTryCorrect = session.attempts.filter((a) => a.correct).length;
   const accuracy = totalPrompts === 0 ? 0 : firstTryCorrect / totalPrompts;
-  const medianResponseMs = computeMedian(
-    session.attempts.map((a) => a.responseMs),
-  );
+
+  const validResponseMs = (attempt: SessionAttemptRecord): number | null => {
+    if (
+      !Number.isFinite(attempt.responseMs) ||
+      attempt.responseMs > DISTRACTION_CUTOFF_MS
+    ) {
+      return null;
+    }
+    return Math.min(
+      normalizeResponseMs(attempt.responseMs, attempt.inputSource),
+      EWMA_MAX_RESPONSE_MS,
+    );
+  };
+
+  const responseSamples: number[] = [];
+  for (const attempt of session.attempts) {
+    const sample = validResponseMs(attempt);
+    if (sample !== null) {
+      responseSamples.push(sample);
+    }
+  }
+  const medianResponseMs = computeMedian(responseSamples);
 
   const levelUpSeen = new Set<string>();
   const leveledUp: SessionLevelUp[] = [];
@@ -844,13 +904,18 @@ export function summarizeSession(
       misses: 0,
       slowestMs: 0,
     };
+    const sample = validResponseMs(attempt);
     weakScoreByKey.set(key, {
       position: attempt.position,
       misses: existing.misses + (attempt.correct ? 0 : 1),
-      slowestMs: Math.max(existing.slowestMs, attempt.responseMs),
+      slowestMs:
+        sample === null
+          ? existing.slowestMs
+          : Math.max(existing.slowestMs, sample),
     });
   }
   const weakestPositions = Array.from(weakScoreByKey.values())
+    .filter((entry) => entry.misses > 0 || entry.slowestMs > TOUCH_EASY_MS)
     .sort((a, b) => {
       if (b.misses !== a.misses) {
         return b.misses - a.misses;
@@ -860,18 +925,10 @@ export function summarizeSession(
     .slice(0, 3)
     .map((entry) => entry.position);
 
-  const testOutPassed =
-    session.kind === 'test-out'
-      ? totalPrompts > 0 && accuracy >= TEST_OUT_PASS_ACCURACY
-      : null;
-
-  const effectiveAfter =
-    testOutPassed && session.chapterId
-      ? markChapterTestedOut(afterProgress, session.chapterId, nowMs)
-      : afterProgress;
+  const testOutPassed = evaluateTestOutPassed(session, firstTryCorrect);
 
   const beforeTrack = getTrackProgress(beforeProgress, nowMs, track);
-  const afterTrack = getTrackProgress(effectiveAfter, nowMs, track);
+  const afterTrack = getTrackProgress(afterProgress, nowMs, track);
   const unlockedChapterIds: string[] = [];
   for (let i = 0; i < afterTrack.length; i += 1) {
     const before = beforeTrack[i];
@@ -893,4 +950,32 @@ export function summarizeSession(
     testOutPassed,
     unlockedChapterIds,
   };
+}
+
+export function completeGuidedSession(
+  session: GuidedSessionState,
+  beforeProgress: ProgressState,
+  afterProgress: ProgressState,
+  nowMs: number,
+  track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
+): CompletedSessionResult {
+  const firstTryCorrect = session.attempts.filter((a) => a.correct).length;
+  const testOutPassed = evaluateTestOutPassed(session, firstTryCorrect);
+
+  let nextProgress = session.completed
+    ? recordCompletedSession(afterProgress, nowMs)
+    : afterProgress;
+
+  if (testOutPassed && session.chapterId) {
+    nextProgress = markChapterTestedOut(nextProgress, session.chapterId, nowMs);
+  }
+
+  const summary = summarizeSession(
+    session,
+    beforeProgress,
+    nextProgress,
+    nowMs,
+    track,
+  );
+  return { progress: nextProgress, summary };
 }

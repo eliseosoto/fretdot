@@ -233,4 +233,40 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
     const weak = getWeakPositions(state, { nowMs: 0, limit: 2 });
     expect(weak[0]?.position).toEqual({ stringNumber: 6, fret: 3 });
   });
+
+  it('uses a clean 12-prompt default session for Chapter 7 and prevents locked islands', () => {
+    const ch1 = getChapterById('open-landmarks')!;
+    const ch2 = getChapterById('string-6-naturals')!;
+    const ch3 = getChapterById('string-5-naturals')!;
+    const ch4 = getChapterById('string-4-octaves')!;
+    const ch7 = getChapterById('full-neck-naturals')!;
+    expect(ch7.defaultSessionLength).toBe(12);
+
+    // Testing out of locked Chapter 3 marks Ch 3 unlocked & familiar and unlocks Ch 4 (no island).
+    const skipToCh3 = markChapterTestedOut(
+      createEmptyProgressState(),
+      ch3.id,
+      1_000,
+    );
+    const ch3Summary = getChapterProgress(skipToCh3, ch3, 1_000);
+    const ch4Summary = getChapterProgress(skipToCh3, ch4, 1_000);
+    expect(ch3Summary.unlocked).toBe(true);
+    expect(ch3Summary.status).toBe('familiar');
+    expect(ch4Summary.unlocked).toBe(true);
+
+    // Becoming familiar with Ch 2 via Free Play without finishing Ch 1 unlocks Ch 2 and Ch 3.
+    const ch2Cards: CardProgress[] = ch2.positions.map((pos) =>
+      makeCard('find-fret', pos, {
+        reps: 2,
+        stabilityDays: 1,
+        ewmaResponseMs: 3_500,
+        recentOutcomes: [true, true],
+      }),
+    );
+    const freePlayCh2 = withCards(ch2Cards);
+    expect(getChapterProgress(freePlayCh2, ch1, 0).status).toBe('available');
+    expect(getChapterProgress(freePlayCh2, ch2, 0).unlocked).toBe(true);
+    expect(getChapterProgress(freePlayCh2, ch2, 0).status).toBe('familiar');
+    expect(getChapterProgress(freePlayCh2, ch3, 0).unlocked).toBe(true);
+  });
 });

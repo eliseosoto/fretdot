@@ -1,10 +1,12 @@
 import {
   DEFAULT_CURRICULUM_TRACK,
   advanceSessionPrompt,
+  completeGuidedSession,
   createEmptyProgressState,
   createGuidedSession,
   createOneNoteSweepPrompts,
   getChapterById,
+  getTrackProgress,
   markChapterTestedOut,
   submitSessionAttempt,
   summarizeSession,
@@ -72,7 +74,7 @@ function runSession(
 describe('adaptive guided sessions', () => {
   it('runs a two-block 8 Find -> 8 Name chapter session and single-focus sessions', () => {
     const ch2 = getChapterById('string-6-naturals')!;
-    const progress = createEmptyProgressState();
+    let progress = createEmptyProgressState();
 
     const bothSession = createGuidedSession({
       kind: 'chapter',
@@ -105,7 +107,8 @@ describe('adaptive guided sessions', () => {
         },
         progress,
       );
-      current = advanceSessionPrompt(res.session, res.progress, {
+      progress = res.progress;
+      current = advanceSessionPrompt(res.session, progress, {
         random: () => 0.3,
       });
     }
@@ -217,7 +220,7 @@ describe('adaptive guided sessions', () => {
     ]);
   });
 
-  it('evaluates test-out pass (>=80%) vs fail (<80%) and summarizes unlocks & level-ups', () => {
+  it('persists test-out unlocks via completeGuidedSession and blocks skip loopholes', () => {
     const ch1 = getChapterById('open-landmarks')!;
     const progress = createEmptyProgressState();
 
@@ -234,39 +237,198 @@ describe('adaptive guided sessions', () => {
       correctFn: (idx) => idx < 8,
       responseMs: 1_500,
     });
-    const passSummary = summarizeSession(
+    const completed = completeGuidedSession(
       passed.session,
       passed.beforeProgress,
       passed.afterProgress,
       20_000,
       DEFAULT_CURRICULUM_TRACK,
     );
-    expect(passSummary.testOutPassed).toBe(true);
-    expect(passSummary.accuracy).toBeCloseTo(0.8, 5);
-    expect(passSummary.medianResponseMs).toBe(1_500);
-    expect(passSummary.leveledUp.length).toBeGreaterThan(0);
-    expect(passSummary.unlockedChapterIds).toContain('string-6-naturals');
+    expect(completed.summary.testOutPassed).toBe(true);
+    expect(completed.summary.accuracy).toBeCloseTo(0.8, 5);
+    expect(completed.summary.medianResponseMs).toBe(1_500);
+    expect(completed.summary.leveledUp.length).toBeGreaterThan(0);
+    expect(completed.summary.unlockedChapterIds).toContain('string-6-naturals');
+    expect(completed.progress.testedOutChapterIds).toContain(ch1.id);
+    expect(completed.progress.totalSessionsCompleted).toBe(1);
+    const trackAfter = getTrackProgress(completed.progress, 20_000);
+    expect(trackAfter[1]?.unlocked).toBe(true);
 
-    const failInit = createGuidedSession({
+    // Raw summarizeSession without committing markChapterTestedOut reports truth (no phantom unlock).
+    const uncommitted = summarizeSession(
+      passed.session,
+      passed.beforeProgress,
+      passed.afterProgress,
+      20_000,
+      DEFAULT_CURRICULUM_TRACK,
+    );
+    expect(uncommitted.unlockedChapterIds).toEqual([]);
+
+    // Answering 1 right and skipping the other 9 must NOT pass test-out.
+    let skippedSession = createGuidedSession({
       kind: 'test-out',
       chapter: ch1,
       progress,
       random: () => 0.2,
     });
-    const failed = runSession(failInit, {
-      correctFn: (idx) => idx < 7,
-      responseMs: 2_000,
-    });
-    const failSummary = summarizeSession(
-      failed.session,
-      failed.beforeProgress,
-      failed.afterProgress,
-      20_000,
-      DEFAULT_CURRICULUM_TRACK,
+    const first = skippedSession.currentPrompt!;
+    const answeredFirst = submitSessionAttempt(
+      skippedSession,
+      {
+        promptId: first.id,
+        mode: 'find-fret',
+        targetPosition: first.position,
+        targetPitchClass: first.note.pitchClass,
+        correct: true,
+        firstAttempt: true,
+        responseMs: 900,
+        timestampMs: 1_000,
+        tappedPosition: first.position,
+      },
+      progress,
     );
-    expect(failSummary.testOutPassed).toBe(false);
-    expect(failSummary.unlockedChapterIds).toEqual([]);
-    expect(failSummary.weakestPositions.length).toBeGreaterThan(0);
-    expect(failSummary.weakestPositions.length).toBeLessThanOrEqual(3);
+    skippedSession = answeredFirst.session;
+    for (let i = 0; i < 10; i += 1) {
+      skippedSession = advanceSessionPrompt(
+        skippedSession,
+        answeredFirst.progress,
+        { random: () => 0.2 },
+      );
+    }
+    const skipResult = completeGuidedSession(
+      skippedSession,
+      progress,
+      answeredFirst.progress,
+      20_000,
+    );
+    expect(skipResult.summary.totalPrompts).toBe(10);
+    expect(skipResult.summary.accuracy).toBeCloseTo(0.1, 5);
+    expect(skipResult.summary.testOutPassed).toBe(false);
+    expect(skipResult.progress.testedOutChapterIds).toEqual([]);
+  });
+
+  it('guards submitSessionAttempt against duplicates/mismatches, supports weak-spots, and filters outliers/perfect weakestPositions', () => {
+    const ch2 = getChapterById('string-6-naturals')!;
+    const progress = createEmptyProgressState();
+    const session = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch2,
+      focus: 'find-fret',
+      progress,
+      random: () => 0.2,
+    });
+    const prompt = session.currentPrompt!;
+
+    // Mismatched promptId is ignored.
+    const wrongId = submitSessionAttempt(
+      session,
+      {
+        promptId: prompt.id + 99,
+        mode: 'find-fret',
+        targetPosition: prompt.position,
+        targetPitchClass: prompt.note.pitchClass,
+        correct: true,
+        firstAttempt: true,
+        responseMs: 1_000,
+        timestampMs: 1_000,
+        tappedPosition: prompt.position,
+      },
+      progress,
+    );
+    expect(wrongId.session).toBe(session);
+    expect(wrongId.progress).toBe(progress);
+
+    // Valid answer succeeds once; duplicate after answered is ignored.
+    const firstValid = submitSessionAttempt(
+      session,
+      {
+        promptId: prompt.id,
+        mode: 'find-fret',
+        targetPosition: prompt.position,
+        targetPitchClass: prompt.note.pitchClass,
+        correct: true,
+        firstAttempt: true,
+        responseMs: 1_000,
+        timestampMs: 1_000,
+        tappedPosition: prompt.position,
+      },
+      progress,
+    );
+    const duplicate = submitSessionAttempt(
+      firstValid.session,
+      {
+        promptId: prompt.id,
+        mode: 'find-fret',
+        targetPosition: prompt.position,
+        targetPitchClass: prompt.note.pitchClass,
+        correct: true,
+        firstAttempt: true,
+        responseMs: 1_000,
+        timestampMs: 1_100,
+        tappedPosition: prompt.position,
+      },
+      firstValid.progress,
+    );
+    expect(duplicate.session).toBe(firstValid.session);
+    expect(duplicate.progress).toBe(firstValid.progress);
+
+    // Fast 100%-correct weak-spots session returns empty weakestPositions.
+    const weakInit = createGuidedSession({
+      kind: 'weak-spots',
+      progress: firstValid.progress,
+      nowMs: 2_000,
+      random: () => 0.3,
+    });
+    expect(weakInit.totalTargetPrompts).toBe(12);
+    const weakRun = runSession(weakInit, { responseMs: 900 });
+    const weakSummary = summarizeSession(
+      weakRun.session,
+      weakRun.beforeProgress,
+      weakRun.afterProgress,
+      30_000,
+    );
+    expect(weakSummary.weakestPositions).toEqual([]);
+
+    // Distracted outlier (20s) is excluded from medianResponseMs and weakestPositions.
+    const outlierInit = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch2,
+      focus: 'find-fret',
+      progress,
+      random: () => 0.2,
+    });
+    let outlierSession = outlierInit;
+    let outlierProgress = progress;
+    for (let i = 0; i < 16; i += 1) {
+      const p = outlierSession.currentPrompt!;
+      const res = submitSessionAttempt(
+        outlierSession,
+        {
+          promptId: p.id,
+          mode: 'find-fret',
+          targetPosition: p.position,
+          targetPitchClass: p.note.pitchClass,
+          correct: true,
+          firstAttempt: true,
+          responseMs: i === 0 ? 20_000 : 1_000,
+          timestampMs: i * 1_000,
+          tappedPosition: p.position,
+        },
+        outlierProgress,
+      );
+      outlierProgress = res.progress;
+      outlierSession = advanceSessionPrompt(res.session, outlierProgress, {
+        nowMs: i * 1_000,
+        random: () => 0.2,
+      });
+    }
+    const outlierSummary = summarizeSession(
+      outlierSession,
+      progress,
+      outlierProgress,
+      20_000,
+    );
+    expect(outlierSummary.medianResponseMs).toBe(1_000);
+    expect(outlierSummary.weakestPositions).toEqual([]);
   });
 });

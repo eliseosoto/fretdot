@@ -338,7 +338,7 @@ export function getWeakPositions(
   options: WeakPositionsOptions = {},
 ): CellMastery[] {
   const filter = options.filter ?? 'combined';
-  const nowMs = options.nowMs ?? 0;
+  const nowMs = options.nowMs ?? Date.now();
   const limit = options.limit ?? 12;
   const allowedSet = options.allowedPositions
     ? new Set(options.allowedPositions.map((pos) => positionKey(pos)))

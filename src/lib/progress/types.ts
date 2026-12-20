@@ -137,6 +137,7 @@ export interface SweepQueueEntry {
 }
 
 export interface SessionAttemptRecord {
+  readonly promptId: number;
   readonly promptKey: string;
   readonly mode: ActiveDrillMode;
   readonly position: FretPosition;
@@ -189,6 +190,11 @@ export interface SessionSummary {
   readonly weakestPositions: readonly FretPosition[];
   readonly testOutPassed: boolean | null;
   readonly unlockedChapterIds: readonly string[];
+}
+
+export interface CompletedSessionResult {
+  readonly progress: ProgressState;
+  readonly summary: SessionSummary;
 }
 
 export function progressItemKey(

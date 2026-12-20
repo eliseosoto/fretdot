@@ -117,6 +117,7 @@ function normalizeCard(raw: unknown): CardProgress | null {
     !Number.isFinite(rawDifficulty) ||
     typeof rawLastReviewMs !== 'number' ||
     !Number.isFinite(rawLastReviewMs) ||
+    rawLastReviewMs < 0 ||
     typeof rawReps !== 'number' ||
     !Number.isInteger(rawReps) ||
     rawReps < 0 ||
@@ -159,7 +160,7 @@ function normalizeCard(raw: unknown): CardProgress | null {
     ),
     lastReviewMs: rawLastReviewMs,
     reps: rawReps,
-    lapses: rawLapses,
+    lapses: Math.min(rawLapses, rawReps),
     ewmaResponseMs,
     recentOutcomes,
   };
@@ -198,7 +199,9 @@ export function normalizeProgress(raw: unknown): ProgressState {
 
   const rawUpdatedAtMs = ownProperty(raw, 'updatedAtMs');
   const updatedAtMs =
-    typeof rawUpdatedAtMs === 'number' && Number.isFinite(rawUpdatedAtMs)
+    typeof rawUpdatedAtMs === 'number' &&
+    Number.isFinite(rawUpdatedAtMs) &&
+    rawUpdatedAtMs >= 0
       ? rawUpdatedAtMs
       : 0;
 
@@ -275,6 +278,9 @@ export function importProgressJson(json: string): ProgressState | null {
       return null;
     }
     if (ownProperty(parsed, 'version') !== PROGRESS_SCHEMA_VERSION) {
+      return null;
+    }
+    if (!isRecord(ownProperty(parsed, 'cards'))) {
       return null;
     }
     return normalizeProgress(parsed);

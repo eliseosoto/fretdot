@@ -99,8 +99,27 @@
     }
   }
 
+  function handleVisibilityChange(): void {
+    if (
+      document.visibilityState === 'visible' &&
+      mode !== 'explore' &&
+      currentPrompt &&
+      !promptSolved &&
+      !settingsOpen
+    ) {
+      promptStartedMs = performance.now();
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+  }
+
   onDestroy(() => {
     clearAdvanceTimer();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
     audioPlayer.dispose();
   });
 
@@ -264,11 +283,15 @@
 
   function handleCloseSettings(): void {
     settingsOpen = false;
-    if (mode !== 'explore' && currentPrompt && promptSolved) {
-      startPrompt(mode, {
-        previousKey: currentPrompt.key,
-        playOnStart: mode === 'name-note',
-      });
+    if (mode !== 'explore' && currentPrompt) {
+      if (promptSolved) {
+        startPrompt(mode, {
+          previousKey: currentPrompt.key,
+          playOnStart: mode === 'name-note',
+        });
+      } else {
+        promptStartedMs = performance.now();
+      }
     }
   }
 

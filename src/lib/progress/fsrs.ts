@@ -60,7 +60,8 @@ function initialDifficulty(rating: FsrsRating): number {
 
 function nextDifficulty(current: number, rating: FsrsRating): number {
   const deltaD = -W_D_DELTA * (rating - 3);
-  const damped = current + deltaD * ((10 - current) / 9);
+  const damping = deltaD > 0 ? (10 - current) / 9 : (current - 1) / 9;
+  const damped = current + deltaD * damping;
   const meanReverted =
     W_D_REVERT * initialDifficulty(4) + (1 - W_D_REVERT) * damped;
   return clamp(meanReverted, 1, 10);
@@ -87,7 +88,7 @@ export function gradeAttempt(
   if (!correct) {
     return { rating: 1, distracted: false };
   }
-  if (Number.isFinite(responseMs) && responseMs > DISTRACTION_CUTOFF_MS) {
+  if (!Number.isFinite(responseMs) || responseMs > DISTRACTION_CUTOFF_MS) {
     return { rating: 3, distracted: true };
   }
   const normalized = normalizeResponseMs(responseMs, inputSource);
@@ -116,10 +117,10 @@ export function computeRetrievability(
 
 function nextSameDayStability(stability: number, rating: FsrsRating): number {
   if (rating === 1) {
-    return Math.max(MIN_STABILITY_DAYS, stability * 0.5);
+    return Math.max(MIN_STABILITY_DAYS, Math.min(stability * 0.5, 4.0));
   }
   if (rating === 2) {
-    return Math.max(0.25, stability * 0.95);
+    return Math.max(0.25, stability);
   }
   if (rating === 3) {
     return Math.min(stability * 1.15, Math.max(stability, 3.5));
@@ -161,6 +162,10 @@ export function updateCardProgress(
   input: UpdateCardInput,
 ): CardProgress {
   const inputSource = input.inputSource ?? 'touch';
+  const safeTimestampMs =
+    Number.isFinite(input.timestampMs) && input.timestampMs >= 0
+      ? input.timestampMs
+      : (existing?.lastReviewMs ?? 0);
   const { rating, distracted } = gradeAttempt(
     input.correct,
     input.responseMs,
@@ -181,7 +186,7 @@ export function updateCardProgress(
   } else {
     const elapsedDays = Math.max(
       0,
-      (input.timestampMs - existing.lastReviewMs) / MS_PER_DAY,
+      (safeTimestampMs - existing.lastReviewMs) / MS_PER_DAY,
     );
     difficulty = nextDifficulty(existing.difficulty, rating);
     if (elapsedDays < SAME_DAY_THRESHOLD_DAYS) {
@@ -230,7 +235,7 @@ export function updateCardProgress(
     },
     stabilityDays,
     difficulty,
-    lastReviewMs: input.timestampMs,
+    lastReviewMs: safeTimestampMs,
     reps,
     lapses,
     ewmaResponseMs,
