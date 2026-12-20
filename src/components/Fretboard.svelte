@@ -748,4 +748,8 @@
       0 0 0 2px var(--color-bg),
       0 0 0 4px var(--color-text);
   }
+
+  .cell[data-selected='true'] .heat-dot[data-due='true'] {
+    outline-offset: 5px;
+  }
 </style>

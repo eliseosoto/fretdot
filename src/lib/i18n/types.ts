@@ -115,6 +115,10 @@ export interface MessageCatalog {
     readonly streak: (count: number) => string;
     readonly playTargetLabel: string;
     readonly skip: string;
+    readonly focusChapter: (title: string) => string;
+    readonly focusWeakSpots: (count: number) => string;
+    readonly clearFocusLabel: string;
+    readonly clearFocus: string;
   };
   readonly picker: {
     readonly groupLabel: string;
@@ -134,7 +138,6 @@ export interface MessageCatalog {
     ) => string;
   };
   readonly learn: {
-    readonly sectionLabel: string;
     readonly subnavLabel: string;
     readonly tabPath: string;
     readonly tabHeatmap: string;
@@ -162,7 +165,6 @@ export interface MessageCatalog {
     readonly heatmapModeGroupLabel: string;
     readonly heatmapModeLabels: Readonly<Record<HeatmapModeFilter, string>>;
     readonly clearChapterFilterLabel: string;
-    readonly allFretsLabel: string;
     readonly legendLabel: string;
     readonly tierLabels: Readonly<Record<MasteryTier, string>>;
     readonly dueBadge: string;

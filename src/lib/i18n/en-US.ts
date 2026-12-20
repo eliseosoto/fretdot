@@ -4,6 +4,7 @@ import {
   formatOrdinal,
   formatPercent,
   formatSeconds,
+  selectPlural,
 } from './formatters';
 import type { GuitarStringNumber } from '$lib/music';
 import type { MessageCatalog } from './types';
@@ -38,9 +39,10 @@ export const enUS = {
     learn: 'Learn',
     freePlay: 'Free Play',
     dueBadgeLabel: (count) =>
-      count === 1
-        ? '1 note due for review'
-        : `${formatInteger(count, 'en-US')} notes due for review`,
+      selectPlural(count, 'en-US', {
+        one: '1 note due for review',
+        other: `${formatInteger(count, 'en-US')} notes due for review`,
+      }),
   },
   intro: {
     tagline: 'Learn every note on the guitar fretboard',
@@ -117,6 +119,14 @@ export const enUS = {
     streak: (count) => `×${formatInteger(count, 'en-US')}`,
     playTargetLabel: 'Play target note',
     skip: 'Skip',
+    focusChapter: (title) => `Focus: ${title}`,
+    focusWeakSpots: (count) =>
+      selectPlural(count, 'en-US', {
+        one: 'Focus: 1 weak spot',
+        other: `Focus: ${formatInteger(count, 'en-US')} weak spots`,
+      }),
+    clearFocusLabel: 'Clear focus filter',
+    clearFocus: 'Clear',
   },
   picker: {
     groupLabel: 'Choose note name',
@@ -139,7 +149,6 @@ export const enUS = {
     },
   },
   learn: {
-    sectionLabel: 'Fretboard mastery path',
     subnavLabel: 'Learn view',
     tabPath: 'Path',
     tabHeatmap: 'Heatmap',
@@ -180,7 +189,6 @@ export const enUS = {
       'name-note': 'Name',
     },
     clearChapterFilterLabel: 'Show all frets on heatmap',
-    allFretsLabel: 'All frets',
     legendLabel: 'Mastery legend',
     tierLabels: {
       unseen: 'Unseen',
@@ -196,7 +204,10 @@ export const enUS = {
     inspectorFindLabel: 'Find',
     inspectorNameLabel: 'Name',
     inspectorReps: (count) =>
-      count === 1 ? '1 review' : `${formatInteger(count, 'en-US')} reviews`,
+      selectPlural(count, 'en-US', {
+        one: '1 review',
+        other: `${formatInteger(count, 'en-US')} reviews`,
+      }),
     chapters: {
       'open-landmarks': {
         title: 'Open Strings & Landmarks',

@@ -3,6 +3,7 @@ import {
   formatInteger,
   formatPercent,
   formatSeconds,
+  selectPlural,
 } from './formatters';
 import type { GuitarStringNumber } from '$lib/music';
 import type { MessageCatalog } from './types';
@@ -31,9 +32,10 @@ export const esMX = {
     learn: 'Aprender',
     freePlay: 'Práctica libre',
     dueBadgeLabel: (count) =>
-      count === 1
-        ? '1 nota por repasar'
-        : `${formatInteger(count, 'es-MX')} notas por repasar`,
+      selectPlural(count, 'es-MX', {
+        one: '1 nota por repasar',
+        other: `${formatInteger(count, 'es-MX')} notas por repasar`,
+      }),
   },
   intro: {
     tagline: 'Aprende cada nota del diapasón de tu guitarra',
@@ -110,6 +112,14 @@ export const esMX = {
     streak: (count) => `×${formatInteger(count, 'es-MX')}`,
     playTargetLabel: 'Escuchar nota objetivo',
     skip: 'Saltar',
+    focusChapter: (title) => `Enfoque: ${title}`,
+    focusWeakSpots: (count) =>
+      selectPlural(count, 'es-MX', {
+        one: 'Enfoque: 1 punto débil',
+        other: `Enfoque: ${formatInteger(count, 'es-MX')} puntos débiles`,
+      }),
+    clearFocusLabel: 'Quitar filtro de enfoque',
+    clearFocus: 'Quitar',
   },
   picker: {
     groupLabel: 'Elige el nombre de la nota',
@@ -132,14 +142,13 @@ export const esMX = {
     },
   },
   learn: {
-    sectionLabel: 'Ruta de dominio del diapasón',
     subnavLabel: 'Vista de aprendizaje',
     tabPath: 'Camino',
     tabHeatmap: 'Mapa',
     summaryTitle: 'Dominio del diapasón',
     practicedRatio: (practiced, total) =>
       `${formatInteger(practiced, 'es-MX')}/${formatInteger(total, 'es-MX')} trastes`,
-    masteredLabel: 'Dominadas',
+    masteredLabel: 'Dominados',
     dueLabel: 'Repasar',
     accuracyLabel: 'Precisión',
     speedLabel: 'Velocidad',
@@ -149,7 +158,7 @@ export const esMX = {
     integer: (value) => formatInteger(value, 'es-MX'),
     drillWeakSpots: 'Practicar puntos débiles',
     drillWeakSpotsCount: (count) =>
-      `Practicar débiles (${formatInteger(count, 'es-MX')})`,
+      `Practicar puntos débiles (${formatInteger(count, 'es-MX')})`,
     noWeakSpotsHint:
       'Practica algunas notas en Práctica libre para detectar puntos débiles.',
     chaptersTitle: 'Ruta del diapasón',
@@ -174,7 +183,6 @@ export const esMX = {
       'name-note': 'Nombrar',
     },
     clearChapterFilterLabel: 'Mostrar todos los trastes en el mapa',
-    allFretsLabel: 'Todos los trastes',
     legendLabel: 'Leyenda de dominio',
     tierLabels: {
       unseen: 'Sin ver',
@@ -190,31 +198,34 @@ export const esMX = {
     inspectorFindLabel: 'Buscar',
     inspectorNameLabel: 'Nombrar',
     inspectorReps: (count) =>
-      count === 1 ? '1 repaso' : `${formatInteger(count, 'es-MX')} repasos`,
+      selectPlural(count, 'es-MX', {
+        one: '1 repaso',
+        other: `${formatInteger(count, 'es-MX')} repasos`,
+      }),
     chapters: {
       'open-landmarks': {
         title: 'Al aire y referencias',
         subtitle: 'Anclas naturales en los trastes 0, 5, 7 y 12',
       },
       'string-6-naturals': {
-        title: 'Cuerda 6 (Mi grave)',
+        title: 'Cuerda 6 (E grave)',
         subtitle: 'Notas naturales y medios tonos E–F / B–C',
       },
       'string-5-naturals': {
-        title: 'Cuerda 5 (La)',
+        title: 'Cuerda 5 (A)',
         subtitle: 'Raíces de cejilla en los trastes 0–12',
       },
       'string-4-octaves': {
-        title: 'Cuerda 4 (Re) con octavas',
+        title: 'Cuerda 4 (D) con octavas',
         subtitle: '+2 cuerdas, +2 trastes desde la cuerda 6',
       },
       'string-3-octaves': {
-        title: 'Cuerda 3 (Sol) con octavas',
+        title: 'Cuerda 3 (G) con octavas',
         subtitle: '+2 cuerdas, +2 trastes desde la cuerda 5',
       },
       'strings-2-1-naturals': {
-        title: 'Cuerdas 2 y 1 (Si y Mi)',
-        subtitle: 'Salto de afinación G–B y espejo de Mi',
+        title: 'Cuerdas 2 y 1 (B y E)',
+        subtitle: 'Salto de afinación G–B y espejo de la cuerda 6',
       },
       'full-neck-naturals': {
         title: 'Naturales en todo el diapasón',

@@ -199,6 +199,43 @@ test('displays Learn path and mastery heatmap, scopes chapters, drills weak spot
     await page.getByRole('button', { name: 'Path' }).click();
   }
 
+  // Scope Chapter 01 on map, verify off-chapter fret dims, and clear scope pill.
+  const firstChapter = page
+    .getByRole('region', { name: 'Fretboard path' })
+    .getByRole('listitem')
+    .first();
+  await firstChapter.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: /String 6, fret 3, Learning/ }),
+  ).toHaveAttribute('data-dimmed', 'true');
+  await page.getByRole('button', { name: 'Show all frets on heatmap' }).click();
+  await expect(
+    page.getByRole('button', { name: /String 6, fret 3, Learning/ }),
+  ).toHaveAttribute('data-dimmed', 'false');
+
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Path' }).click();
+  }
+
+  // Launching Practice on Chapter 01 sets an ephemeral focus banner without overwriting prefs.
+  const prefsBefore = await page.evaluate(() =>
+    window.localStorage.getItem('fretdot:prefs:v1'),
+  );
+  await firstChapter
+    .getByRole('button', { name: 'Practice', exact: true })
+    .click();
+  await expect(page.getByText('Focus: Open Strings & Landmarks')).toBeVisible();
+  const prefsAfterChapter = await page.evaluate(() =>
+    window.localStorage.getItem('fretdot:prefs:v1'),
+  );
+  expect(prefsAfterChapter).toBe(prefsBefore);
+  await page.getByRole('button', { name: 'Clear focus filter' }).click();
+
+  await page.getByRole('button', { name: 'Learn' }).click();
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Path' }).click();
+  }
+
   // Drill weak spots transitions back to Free Play Find mode.
   await page.getByRole('button', { name: /Drill weak spots/ }).click();
   await expect(page.getByRole('button', { name: 'Free Play' })).toHaveAttribute(
@@ -225,6 +262,31 @@ test('displays Learn path and mastery heatmap, scopes chapters, drills weak spot
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
+});
+
+test('keeps Learn heatmap sticky and viewport-capped on short desktop screens', async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'desktop',
+    'Short desktop viewport check runs only in desktop project',
+  );
+  await page.setViewportSize({ width: 1280, height: 680 });
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.getByRole('button', { name: 'Learn' }).click();
+
+  const metrics = await page.evaluate(() => {
+    const stage = document.querySelector('.board-stage');
+    return {
+      overflowX:
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+      stageHeight: stage ? stage.getBoundingClientRect().height : 0,
+    };
+  });
+  expect(metrics.overflowX).toBe(false);
+  expect(metrics.stageHeight).toBeLessThanOrEqual(680);
 });
 
 test.describe('Learn es-MX layout', () => {

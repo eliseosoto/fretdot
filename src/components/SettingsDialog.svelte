@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import type { AudioEngineInfo } from '$lib/audio';
   import {
@@ -77,7 +78,12 @@
 
   let rangeNoticeActive = $state(false);
   let confirmingProgressReset = $state(false);
+  let resetProgressBtn = $state<HTMLButtonElement | null>(null);
   let pointerDownOutside = false;
+
+  const focusOnMount: Attachment<HTMLElement> = (el) => {
+    el.focus();
+  };
 
   function engineCopy(engine: AudioEngineInfo) {
     return getAudioEngineCopy(i18n.messages, engine);
@@ -213,6 +219,12 @@
     rangeNoticeActive = false;
     confirmingProgressReset = false;
     onResetDefaults();
+  }
+
+  async function handleCancelResetProgress(): Promise<void> {
+    confirmingProgressReset = false;
+    await tick();
+    resetProgressBtn?.focus();
   }
 
   function handleConfirmResetProgress(): void {
@@ -490,6 +502,7 @@
               </p>
               {#if !confirmingProgressReset}
                 <button
+                  bind:this={resetProgressBtn}
                   type="button"
                   class="reset-progress-btn"
                   disabled={!hasProgress}
@@ -506,9 +519,10 @@
                 </p>
                 <div class="confirm-actions">
                   <button
+                    {@attach focusOnMount}
                     type="button"
                     class="cancel-btn"
-                    onclick={() => (confirmingProgressReset = false)}
+                    onclick={handleCancelResetProgress}
                   >
                     {i18n.messages.settings.resetProgressCancel}
                   </button>

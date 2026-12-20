@@ -86,6 +86,42 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   for (const f of frets) {
     expect(catalog.settings.fretOption(f).trim().length).toBeGreaterThan(0);
   }
+
+  expect(catalog.nav.dueBadgeLabel(1).trim().length).toBeGreaterThan(0);
+  expect(catalog.nav.dueBadgeLabel(3).trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.focusChapter('Ch 1').trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.focusWeakSpots(1).trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.focusWeakSpots(4).trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.fretboard.heatmapCellLabel(6, 0, 'Learning', false).trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.fretboard.heatmapCellLabel(6, 3, 'Mastered', true).trim().length,
+  ).toBeGreaterThan(0);
+  expect(catalog.learn.practicedRatio(5, 78).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.percent(0.8).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.seconds(1200).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.integer(12).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.drillWeakSpotsCount(4).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.chapterOrder(1).trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.learn.chapterProgressRatio(4, 23).trim().length,
+  ).toBeGreaterThan(0);
+  expect(catalog.learn.inspectorReps(1).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.inspectorReps(3).trim().length).toBeGreaterThan(0);
+  for (const [chapterId, copy] of Object.entries(catalog.learn.chapters)) {
+    expect(
+      copy.title.trim().length,
+      `${label}.chapters.${chapterId}.title`,
+    ).toBeGreaterThan(0);
+    expect(
+      copy.subtitle.trim().length,
+      `${label}.chapters.${chapterId}.subtitle`,
+    ).toBeGreaterThan(0);
+  }
+  expect(catalog.settings.progressSummary(6, 78).trim().length).toBeGreaterThan(
+    0,
+  );
 }
 
 describe('i18n catalogs', () => {
@@ -186,7 +222,7 @@ describe('i18n resolveLocale & formatters', () => {
       'Low E String (6th)',
     );
     expect(getChapterCopy(esMX, 'string-6-naturals').title).toBe(
-      'Cuerda 6 (Mi grave)',
+      'Cuerda 6 (E grave)',
     );
     expect(getChapterCopy(esMX, 'custom-track-chapter')).toEqual({
       title: 'custom-track-chapter',

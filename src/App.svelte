@@ -5,6 +5,7 @@
   import { APP_NAME, formatVersion } from '$lib/meta';
   import {
     MAX_FRET,
+    STANDARD_TUNING,
     formatPitchClass,
     getNoteAt,
     type FretPosition,
@@ -26,7 +27,6 @@
     type SessionStats,
   } from '$lib/practice';
   import {
-    buildDrillConfigFromPositions,
     createEmptyProgressState,
     getAllCellMasteries,
     getCellMastery,
@@ -63,6 +63,13 @@
 
   const AUTO_ADVANCE_MS = 850;
   type WorkspaceTab = 'free-play' | 'learn';
+  interface PracticeFocus {
+    readonly kind: 'chapter' | 'weak-spots';
+    readonly chapterId?: string;
+    readonly positions: readonly FretPosition[];
+    readonly accidentalFilter: DrillConfig['accidentals'];
+  }
+  const ALL_STRINGS = STANDARD_TUNING.map((spec) => spec.stringNumber);
   const MODE_IDS: readonly DrillMode[] = ['explore', 'find-fret', 'name-note'];
 
   const versionLabel = formatVersion(__APP_VERSION__);
@@ -82,6 +89,7 @@
   let selectedChapterId = $state<string | null>(null);
   let selectedHeatmapPosition = $state.raw<FretPosition | null>(null);
   let progressClockMs = $state(Date.now());
+  let practiceFocus = $state.raw<PracticeFocus | null>(null);
 
   let mode = $state<DrillMode>('explore');
   let localePreference = $state<LocalePreference>(initialPrefs.locale);
@@ -125,14 +133,17 @@
   }
 
   function handleVisibilityChange(): void {
-    if (
-      document.visibilityState === 'visible' &&
-      mode !== 'explore' &&
-      currentPrompt &&
-      !promptSolved &&
-      !settingsOpen
-    ) {
-      promptStartedMs = performance.now();
+    if (document.visibilityState === 'visible') {
+      progressClockMs = Date.now();
+      if (
+        activeTab === 'free-play' &&
+        mode !== 'explore' &&
+        currentPrompt &&
+        !promptSolved &&
+        !settingsOpen
+      ) {
+        promptStartedMs = performance.now();
+      }
     }
   }
 
@@ -147,6 +158,17 @@
     }
     audioPlayer.dispose();
   });
+
+  const effectiveDrillConfig = $derived<DrillConfig>(
+    practiceFocus
+      ? {
+          strings: ALL_STRINGS,
+          minFret: 0,
+          maxFret: MAX_FRET,
+          accidentals: practiceFocus.accidentalFilter,
+        }
+      : drillConfig,
+  );
 
   const selectedNote = $derived(
     selectedPosition
@@ -171,7 +193,10 @@
   const activeFretRange = $derived(
     mode === 'explore'
       ? null
-      : { min: drillConfig.minFret, max: drillConfig.maxFret },
+      : {
+          min: effectiveDrillConfig.minFret,
+          max: effectiveDrillConfig.maxFret,
+        },
   );
 
   const markers = $derived.by<FretMarker[]>(() => {
@@ -250,9 +275,6 @@
     ];
   });
 
-  const neckSummary = $derived(
-    getNeckMasterySummary(progress, heatmapFilter, progressClockMs),
-  );
   const combinedNeckSummary = $derived(
     getNeckMasterySummary(progress, 'combined', progressClockMs),
   );
@@ -295,8 +317,8 @@
     const next = recordProgressAttempt(progress, event, {
       mirrorOpenOctave:
         event.mode === 'find-fret' &&
-        drillConfig.minFret === 0 &&
-        drillConfig.maxFret >= MAX_FRET,
+        effectiveDrillConfig.minFret === 0 &&
+        effectiveDrillConfig.maxFret >= MAX_FRET,
     });
     if (next !== progress) {
       progress = next;
@@ -310,9 +332,10 @@
     options: { previousKey?: string | null; playOnStart?: boolean } = {},
   ): void {
     clearAdvanceTimer();
-    const prompt = generatePrompt(targetMode, drillConfig, {
+    const prompt = generatePrompt(targetMode, effectiveDrillConfig, {
       id: nextPromptId,
       previousKey: options.previousKey ?? null,
+      allowedPositions: practiceFocus?.positions,
     });
     nextPromptId += 1;
     currentPrompt = prompt;
@@ -334,7 +357,7 @@
     clearAdvanceTimer();
     advanceTimer = setTimeout(() => {
       advanceTimer = null;
-      if (mode === targetMode && !settingsOpen) {
+      if (activeTab === 'free-play' && mode === targetMode && !settingsOpen) {
         startPrompt(targetMode, { previousKey: key, playOnStart: true });
       }
     }, AUTO_ADVANCE_MS);
@@ -347,7 +370,7 @@
 
   function handleCloseSettings(): void {
     settingsOpen = false;
-    if (mode !== 'explore' && currentPrompt) {
+    if (activeTab === 'free-play' && mode !== 'explore' && currentPrompt) {
       if (promptSolved) {
         startPrompt(mode, {
           previousKey: currentPrompt.key,
@@ -366,6 +389,7 @@
     clearAdvanceTimer();
     mode = nextMode;
     if (nextMode === 'explore') {
+      practiceFocus = null;
       currentPrompt = null;
       feedback = null;
       return;
@@ -396,8 +420,8 @@
 
     if (
       position.stringNumber !== currentPrompt.position.stringNumber ||
-      position.fret < drillConfig.minFret ||
-      position.fret > drillConfig.maxFret
+      position.fret < effectiveDrillConfig.minFret ||
+      position.fret > effectiveDrillConfig.maxFret
     ) {
       return;
     }
@@ -409,7 +433,11 @@
       return;
     }
 
-    const result = evaluateFindFret(currentPrompt, position, drillConfig);
+    const result = evaluateFindFret(
+      currentPrompt,
+      position,
+      effectiveDrillConfig,
+    );
     const isFirst = !hadWrongAttempt;
     recordAttempt({
       promptId: currentPrompt.id,
@@ -532,10 +560,13 @@
   }
 
   function handleChangeDrillConfig(nextConfig: DrillConfig): void {
+    practiceFocus = null;
     drillConfig = nextConfig;
     persistPrefs();
     if (mode !== 'explore') {
-      startPrompt(mode, { playOnStart: mode === 'name-note' });
+      startPrompt(mode, {
+        playOnStart: activeTab === 'free-play' && mode === 'name-note',
+      });
     }
   }
 
@@ -544,6 +575,16 @@
     activeEngineId = id;
     persistPrefs();
     if (muted) {
+      return;
+    }
+    if (activeTab === 'learn') {
+      if (selectedHeatmapPosition) {
+        const note = getNoteAt(
+          selectedHeatmapPosition.stringNumber,
+          selectedHeatmapPosition.fret,
+        );
+        audioPlayer.playFrequency(note.frequencyHz);
+      }
       return;
     }
     if (mode === 'explore' && selectedNote) {
@@ -561,6 +602,7 @@
 
   function handleResetDefaults(): void {
     const defaults = createDefaultPrefs(defaultEngineId);
+    practiceFocus = null;
     localePreference = defaults.locale;
     setLocalePreference(defaults.locale);
     notation = defaults.notation;
@@ -571,7 +613,9 @@
     audioPlayer.setMuted(defaults.muted);
     clearPrefs();
     if (mode !== 'explore') {
-      startPrompt(mode, { playOnStart: mode === 'name-note' });
+      startPrompt(mode, {
+        playOnStart: activeTab === 'free-play' && mode === 'name-note',
+      });
     }
   }
 
@@ -583,6 +627,17 @@
     activeTab = nextTab;
     if (nextTab === 'learn') {
       progressClockMs = Date.now();
+      return;
+    }
+    if (mode !== 'explore' && currentPrompt) {
+      if (promptSolved) {
+        startPrompt(mode, {
+          previousKey: currentPrompt.key,
+          playOnStart: mode === 'name-note',
+        });
+      } else {
+        promptStartedMs = performance.now();
+      }
     }
   }
 
@@ -600,11 +655,12 @@
   }
 
   function handlePracticeChapter(chapter: ChapterDefinition): void {
-    drillConfig = buildDrillConfigFromPositions(
-      chapter.positions,
-      chapter.accidentalFilter,
-    );
-    persistPrefs();
+    practiceFocus = {
+      kind: 'chapter',
+      chapterId: chapter.id,
+      positions: chapter.positions,
+      accidentalFilter: chapter.accidentalFilter,
+    };
     clearAdvanceTimer();
     activeTab = 'free-play';
     mode = 'find-fret';
@@ -612,24 +668,47 @@
   }
 
   function handleDrillWeakSpots(): void {
-    const positions = weakPositions.map((cell) => cell.position);
-    if (positions.length === 0) {
+    if (weakPositions.length === 0) {
       return;
     }
-    drillConfig = buildDrillConfigFromPositions(positions, 'all');
-    persistPrefs();
+    const targetMode: ActiveDrillMode = weakPositions.every(
+      (cell) => cell.findTier === 'mastered' && cell.nameTier !== 'mastered',
+    )
+      ? 'name-note'
+      : 'find-fret';
+    practiceFocus = {
+      kind: 'weak-spots',
+      positions: weakPositions.map((cell) => cell.position),
+      accidentalFilter: 'all',
+    };
     clearAdvanceTimer();
     activeTab = 'free-play';
-    mode = 'find-fret';
-    startPrompt('find-fret', { playOnStart: false });
+    mode = targetMode;
+    startPrompt(targetMode, { playOnStart: targetMode === 'name-note' });
+  }
+
+  function handleClearPracticeFocus(): void {
+    practiceFocus = null;
+    if (mode !== 'explore') {
+      startPrompt(mode, {
+        playOnStart: activeTab === 'free-play' && mode === 'name-note',
+      });
+    }
   }
 
   function handleResetProgress(): void {
+    const hadFocus = practiceFocus !== null;
     clearProgress();
     progress = createEmptyProgressState();
     selectedHeatmapPosition = null;
     selectedChapterId = null;
+    practiceFocus = null;
     progressClockMs = Date.now();
+    if (hadFocus && mode !== 'explore') {
+      startPrompt(mode, {
+        playOnStart: activeTab === 'free-play' && mode === 'name-note',
+      });
+    }
   }
 </script>
 
@@ -781,17 +860,17 @@
         type="button"
         class="workspace-tab"
         aria-pressed={activeTab === 'learn'}
+        aria-describedby={combinedNeckSummary.dueCount > 0
+          ? 'learn-due-desc'
+          : undefined}
+        title={combinedNeckSummary.dueCount > 0
+          ? i18n.messages.nav.dueBadgeLabel(combinedNeckSummary.dueCount)
+          : undefined}
         onclick={() => handleSelectTab('learn')}
       >
         <span>{i18n.messages.nav.learn}</span>
         {#if combinedNeckSummary.dueCount > 0}
-          <span
-            class="due-dot"
-            title={i18n.messages.nav.dueBadgeLabel(
-              combinedNeckSummary.dueCount,
-            )}
-            aria-hidden="true"
-          ></span>
+          <span class="due-dot" aria-hidden="true"></span>
         {/if}
       </button>
       <button
@@ -803,6 +882,11 @@
         {i18n.messages.nav.freePlay}
       </button>
     </div>
+    {#if combinedNeckSummary.dueCount > 0}
+      <span id="learn-due-desc" class="sr-only">
+        {i18n.messages.nav.dueBadgeLabel(combinedNeckSummary.dueCount)}
+      </span>
+    {/if}
 
     {#if activeTab === 'free-play'}
       <div class="desktop-intro">
@@ -816,8 +900,8 @@
           {/if}
           <li class="pill">
             {i18n.messages.intro.tuningRange(
-              mode === 'explore' ? 0 : drillConfig.minFret,
-              mode === 'explore' ? MAX_FRET : drillConfig.maxFret,
+              mode === 'explore' ? 0 : effectiveDrillConfig.minFret,
+              mode === 'explore' ? MAX_FRET : effectiveDrillConfig.maxFret,
             )}
           </li>
         </ul>
@@ -859,6 +943,28 @@
           onClear={selectedNote ? handleClear : undefined}
         />
       {:else if currentPrompt}
+        {#if practiceFocus}
+          <div class="focus-bar">
+            <span class="focus-label">
+              {practiceFocus.kind === 'chapter' && practiceFocus.chapterId
+                ? i18n.messages.prompt.focusChapter(
+                    getChapterCopy(i18n.messages, practiceFocus.chapterId)
+                      .title,
+                  )
+                : i18n.messages.prompt.focusWeakSpots(
+                    practiceFocus.positions.length,
+                  )}
+            </span>
+            <button
+              type="button"
+              class="focus-clear-btn"
+              aria-label={i18n.messages.prompt.clearFocusLabel}
+              onclick={handleClearPracticeFocus}
+            >
+              {i18n.messages.prompt.clearFocus}
+            </button>
+          </div>
+        {/if}
         <PromptHeader
           prompt={currentPrompt}
           {notation}
@@ -904,7 +1010,7 @@
 
       <div class="learn-scroll">
         <LearnHub
-          {neckSummary}
+          neckSummary={combinedNeckSummary}
           chapters={trackProgress}
           weakSpotCount={weakPositions.length}
           {selectedChapterId}
@@ -1134,6 +1240,59 @@
     flex-shrink: 0;
   }
 
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .focus-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.3rem 0.58rem;
+    border-radius: var(--radius-sm);
+    background: var(--color-accent-soft);
+    border: 1px solid oklch(from var(--color-accent) l c h / 38%);
+    min-width: 0;
+  }
+
+  .focus-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--color-accent-strong);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .focus-clear-btn {
+    flex-shrink: 0;
+    border: 1px solid oklch(from var(--color-accent) l c h / 45%);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1;
+    padding: 0.24rem 0.52rem;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:hover {
+      border-color: var(--color-accent);
+      color: var(--color-accent-strong);
+    }
+  }
+
   .learn-scroll {
     flex: 1;
     min-height: 0;
@@ -1239,9 +1398,12 @@
       display: none;
     }
 
-    .workspace[data-view='learn'][data-mobile-pane='path'] .board-stage,
-    .workspace[data-view='learn'][data-mobile-pane='heatmap'] .learn-scroll {
+    .workspace[data-view='learn'][data-mobile-pane='path'] .board-stage {
       display: flex;
+    }
+
+    .workspace[data-view='learn'][data-mobile-pane='heatmap'] .learn-scroll {
+      display: block;
     }
   }
 
@@ -1366,6 +1528,19 @@
 
     .workspace[data-view='learn'][data-mobile-pane='path'] .board-stage {
       display: flex;
+    }
+  }
+
+  @media (min-width: 52rem) and (max-height: 43rem) {
+    .workspace[data-view='learn'] {
+      align-items: start;
+    }
+
+    .workspace[data-view='learn'] .board-stage {
+      position: sticky;
+      top: var(--space-4);
+      height: min(calc(100dvh - 2rem), 42rem);
+      min-height: 31rem;
     }
   }
 </style>

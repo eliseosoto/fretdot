@@ -198,9 +198,13 @@ describe('SettingsDialog', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Clear all saved mastery history',
     );
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
 
     await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onResetProgress).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('button', { name: 'Reset progress' }),
+    ).toHaveFocus();
 
     await fireEvent.click(
       screen.getByRole('button', { name: 'Reset progress' }),
