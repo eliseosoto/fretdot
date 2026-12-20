@@ -37,6 +37,7 @@
   } from './components/PromptHeader.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import UpdateToast from './components/UpdateToast.svelte';
+  import { pwaState } from './state/pwa.svelte';
 
   const AUTO_ADVANCE_MS = 850;
   const MODES: readonly { readonly id: DrillMode; readonly label: string }[] = [
@@ -274,7 +275,11 @@
       return;
     }
 
-    if (position.stringNumber !== currentPrompt.position.stringNumber) {
+    if (
+      position.stringNumber !== currentPrompt.position.stringNumber ||
+      position.fret < drillConfig.minFret ||
+      position.fret > drillConfig.maxFret
+    ) {
       return;
     }
 
@@ -285,7 +290,7 @@
       return;
     }
 
-    const result = evaluateFindFret(currentPrompt, position);
+    const result = evaluateFindFret(currentPrompt, position, drillConfig);
     const now = Date.now();
     const isFirst = !hadWrongAttempt;
     recordAttempt({
@@ -572,10 +577,12 @@
     <div class="desktop-intro">
       <p class="tagline">Learn every note on the guitar fretboard</p>
       <ul class="status-pills" aria-label="App status">
-        <li class="pill pill-success">
-          <span class="dot" aria-hidden="true"></span>
-          Offline-ready PWA
-        </li>
+        {#if pwaState.offlineReady}
+          <li class="pill pill-success">
+            <span class="dot" aria-hidden="true"></span>
+            Offline-ready PWA
+          </li>
+        {/if}
         <li class="pill">
           Standard tuning · {drillConfig.minFret}–{drillConfig.maxFret}
         </li>

@@ -115,7 +115,7 @@ describe('SettingsDialog', () => {
       onResetDefaults,
     });
 
-    await fireEvent.change(screen.getByLabelText('Minimum fret'), {
+    await fireEvent.change(screen.getByLabelText('From fret'), {
       target: { value: '8' },
     });
     expect(onChangeDrillConfig).toHaveBeenCalledWith({

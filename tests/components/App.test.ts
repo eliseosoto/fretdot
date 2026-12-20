@@ -149,10 +149,10 @@ describe('App', () => {
       await fireEvent.click(
         screen.getByRole('button', { name: /Solfège \(Do, Re, Mi\)/ }),
       );
-      await fireEvent.change(screen.getByLabelText('Minimum fret'), {
+      await fireEvent.change(screen.getByLabelText('From fret'), {
         target: { value: '5' },
       });
-      await fireEvent.change(screen.getByLabelText('Maximum fret'), {
+      await fireEvent.change(screen.getByLabelText('To fret'), {
         target: { value: '5' },
       });
       await fireEvent.click(screen.getByRole('button', { name: 'Tone' }));

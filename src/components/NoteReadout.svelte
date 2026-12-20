@@ -42,9 +42,9 @@
   });
 </script>
 
-<section class="readout" aria-live="polite" aria-label="Selected note">
+<section class="readout" aria-label="Selected note">
   {#if selectedNote && noteTitle && positionDetail}
-    <div class="readout-main">
+    <div class="readout-main" aria-live="polite" aria-atomic="true">
       <div class="note-line">
         <span class="note-name">{noteTitle}</span>
         <span class="meta-pill">

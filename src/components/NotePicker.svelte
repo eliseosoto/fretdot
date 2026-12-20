@@ -114,7 +114,7 @@
     &[data-state='wrong'] {
       background: var(--color-danger-soft);
       border-color: oklch(68% 0.19 25 / 60%);
-      color: var(--color-danger);
+      color: var(--color-danger-strong);
       opacity: 0.75;
     }
 

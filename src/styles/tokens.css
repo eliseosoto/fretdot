@@ -23,6 +23,7 @@
     --color-success-soft: oklch(76% 0.15 150 / 16%);
     --color-danger: oklch(68% 0.19 25);
     --color-danger-soft: oklch(68% 0.19 25 / 18%);
+    --color-danger-strong: oklch(83% 0.12 25);
 
     /* Fretboard instrument palette */
     --color-fretboard-bg: oklch(20% 0.015 255);

@@ -242,10 +242,9 @@
         </div>
         <div class="range-grid">
           <label class="field">
-            <span class="field-label">From</span>
+            <span class="field-label">From fret</span>
             <select
               class="select"
-              aria-label="Minimum fret"
               value={drillConfig.minFret}
               onchange={handleMinFretChange}
             >
@@ -257,10 +256,9 @@
             </select>
           </label>
           <label class="field">
-            <span class="field-label">To</span>
+            <span class="field-label">To fret</span>
             <select
               class="select"
-              aria-label="Maximum fret"
               value={drillConfig.maxFret}
               onchange={handleMaxFretChange}
             >
@@ -631,7 +629,7 @@
     &[aria-pressed='true'] {
       background: var(--color-danger-soft);
       border-color: oklch(68% 0.19 25 / 35%);
-      color: var(--color-danger);
+      color: var(--color-danger-strong);
     }
 
     &:not([aria-pressed='true']):hover {
@@ -733,6 +731,17 @@
     &:hover {
       background: var(--color-surface);
       color: var(--color-text);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .settings-dialog {
+      transform: none;
+      transition: none;
+    }
+
+    .settings-dialog::backdrop {
+      transition: none;
     }
   }
 </style>

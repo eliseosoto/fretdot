@@ -100,7 +100,7 @@
     font-size: 0.74rem;
     font-weight: 600;
     line-height: 1;
-    padding: 0.36rem 0.62rem;
+    padding: 0.38rem 0.62rem;
     cursor: pointer;
     touch-action: manipulation;
     transition:
@@ -143,7 +143,7 @@
     &[aria-pressed='true'] {
       background: var(--color-danger-soft);
       border-color: oklch(68% 0.19 25 / 35%);
-      color: var(--color-danger);
+      color: var(--color-danger-strong);
     }
 
     &:not([aria-pressed='true']):hover {

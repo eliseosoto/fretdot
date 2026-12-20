@@ -1,7 +1,11 @@
 import { registerSW } from 'virtual:pwa-register';
 
 let needRefresh = $state(false);
-let offlineReady = $state(false);
+let offlineReady = $state(
+  typeof navigator !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    Boolean(navigator.serviceWorker.controller),
+);
 let updateSW: ((reloadPage?: boolean) => Promise<void>) | undefined;
 let initialized = false;
 
@@ -33,6 +37,14 @@ export function initPwa(): void {
       offlineReady = true;
     },
   });
+
+  void navigator.serviceWorker.ready
+    .then((registration) => {
+      if (registration.active) {
+        offlineReady = true;
+      }
+    })
+    .catch(() => {});
 }
 
 export async function applyUpdate(): Promise<void> {

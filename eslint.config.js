@@ -47,6 +47,14 @@ export default defineConfig([
     },
   },
   {
+    files: ['src/**/*.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+      },
+    },
+  },
+  {
     files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
     languageOptions: {
       parserOptions: {
@@ -65,8 +73,8 @@ export default defineConfig([
         'error',
         {
           available: 'newly',
-          includeWebApis: { preset: 'auto' },
-          includeJsBuiltins: { preset: 'auto' },
+          includeWebApis: { preset: 'type-aware' },
+          includeJsBuiltins: { preset: 'type-aware' },
         },
       ],
     },

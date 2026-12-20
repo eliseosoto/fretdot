@@ -134,4 +134,11 @@
       color: var(--color-text);
     }
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .toast {
+      transform: none;
+      transition: none;
+    }
+  }
 </style>

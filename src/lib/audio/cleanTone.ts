@@ -46,7 +46,10 @@ export class CleanToneEngine implements AudioEngine {
 
     const envelope = ctx.createGain();
     envelope.gain.setValueAtTime(0.0001, now);
+    // Supported since Chrome 14 / Firefox 25 / Safari 6; flagged in BCD due to partial_implementation notes.
+    // eslint-disable-next-line baseline-js/use-baseline
     envelope.gain.linearRampToValueAtTime(peakGain, now + ATTACK_SEC);
+    // eslint-disable-next-line baseline-js/use-baseline
     envelope.gain.exponentialRampToValueAtTime(
       MIN_EXPONENTIAL_GAIN,
       now + durationSec,

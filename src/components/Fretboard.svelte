@@ -60,6 +60,13 @@
     return fret < activeFretRange.min || fret > activeFretRange.max;
   }
 
+  function isCellInteractive(
+    stringNumber: GuitarStringNumber,
+    fret: number,
+  ): boolean {
+    return isStringEnabled(stringNumber) && !isFretOutOfRange(fret);
+  }
+
   const frets = $derived(
     Array.from({ length: maxFret }, (_, index) => index + 1),
   );
@@ -86,7 +93,7 @@
   }
 
   function handleSelect(stringNumber: GuitarStringNumber, fret: number): void {
-    if (!isStringEnabled(stringNumber)) {
+    if (!isCellInteractive(stringNumber, fret)) {
       return;
     }
     onSelect?.({ stringNumber, fret });
@@ -152,7 +159,7 @@
         class={fret === 0 ? 'cell open-cell' : 'cell'}
         aria-label={cellLabel(stringNumber, fret)}
         aria-pressed={Boolean(marker)}
-        disabled={!isStringEnabled(stringNumber)}
+        disabled={!isCellInteractive(stringNumber, fret)}
         data-inactive={activeStringSet !== null &&
           !activeStringSet.has(stringNumber)}
         onclick={() => handleSelect(stringNumber, fret)}
@@ -359,7 +366,7 @@
     inset: 0;
     background: oklch(12% 0.012 260 / 50%);
     pointer-events: none;
-    z-index: 2;
+    z-index: 4;
   }
 
   .fret-row {
@@ -490,7 +497,7 @@
 
     &[data-tone='wrong'] {
       background: var(--color-danger);
-      color: oklch(98% 0.01 25);
+      color: oklch(16% 0.02 25);
       box-shadow:
         0 0 0 3px oklch(68% 0.19 25 / 28%),
         0 3px 10px oklch(0% 0 0 / 55%);

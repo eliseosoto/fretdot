@@ -1,4 +1,4 @@
-import { positionKey } from '$lib/music';
+import { positionKey, type ResolvedNote } from '$lib/music';
 import {
   DEFAULT_DRILL_CONFIG,
   resolveAccidentalForPrompt,
@@ -12,17 +12,12 @@ export interface GeneratePromptOptions {
   readonly random?: () => number;
 }
 
-function promptKeyFor(
-  mode: ActiveDrillMode,
-  stringNumber: number,
-  fret: number,
-  pitchClass: number,
-): string {
+function promptKeyFor(mode: ActiveDrillMode, note: ResolvedNote): string {
   // In find-fret mode, open (0) and fret 12 share the same prompt on a string.
   if (mode === 'find-fret') {
-    return `find:${stringNumber}:${pitchClass}`;
+    return `find:${note.position.stringNumber}:${note.pitchClass}`;
   }
-  return `name:${positionKey({ stringNumber: stringNumber as 6, fret })}`;
+  return `name:${positionKey(note.position)}`;
 }
 
 export function generatePrompt(
@@ -36,15 +31,14 @@ export function generatePrompt(
     throw new RangeError('DrillConfig produced no candidate positions.');
   }
 
-  const keyed = candidates.map((note) => ({
-    note,
-    key: promptKeyFor(
-      mode,
-      note.position.stringNumber,
-      note.position.fret,
-      note.pitchClass,
-    ),
-  }));
+  const keyedById = new Map<string, { note: ResolvedNote; key: string }>();
+  for (const note of candidates) {
+    const key = promptKeyFor(mode, note);
+    if (!keyedById.has(key)) {
+      keyedById.set(key, { note, key });
+    }
+  }
+  const keyed = Array.from(keyedById.values());
 
   const previousKey = options.previousKey ?? null;
   const filtered =

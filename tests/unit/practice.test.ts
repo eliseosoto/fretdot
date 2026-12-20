@@ -77,6 +77,28 @@ describe('practice/generator', () => {
     expect(next.note.pitchClass).not.toBe(openE.note.pitchClass);
   });
 
+  it('deduplicates open string 0 and fret 12 so find-fret sampling is uniform', () => {
+    const config = {
+      strings: [6] as const,
+      minFret: 0,
+      maxFret: 12,
+      accidentals: 'all' as const,
+    };
+    const counts = new Map<number, number>();
+    for (let i = 0; i < 12; i += 1) {
+      const prompt = generatePrompt('find-fret', config, {
+        id: i + 1,
+        random: () => (i + 0.5) / 12,
+      });
+      const pc = prompt.note.pitchClass;
+      counts.set(pc, (counts.get(pc) ?? 0) + 1);
+    }
+    expect(counts.size).toBe(12);
+    for (const count of counts.values()) {
+      expect(count).toBe(1);
+    }
+  });
+
   it('throws when DrillConfig has zero matching candidates', () => {
     expect(() =>
       generatePrompt('find-fret', {
@@ -112,6 +134,23 @@ describe('practice/evaluator and stats', () => {
     expect(evaluateFindFret(prompt, { stringNumber: 6, fret: 1 }).correct).toBe(
       false,
     );
+    expect(
+      evaluateFindFret(prompt, { stringNumber: 6, fret: 24 }).correct,
+    ).toBe(false);
+    expect(
+      evaluateFindFret(
+        prompt,
+        { stringNumber: 6, fret: 0 },
+        { minFret: 5, maxFret: 12 },
+      ).correct,
+    ).toBe(false);
+    expect(
+      evaluateFindFret(
+        prompt,
+        { stringNumber: 6, fret: 12 },
+        { minFret: 0, maxFret: 5 },
+      ).correct,
+    ).toBe(false);
   });
 
   it('evaluates name-note guesses by pitch class', () => {

@@ -43,6 +43,7 @@ export default defineConfig({
       scope: base,
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon-180.png'],
       manifest: {
+        id: base,
         name: 'Fretdot',
         short_name: 'Fretdot',
         description:
@@ -50,7 +51,6 @@ export default defineConfig({
         theme_color: '#111318',
         background_color: '#111318',
         display: 'standalone',
-        orientation: 'portrait',
         start_url: base,
         scope: base,
         icons: [
@@ -73,7 +73,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,woff2}'],
         cleanupOutdatedCaches: true,
       },
     }),

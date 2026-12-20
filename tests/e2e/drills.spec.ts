@@ -21,6 +21,7 @@ test('runs Find the fret and Name the note drills without scrolling', async ({
   });
 
   await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
   await page.evaluate(() => document.fonts.ready);
 
   // Find the fret: index floor(0.05 * 78) = 3 -> 6th string, fret 3 (G)

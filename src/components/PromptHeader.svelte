@@ -49,7 +49,7 @@
   aria-label="Practice prompt"
 >
   <div class="prompt-main">
-    <div class="question-row">
+    <div class="question-row" aria-live="polite" aria-atomic="true">
       {#if prompt.mode === 'find-fret'}
         <p class="question">
           Find

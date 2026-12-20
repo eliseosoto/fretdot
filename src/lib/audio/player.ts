@@ -27,6 +27,7 @@ export class AudioPlayer {
   private muted = false;
   private context: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private limiter: DynamicsCompressorNode | null = null;
   private iosUnlocked = false;
 
   constructor(options: AudioPlayerOptions = {}) {
@@ -68,12 +69,38 @@ export class AudioPlayer {
   }
 
   unlock(): AudioContext | null {
+    if (this.context && this.context.state === 'closed') {
+      this.masterGain?.disconnect();
+      this.limiter?.disconnect();
+      this.context = null;
+      this.masterGain = null;
+      this.limiter = null;
+      this.iosUnlocked = false;
+    }
+
     if (!this.context) {
-      this.context = this.createContext();
+      try {
+        this.context = this.createContext();
+      } catch {
+        return null;
+      }
       if (this.context) {
         this.masterGain = this.context.createGain();
         this.masterGain.gain.value = MASTER_GAIN;
-        this.masterGain.connect(this.context.destination);
+        if (typeof this.context.createDynamicsCompressor === 'function') {
+          const limiter = this.context.createDynamicsCompressor();
+          limiter.threshold.value = -3;
+          limiter.knee.value = 6;
+          limiter.ratio.value = 12;
+          limiter.attack.value = 0.003;
+          limiter.release.value = 0.1;
+          this.masterGain.connect(limiter);
+          limiter.connect(this.context.destination);
+          this.limiter = limiter;
+        } else {
+          this.masterGain.connect(this.context.destination);
+          this.limiter = null;
+        }
       }
     }
 
@@ -82,18 +109,25 @@ export class AudioPlayer {
       return null;
     }
 
-    if (ctx.state === 'suspended') {
-      void ctx.resume();
+    if (ctx.state !== 'running') {
+      void ctx.resume().catch(() => {});
     }
 
     // Play a single silent frame once so iOS Safari unlocks Web Audio inside the gesture.
     if (!this.iosUnlocked) {
-      this.iosUnlocked = true;
-      const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
-      const source = ctx.createBufferSource();
-      source.buffer = silent;
-      source.connect(ctx.destination);
-      source.start(0);
+      try {
+        const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
+        const source = ctx.createBufferSource();
+        source.buffer = silent;
+        source.onended = () => {
+          source.disconnect();
+        };
+        source.connect(ctx.destination);
+        source.start(0);
+        this.iosUnlocked = true;
+      } catch {
+        // Retry on the next user gesture if silent unlock fails.
+      }
     }
 
     return ctx;
@@ -123,9 +157,12 @@ export class AudioPlayer {
     this.registry.disposeAll();
     this.masterGain?.disconnect();
     this.masterGain = null;
-    if (this.context) {
-      void this.context.close();
-      this.context = null;
+    this.limiter?.disconnect();
+    this.limiter = null;
+    const ctx = this.context;
+    this.context = null;
+    if (ctx && ctx.state !== 'closed') {
+      void ctx.close().catch(() => {});
     }
     this.iosUnlocked = false;
   }

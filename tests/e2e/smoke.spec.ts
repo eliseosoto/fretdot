@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 
 interface WebAppManifest {
+  id?: string;
   name: string;
   short_name: string;
   display: string;
+  orientation?: string;
   icons: Array<{ src: string; sizes: string; type: string; purpose?: string }>;
 }
 
@@ -40,8 +42,10 @@ test('loads vertical fretboard shell, PWA manifest, and active service worker', 
   expect(manifestResponse.status()).toBe(200);
 
   const manifest = (await manifestResponse.json()) as WebAppManifest;
+  expect(manifest.id).toBe('/');
   expect(manifest.name).toBe('Fretdot');
   expect(manifest.display).toBe('standalone');
+  expect(manifest.orientation).toBeUndefined();
   expect(manifest.icons.length).toBeGreaterThanOrEqual(3);
 
   const serviceWorkerState = await page.evaluate(async () => {

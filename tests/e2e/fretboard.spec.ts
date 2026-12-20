@@ -16,6 +16,7 @@ test('plays notes via pluggable audio controls, toggles Solfège, and fits frets
   });
 
   await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
   await page.evaluate(() => document.fonts.ready);
 
   await expect(page.locator('[role="status"]')).toHaveAttribute(

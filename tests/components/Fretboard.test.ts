@@ -58,4 +58,27 @@ describe('Fretboard', () => {
     await fireEvent.click(active);
     expect(onSelect).toHaveBeenCalledWith({ stringNumber: 3, fret: 2 });
   });
+
+  it('disables and ignores taps outside activeFretRange', async () => {
+    const onSelect = vi.fn();
+    render(Fretboard, { activeFretRange: { min: 5, max: 9 }, onSelect });
+
+    const open = screen.getByRole('button', { name: 'String 6, open' });
+    const fret4 = screen.getByRole('button', { name: 'String 6, fret 4' });
+    const fret5 = screen.getByRole('button', { name: 'String 6, fret 5' });
+    const fret10 = screen.getByRole('button', { name: 'String 6, fret 10' });
+
+    expect(open).toBeDisabled();
+    expect(fret4).toBeDisabled();
+    expect(fret10).toBeDisabled();
+    expect(fret5).toBeEnabled();
+
+    await fireEvent.click(open);
+    await fireEvent.click(fret4);
+    await fireEvent.click(fret10);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    await fireEvent.click(fret5);
+    expect(onSelect).toHaveBeenCalledWith({ stringNumber: 6, fret: 5 });
+  });
 });

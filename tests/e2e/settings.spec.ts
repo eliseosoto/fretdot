@@ -20,6 +20,7 @@ test('persists Settings preferences across reload and filters drill range', asyn
   });
 
   await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
   await page.evaluate(() => document.fonts.ready);
 
   await page.getByRole('button', { name: 'Settings' }).click();
@@ -31,8 +32,8 @@ test('persists Settings preferences across reload and filters drill range', asyn
   });
 
   await dialog.getByRole('button', { name: /Solfège/ }).click();
-  await dialog.getByLabel('Minimum fret').selectOption('5');
-  await dialog.getByLabel('Maximum fret').selectOption('9');
+  await dialog.getByLabel('From fret').selectOption('5');
+  await dialog.getByLabel('To fret').selectOption('9');
   await dialog.getByRole('button', { name: 'Natural' }).click();
   await dialog.getByRole('button', { name: /Clean Reference Tone/ }).click();
   await dialog.getByRole('button', { name: 'Sound on' }).click();
@@ -40,6 +41,7 @@ test('persists Settings preferences across reload and filters drill range', asyn
   await expect(dialog).toBeHidden();
 
   await page.reload();
+  await page.evaluate(() => navigator.serviceWorker.ready);
   await page.evaluate(() => document.fonts.ready);
 
   // Verify persisted notation, audio engine, and mute state after reload.
@@ -55,12 +57,18 @@ test('persists Settings preferences across reload and filters drill range', asyn
     page.getByRole('button', { name: 'Unmute sound' }),
   ).toHaveAttribute('aria-pressed', 'true');
 
-  // Verify Find mode uses persisted fret range and dims frets outside 5-9.
+  // Verify Find mode uses persisted fret range and disables/dims frets outside 5-9.
   await page.getByRole('button', { name: 'Find' }).click();
   const noOverflow = await page.evaluate(
     () => document.documentElement.scrollHeight <= window.innerHeight,
   );
   expect(noOverflow).toBe(true);
+  await expect(
+    page.getByRole('button', { name: 'String 6, open' }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: 'String 6, fret 4' }),
+  ).toBeDisabled();
   await expect(page.locator('.open-row[data-out-of-range="true"]')).toHaveCount(
     1,
   );

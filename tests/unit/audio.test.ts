@@ -211,4 +211,72 @@ describe('audio/registry and player', () => {
     const player = new AudioPlayer({ createContext: () => null });
     expect(player.playFrequency(440)).toBe(false);
   });
+
+  it('resumes interrupted contexts, swallows rejected resume/close, recreates closed contexts, and connects a limiter', async () => {
+    const connectGain = vi.fn();
+    const disconnectGain = vi.fn();
+    const connectLimiter = vi.fn();
+    const disconnectLimiter = vi.fn();
+    const limiter = {
+      threshold: { value: 0 },
+      knee: { value: 0 },
+      ratio: { value: 0 },
+      attack: { value: 0 },
+      release: { value: 0 },
+      connect: connectLimiter,
+      disconnect: disconnectLimiter,
+    };
+    const resume = vi.fn(() => Promise.reject(new Error('gesture required')));
+    const close = vi.fn(() => Promise.reject(new Error('already closed')));
+    const source = {
+      buffer: null as AudioBuffer | null,
+      onended: null as (() => void) | null,
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      start: vi.fn(),
+    };
+
+    let currentState: AudioContextState = 'interrupted' as AudioContextState;
+    const createdContexts: AudioContext[] = [];
+    const makeCtx = () => {
+      const ctx = {
+        get state() {
+          return currentState;
+        },
+        sampleRate: 44100,
+        destination: {},
+        resume,
+        close,
+        createGain: vi.fn(() => ({
+          gain: { value: 1 },
+          connect: connectGain,
+          disconnect: disconnectGain,
+        })),
+        createDynamicsCompressor: vi.fn(() => limiter),
+        createBuffer: vi.fn(() => ({ copyToChannel: vi.fn() })),
+        createBufferSource: vi.fn(() => source),
+      } as unknown as AudioContext;
+      createdContexts.push(ctx);
+      return ctx;
+    };
+
+    const player = new AudioPlayer({ createContext: makeCtx });
+    expect(player.playFrequency(220)).toBe(true);
+    expect(resume).toHaveBeenCalledTimes(1);
+    expect(connectGain).toHaveBeenCalledWith(limiter);
+    expect(connectLimiter).toHaveBeenCalled();
+
+    // Closed context is recreated on the next play call.
+    currentState = 'closed';
+    expect(player.playFrequency(440)).toBe(true);
+    expect(createdContexts).toHaveLength(2);
+    expect(disconnectGain).toHaveBeenCalled();
+    expect(disconnectLimiter).toHaveBeenCalled();
+
+    // dispose swallows rejected close() without unhandled rejections.
+    currentState = 'running';
+    player.dispose();
+    expect(close).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+  });
 });
