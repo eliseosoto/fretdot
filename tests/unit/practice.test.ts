@@ -109,6 +109,50 @@ describe('practice/generator', () => {
       }),
     ).toThrow(RangeError);
   });
+
+  it('samples strictly from sparse allowedPositions and ignores invalid or duplicate entries', () => {
+    const allowed = [
+      { stringNumber: 6 as const, fret: 0 },
+      { stringNumber: 6 as const, fret: 5 },
+      { stringNumber: 6 as const, fret: 7 },
+      { stringNumber: 6 as const, fret: 12 },
+      { stringNumber: 6 as const, fret: 5 },
+      { stringNumber: 6 as const, fret: 99 },
+      { stringNumber: 6 as const, fret: 1.5 },
+    ];
+    for (let i = 0; i < 10; i += 1) {
+      const prompt = generatePrompt('find-fret', DEFAULT_DRILL_CONFIG, {
+        id: i + 1,
+        allowedPositions: allowed,
+        random: () => i / 10,
+      });
+      expect([0, 5, 7, 12]).toContain(prompt.position.fret);
+    }
+  });
+
+  it('does not re-filter allowedPositions by config.accidentals and throws when empty', () => {
+    const accidentalOnly = [
+      { stringNumber: 6 as const, fret: 2 }, // F#
+      { stringNumber: 6 as const, fret: 4 }, // G#
+    ];
+    const prompt = generatePrompt(
+      'find-fret',
+      {
+        strings: [6],
+        minFret: 0,
+        maxFret: 12,
+        accidentals: 'natural',
+      },
+      { allowedPositions: accidentalOnly, random: () => 0 },
+    );
+    expect(prompt.position).toEqual({ stringNumber: 6, fret: 2 });
+
+    expect(() =>
+      generatePrompt('find-fret', DEFAULT_DRILL_CONFIG, {
+        allowedPositions: [],
+      }),
+    ).toThrow(RangeError);
+  });
 });
 
 describe('practice/evaluator and stats', () => {

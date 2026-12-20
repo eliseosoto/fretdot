@@ -109,4 +109,53 @@ describe('Fretboard', () => {
       screen.getByRole('button', { name: 'String 6, fret 5' }),
     ).toHaveAttribute('tabindex', '0');
   });
+
+  it('renders mastery heatmap cells with tier/due attributes, dimming, selection, and accessible labels', async () => {
+    const onSelect = vi.fn();
+    render(Fretboard, {
+      heatmapCells: [
+        {
+          position: { stringNumber: 6, fret: 3 },
+          tier: 'mastered',
+          isDue: true,
+          findTier: 'mastered',
+          nameTier: 'mastered',
+          accuracy: 1,
+          ewmaResponseMs: 1200,
+          reps: 6,
+        },
+        {
+          position: { stringNumber: 5, fret: 2 },
+          tier: 'learning',
+          isDue: false,
+          findTier: 'learning',
+          nameTier: 'unseen',
+          accuracy: 0.5,
+          ewmaResponseMs: 3200,
+          reps: 2,
+        },
+      ],
+      highlightedPositions: [{ stringNumber: 6, fret: 3 }],
+      selectedPosition: { stringNumber: 6, fret: 3 },
+      onSelect,
+    });
+
+    const mastered = screen.getByRole('button', {
+      name: 'String 6, fret 3, Mastered, due for review',
+    });
+    expect(mastered).toHaveAttribute('data-tier', 'mastered');
+    expect(mastered).toHaveAttribute('data-due', 'true');
+    expect(mastered).toHaveAttribute('data-selected', 'true');
+    expect(mastered).toHaveAttribute('data-dimmed', 'false');
+    expect(mastered).toHaveAttribute('aria-pressed', 'true');
+
+    const learning = screen.getByRole('button', {
+      name: 'String 5, fret 2, Learning',
+    });
+    expect(learning).toHaveAttribute('data-tier', 'learning');
+    expect(learning).toHaveAttribute('data-dimmed', 'true');
+
+    await fireEvent.click(learning);
+    expect(onSelect).toHaveBeenCalledWith({ stringNumber: 5, fret: 2 });
+  });
 });

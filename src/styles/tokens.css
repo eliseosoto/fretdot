@@ -25,6 +25,22 @@
     --color-danger-soft: oklch(from var(--color-danger) l c h / 18%);
     --color-danger-strong: oklch(83% 0.12 25);
 
+    /* Mastery heatmap tiers (colorblind-safe luminance + hue progression) */
+    --color-tier-learning: oklch(64% 0.16 28);
+    --color-tier-learning-soft: oklch(
+      from var(--color-tier-learning) l c h / 22%
+    );
+    --color-tier-familiar: oklch(76% 0.15 78);
+    --color-tier-familiar-soft: oklch(
+      from var(--color-tier-familiar) l c h / 22%
+    );
+    --color-tier-fluent: oklch(74% 0.13 215);
+    --color-tier-fluent-soft: oklch(from var(--color-tier-fluent) l c h / 22%);
+    --color-tier-mastered: oklch(78% 0.15 155);
+    --color-tier-mastered-soft: oklch(
+      from var(--color-tier-mastered) l c h / 24%
+    );
+
     /* Fretboard instrument palette */
     --color-fretboard-bg: oklch(20% 0.015 255);
     --color-fretboard-edge: oklch(30% 0.018 255);

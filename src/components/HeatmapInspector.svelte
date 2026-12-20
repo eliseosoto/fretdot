@@ -1,0 +1,423 @@
+<script lang="ts">
+  import {
+    formatPitchClassBoth,
+    getNoteAt,
+    type NotationSystem,
+  } from '$lib/music';
+  import type {
+    CellMastery,
+    HeatmapModeFilter,
+    MasteryTier,
+  } from '$lib/progress';
+  import { i18n } from '../state/i18n.svelte';
+
+  interface Props {
+    filter: HeatmapModeFilter;
+    selectedCell: CellMastery | null;
+    notation: NotationSystem;
+    scopedChapterTitle: string | null;
+    onChangeFilter: (filter: HeatmapModeFilter) => void;
+    onClearChapterScope: () => void;
+  }
+
+  let {
+    filter,
+    selectedCell,
+    notation,
+    scopedChapterTitle,
+    onChangeFilter,
+    onClearChapterScope,
+  }: Props = $props();
+
+  const FILTER_IDS: readonly HeatmapModeFilter[] = [
+    'combined',
+    'find-fret',
+    'name-note',
+  ];
+  const TIER_ORDER: readonly MasteryTier[] = [
+    'unseen',
+    'learning',
+    'familiar',
+    'fluent',
+    'mastered',
+  ];
+
+  const selectedNote = $derived(
+    selectedCell
+      ? getNoteAt(
+          selectedCell.position.stringNumber,
+          selectedCell.position.fret,
+        )
+      : null,
+  );
+</script>
+
+<div class="inspector-stack">
+  <div class="inspector-controls">
+    <div
+      class="filter-toggle"
+      role="group"
+      aria-label={i18n.messages.learn.heatmapModeGroupLabel}
+    >
+      {#each FILTER_IDS as id (id)}
+        <button
+          type="button"
+          class="filter-btn"
+          aria-pressed={filter === id}
+          onclick={() => onChangeFilter(id)}
+        >
+          {i18n.messages.learn.heatmapModeLabels[id]}
+        </button>
+      {/each}
+    </div>
+
+    {#if scopedChapterTitle}
+      <button
+        type="button"
+        class="scope-pill"
+        aria-label={i18n.messages.learn.clearChapterFilterLabel}
+        onclick={onClearChapterScope}
+      >
+        <span class="scope-text">{scopedChapterTitle}</span>
+        <span class="scope-x" aria-hidden="true">×</span>
+      </button>
+    {/if}
+  </div>
+
+  <ul class="legend" aria-label={i18n.messages.learn.legendLabel}>
+    {#each TIER_ORDER as tier (tier)}
+      <li class="legend-item">
+        <span class="swatch" data-tier={tier} aria-hidden="true"></span>
+        <span>{i18n.messages.learn.tierLabels[tier]}</span>
+      </li>
+    {/each}
+    <li class="legend-item">
+      <span class="swatch swatch-due" aria-hidden="true"></span>
+      <span>{i18n.messages.learn.dueBadge}</span>
+    </li>
+  </ul>
+
+  <section
+    class="detail-card"
+    aria-label={i18n.messages.learn.inspectorSectionLabel}
+  >
+    {#if selectedCell && selectedNote}
+      <div class="detail-top">
+        <div class="detail-primary">
+          <span class="note-name">
+            {formatPitchClassBoth(selectedNote.pitchClass, notation)}
+          </span>
+          <span class="position-label">
+            {i18n.messages.readout.positionDetail(
+              selectedCell.position.stringNumber,
+              selectedCell.position.fret,
+            )}
+          </span>
+        </div>
+
+        <div class="detail-badges">
+          <span class="tier-pill" data-tier={selectedCell.tier}>
+            {i18n.messages.learn.tierLabels[selectedCell.tier]}
+          </span>
+          {#if selectedCell.isDue}
+            <span class="due-pill">{i18n.messages.learn.dueBadge}</span>
+          {/if}
+        </div>
+      </div>
+
+      <div class="detail-metrics">
+        <span class="metric">
+          {i18n.messages.learn.inspectorFindLabel}:
+          <strong>
+            {i18n.messages.learn.tierLabels[selectedCell.findTier]}
+          </strong>
+        </span>
+        <span class="metric">
+          {i18n.messages.learn.inspectorNameLabel}:
+          <strong>
+            {i18n.messages.learn.tierLabels[selectedCell.nameTier]}
+          </strong>
+        </span>
+        <span class="metric mono">
+          {selectedCell.accuracy !== null
+            ? i18n.messages.learn.percent(selectedCell.accuracy)
+            : i18n.messages.learn.noDataDash}
+        </span>
+        <span class="metric mono">
+          {selectedCell.ewmaResponseMs !== null
+            ? i18n.messages.learn.seconds(selectedCell.ewmaResponseMs)
+            : i18n.messages.learn.noDataDash}
+        </span>
+        {#if selectedCell.reps > 0}
+          <span class="metric reps">
+            {i18n.messages.learn.inspectorReps(selectedCell.reps)}
+          </span>
+        {/if}
+      </div>
+    {:else}
+      <p class="empty-title">{i18n.messages.learn.inspectorEmptyTitle}</p>
+      <p class="empty-subtitle">{i18n.messages.learn.inspectorEmptySubtitle}</p>
+    {/if}
+  </section>
+</div>
+
+<style>
+  .inspector-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.34rem;
+    flex-shrink: 0;
+  }
+
+  .inspector-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+
+  .filter-toggle {
+    display: inline-flex;
+    padding: 0.14rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+    flex-shrink: 0;
+  }
+
+  .filter-btn {
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1;
+    padding: 0.34rem 0.56rem;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease;
+
+    &[aria-pressed='true'] {
+      background: var(--color-accent);
+      color: var(--color-accent-ink);
+    }
+
+    &:not([aria-pressed='true']):hover {
+      color: var(--color-text);
+    }
+  }
+
+  .scope-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    min-width: 0;
+    max-width: 11.5rem;
+    padding: 0.28rem 0.52rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid oklch(from var(--color-accent) l c h / 45%);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-strong);
+    font-size: 0.68rem;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .scope-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .scope-x {
+    flex-shrink: 0;
+    font-size: 0.8rem;
+    line-height: 1;
+  }
+
+  .legend {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.28rem 0.58rem;
+    font-size: 0.66rem;
+    color: var(--color-text-subtle);
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+  }
+
+  .swatch {
+    width: 0.56rem;
+    height: 0.56rem;
+    border-radius: 50%;
+    flex-shrink: 0;
+
+    &[data-tier='unseen'] {
+      background: oklch(26% 0.014 260);
+      border: 1px solid oklch(48% 0.015 260 / 65%);
+    }
+
+    &[data-tier='learning'] {
+      background: var(--color-tier-learning);
+    }
+
+    &[data-tier='familiar'] {
+      background: var(--color-tier-familiar);
+    }
+
+    &[data-tier='fluent'] {
+      background: var(--color-tier-fluent);
+    }
+
+    &[data-tier='mastered'] {
+      background: var(--color-tier-mastered);
+    }
+  }
+
+  .swatch-due {
+    background: transparent;
+    border: 1.5px dashed var(--color-accent-strong);
+  }
+
+  .detail-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.22rem;
+    min-height: 3.35rem;
+    padding: 0.45rem 0.68rem;
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+  }
+
+  .detail-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+
+  .detail-primary {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
+  .note-name {
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--color-text);
+    white-space: nowrap;
+  }
+
+  .position-label {
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .detail-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+  }
+
+  .tier-pill,
+  .due-pill {
+    font-size: 0.64rem;
+    font-weight: 600;
+    line-height: 1.2;
+    padding: 0.14rem 0.42rem;
+    border-radius: var(--radius-pill);
+  }
+
+  .tier-pill {
+    background: var(--color-surface-elevated);
+    color: var(--color-text-muted);
+    border: 1px solid var(--color-border);
+
+    &[data-tier='learning'] {
+      background: var(--color-tier-learning-soft);
+      border-color: oklch(from var(--color-tier-learning) l c h / 45%);
+      color: var(--color-tier-learning);
+    }
+
+    &[data-tier='familiar'] {
+      background: var(--color-tier-familiar-soft);
+      border-color: oklch(from var(--color-tier-familiar) l c h / 45%);
+      color: var(--color-tier-familiar);
+    }
+
+    &[data-tier='fluent'] {
+      background: var(--color-tier-fluent-soft);
+      border-color: oklch(from var(--color-tier-fluent) l c h / 45%);
+      color: var(--color-tier-fluent);
+    }
+
+    &[data-tier='mastered'] {
+      background: var(--color-tier-mastered-soft);
+      border-color: oklch(from var(--color-tier-mastered) l c h / 45%);
+      color: var(--color-tier-mastered);
+    }
+  }
+
+  .due-pill {
+    background: var(--color-accent-soft);
+    border: 1px dashed oklch(from var(--color-accent-strong) l c h / 70%);
+    color: var(--color-accent-strong);
+  }
+
+  .detail-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0.58rem;
+    font-size: 0.68rem;
+    color: var(--color-text-muted);
+  }
+
+  .metric strong {
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    color: var(--color-text);
+  }
+
+  .reps {
+    color: var(--color-text-subtle);
+  }
+
+  .empty-title {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--color-text);
+    line-height: 1.25;
+  }
+
+  .empty-subtitle {
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+    line-height: 1.25;
+  }
+</style>

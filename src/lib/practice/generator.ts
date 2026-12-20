@@ -1,4 +1,11 @@
-import { positionKey, type ResolvedNote } from '$lib/music';
+import {
+  MAX_FRET,
+  STANDARD_TUNING,
+  getNoteAt,
+  positionKey,
+  type FretPosition,
+  type ResolvedNote,
+} from '$lib/music';
 import {
   DEFAULT_DRILL_CONFIG,
   resolveAccidentalForPrompt,
@@ -15,7 +22,34 @@ import type {
 export interface GeneratePromptOptions {
   readonly id?: number;
   readonly previousKey?: string | null;
+  readonly allowedPositions?: readonly FretPosition[];
   readonly random?: () => number;
+}
+
+const VALID_STRINGS = new Set(STANDARD_TUNING.map((spec) => spec.stringNumber));
+
+function resolveAllowedNotes(
+  positions: readonly FretPosition[],
+): ResolvedNote[] {
+  const seen = new Set<string>();
+  const notes: ResolvedNote[] = [];
+  for (const pos of positions) {
+    if (
+      !VALID_STRINGS.has(pos.stringNumber) ||
+      !Number.isInteger(pos.fret) ||
+      pos.fret < 0 ||
+      pos.fret > MAX_FRET
+    ) {
+      continue;
+    }
+    const key = positionKey(pos);
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    notes.push(getNoteAt(pos.stringNumber, pos.fret));
+  }
+  return notes;
 }
 
 function promptKeyFor(mode: ActiveDrillMode, note: ResolvedNote): string {
@@ -47,7 +81,9 @@ export function generatePrompt(
   options: GeneratePromptOptions = {},
 ): DrillPrompt {
   const random = options.random ?? Math.random;
-  const candidates = resolveCandidateNotes(config);
+  const candidates = options.allowedPositions
+    ? resolveAllowedNotes(options.allowedPositions)
+    : resolveCandidateNotes(config);
   if (candidates.length === 0) {
     throw new RangeError('DrillConfig produced no candidate positions.');
   }

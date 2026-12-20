@@ -326,4 +326,207 @@ describe('App', () => {
       perfSpy.mockRestore();
     }
   });
+
+  it('surfaces Free Play progress in Learn heatmap, switches filters, and clears via Settings confirmation', async () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3' }),
+      );
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      expect(
+        screen.getByRole('region', { name: 'Fretboard mastery' }),
+      ).toHaveTextContent('1/78 frets');
+
+      // Select practiced cell on the heatmap and inspect it.
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3, Learning' }),
+      );
+      expect(
+        screen.getByRole('region', { name: 'Fret mastery details' }),
+      ).toHaveTextContent('6th string · Fret 3');
+
+      // Switching heatmap skill filter to Name shows this cell as Unseen (only Find practiced).
+      await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+      expect(
+        screen.getByRole('button', { name: 'String 6, fret 3, Unseen' }),
+      ).toBeInTheDocument();
+
+      // Clear learning progress via 2-step Settings confirmation.
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reset progress' }),
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Clear progress' }),
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+
+      expect(window.localStorage.getItem('fretdot:progress:v1')).toBeNull();
+      expect(
+        screen.getByRole('region', { name: 'Fretboard mastery' }),
+      ).toHaveTextContent('0/78 frets');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('advances solved prompt and resets response timer when returning from Learn to Free Play', async () => {
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    let now = 1_000;
+    const perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      // Unsolved prompt: spend 12s in Learn, then answer in 400ms.
+      now += 200;
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      now += 12_000;
+      await fireEvent.click(screen.getByRole('button', { name: 'Free Play' }));
+      now += 400;
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3' }),
+      );
+
+      const stored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(stored.cards['find-fret:6:3']?.ewmaResponseMs).toBe(400);
+      expect(
+        screen.getByRole('region', { name: 'Practice prompt' }),
+      ).toHaveTextContent('Correct!');
+
+      // Solved prompt: switch to Learn before auto-advance fires, then return to Free Play.
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Free Play' }));
+      expect(
+        screen.getByRole('region', { name: 'Practice prompt' }),
+      ).not.toHaveTextContent('Correct!');
+    } finally {
+      randSpy.mockRestore();
+      perfSpy.mockRestore();
+    }
+  });
+
+  it('keeps LearnHub summary combined across heatmap filters and exposes due count via aria-describedby', async () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      render(App);
+
+      // Miss String 6 fret 3 in Find mode so it becomes due.
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 4' }),
+      );
+
+      const learnTab = screen.getByRole('button', { name: 'Learn' });
+      expect(learnTab).toHaveAttribute('aria-describedby', 'learn-due-desc');
+      expect(document.getElementById('learn-due-desc')).toHaveTextContent(
+        '1 note due for review',
+      );
+
+      await fireEvent.click(learnTab);
+      await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+      // Summary card stays combined even when heatmap filter switches to Name.
+      expect(
+        screen.getByRole('region', { name: 'Fretboard mastery' }),
+      ).toHaveTextContent('1/78 frets');
+      expect(
+        screen.getByRole('button', { name: 'Drill weak spots (1)' }),
+      ).toBeEnabled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('suppresses background Name prompt audio when closing Settings or changing config on Learn', async () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    const freqSpy = vi.spyOn(
+      await import('$lib/audio').then((m) => m.AudioPlayer.prototype),
+      'playFrequency',
+    );
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      freqSpy.mockClear();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await fireEvent.change(screen.getByLabelText('From fret'), {
+        target: { value: '5' },
+      });
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+      expect(freqSpy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+      freqSpy.mockRestore();
+    }
+  });
+
+  it('keeps saved DrillConfig intact when launching Practice or Drill weak spots and clears focus cleanly', async () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      render(App);
+
+      // Save custom preference: string 5, frets 2-6, sharp.
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      for (const s of ['6', '4', '3', '2', '1']) {
+        await fireEvent.click(
+          screen.getByRole('button', { name: `String ${s}` }),
+        );
+      }
+      await fireEvent.change(screen.getByLabelText('From fret'), {
+        target: { value: '2' },
+      });
+      await fireEvent.change(screen.getByLabelText('To fret'), {
+        target: { value: '6' },
+      });
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+      const savedBefore = window.localStorage.getItem('fretdot:prefs:v1');
+
+      // Launch Chapter 1 Practice focus without mutating saved preferences.
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      const ch1Card = screen
+        .getByRole('region', { name: 'Fretboard path' })
+        .querySelectorAll('li')[0]!;
+      await fireEvent.click(
+        ch1Card.querySelector('.practice-btn') as HTMLButtonElement,
+      );
+
+      expect(
+        screen.getByText('Focus: Open Strings & Landmarks'),
+      ).toBeInTheDocument();
+      expect(window.localStorage.getItem('fretdot:prefs:v1')).toBe(savedBefore);
+      // 17 deduplicated find-fret keys in Chapter 1 (0 and 12 merged): floor(0.05 * 17) = 0 -> 6th string open E.
+      expect(
+        screen.getByRole('region', { name: 'Practice prompt' }),
+      ).toHaveTextContent('Find E on the 6th string');
+
+      // Clear focus restores normal Free Play with saved custom string-5 frets 2-6.
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Clear focus filter' }),
+      );
+      expect(
+        screen.queryByText('Focus: Open Strings & Landmarks'),
+      ).not.toBeInTheDocument();
+      expect(window.localStorage.getItem('fretdot:prefs:v1')).toBe(savedBefore);
+      expect(
+        screen.getByRole('region', { name: 'Practice prompt' }),
+      ).toHaveTextContent('5th string');
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

@@ -1,0 +1,635 @@
+<script lang="ts">
+  import { getChapterCopy } from '$lib/i18n';
+  import type {
+    ChapterDefinition,
+    ChapterProgressSummary,
+    NeckMasterySummary,
+  } from '$lib/progress';
+  import { i18n } from '../state/i18n.svelte';
+
+  interface Props {
+    neckSummary: NeckMasterySummary;
+    chapters: readonly ChapterProgressSummary[];
+    weakSpotCount: number;
+    selectedChapterId: string | null;
+    onSelectChapterMap: (chapterId: string | null) => void;
+    onPracticeChapter: (chapter: ChapterDefinition) => void;
+    onDrillWeakSpots: () => void;
+  }
+
+  let {
+    neckSummary,
+    chapters,
+    weakSpotCount,
+    selectedChapterId,
+    onSelectChapterMap,
+    onPracticeChapter,
+    onDrillWeakSpots,
+  }: Props = $props();
+
+  function chapterCopy(chapterId: string) {
+    return getChapterCopy(i18n.messages, chapterId);
+  }
+
+  function ratioPercent(count: number, total: number): string {
+    if (total <= 0) {
+      return '0%';
+    }
+    return `${(count / total) * 100}%`;
+  }
+
+  function handleToggleMap(chapterId: string): void {
+    onSelectChapterMap(selectedChapterId === chapterId ? null : chapterId);
+  }
+</script>
+
+<div class="learn-hub">
+  <section class="summary-card" aria-label={i18n.messages.learn.summaryTitle}>
+    <div class="summary-head">
+      <h2>{i18n.messages.learn.summaryTitle}</h2>
+      <span class="ratio-pill">
+        {i18n.messages.learn.practicedRatio(
+          neckSummary.practicedCount,
+          neckSummary.totalCells,
+        )}
+      </span>
+    </div>
+
+    <div class="tier-bar" aria-hidden="true">
+      {#if neckSummary.mastered > 0}
+        <span
+          class="tier-seg"
+          data-tier="mastered"
+          style:flex-grow={neckSummary.mastered}
+        ></span>
+      {/if}
+      {#if neckSummary.fluent > 0}
+        <span
+          class="tier-seg"
+          data-tier="fluent"
+          style:flex-grow={neckSummary.fluent}
+        ></span>
+      {/if}
+      {#if neckSummary.familiar > 0}
+        <span
+          class="tier-seg"
+          data-tier="familiar"
+          style:flex-grow={neckSummary.familiar}
+        ></span>
+      {/if}
+      {#if neckSummary.learning > 0}
+        <span
+          class="tier-seg"
+          data-tier="learning"
+          style:flex-grow={neckSummary.learning}
+        ></span>
+      {/if}
+      {#if neckSummary.unseen > 0}
+        <span
+          class="tier-seg"
+          data-tier="unseen"
+          style:flex-grow={neckSummary.unseen}
+        ></span>
+      {/if}
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat">
+        <span class="stat-value">
+          {i18n.messages.learn.integer(neckSummary.mastered)}
+        </span>
+        <span class="stat-label">{i18n.messages.learn.masteredLabel}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value" data-due={neckSummary.dueCount > 0}>
+          {i18n.messages.learn.integer(neckSummary.dueCount)}
+        </span>
+        <span class="stat-label">{i18n.messages.learn.dueLabel}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value">
+          {neckSummary.overallAccuracy !== null
+            ? i18n.messages.learn.percent(neckSummary.overallAccuracy)
+            : i18n.messages.learn.noDataDash}
+        </span>
+        <span class="stat-label">{i18n.messages.learn.accuracyLabel}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value">
+          {neckSummary.medianResponseMs !== null
+            ? i18n.messages.learn.seconds(neckSummary.medianResponseMs)
+            : i18n.messages.learn.noDataDash}
+        </span>
+        <span class="stat-label">{i18n.messages.learn.speedLabel}</span>
+      </div>
+    </div>
+
+    <div class="weak-row">
+      <button
+        type="button"
+        class="weak-btn"
+        disabled={weakSpotCount === 0}
+        onclick={onDrillWeakSpots}
+      >
+        {weakSpotCount > 0
+          ? i18n.messages.learn.drillWeakSpotsCount(weakSpotCount)
+          : i18n.messages.learn.drillWeakSpots}
+      </button>
+      {#if weakSpotCount === 0}
+        <p class="weak-hint">{i18n.messages.learn.noWeakSpotsHint}</p>
+      {/if}
+    </div>
+  </section>
+
+  <section
+    class="chapters-section"
+    aria-label={i18n.messages.learn.chaptersTitle}
+  >
+    <div class="chapters-head">
+      <h2>{i18n.messages.learn.chaptersTitle}</h2>
+    </div>
+
+    <ol class="chapter-list">
+      {#each chapters as item (item.chapter.id)}
+        <li
+          class="chapter-card"
+          data-status={item.status}
+          data-selected={selectedChapterId === item.chapter.id}
+        >
+          <div class="chapter-top">
+            <span class="order-pill">
+              {i18n.messages.learn.chapterOrder(item.chapter.order)}
+            </span>
+            <div class="chapter-info">
+              <h3>{chapterCopy(item.chapter.id).title}</h3>
+              <p class="chapter-sub">{chapterCopy(item.chapter.id).subtitle}</p>
+            </div>
+            <span class="status-badge" data-status={item.status}>
+              {i18n.messages.learn.chapterStatusLabels[item.status]}
+            </span>
+          </div>
+
+          <div class="chapter-meter-row">
+            <div class="meter-track" aria-hidden="true">
+              <span
+                class="meter-fill meter-familiar"
+                style:width={ratioPercent(
+                  item.familiarCount,
+                  item.totalPositions,
+                )}
+              ></span>
+              <span
+                class="meter-fill meter-fluent"
+                style:width={ratioPercent(
+                  item.fluentCount,
+                  item.totalPositions,
+                )}
+              ></span>
+              <span
+                class="meter-fill meter-mastered"
+                style:width={ratioPercent(
+                  item.masteredCount,
+                  item.totalPositions,
+                )}
+              ></span>
+            </div>
+            <span class="meter-ratio">
+              {i18n.messages.learn.chapterProgressRatio(
+                item.familiarCount,
+                item.totalPositions,
+              )}
+            </span>
+          </div>
+
+          <div class="chapter-footer">
+            <div class="chapter-meta">
+              {#if item.accuracy !== null}
+                <span>{i18n.messages.learn.percent(item.accuracy)}</span>
+              {/if}
+              {#if item.medianResponseMs !== null}
+                <span>
+                  {i18n.messages.learn.seconds(item.medianResponseMs)}
+                </span>
+              {/if}
+              {#if !item.unlocked}
+                <span class="locked-note">
+                  {i18n.messages.learn.lockedHint}
+                </span>
+              {/if}
+            </div>
+
+            <div class="chapter-actions">
+              <button
+                type="button"
+                class="action-btn map-btn"
+                aria-pressed={selectedChapterId === item.chapter.id}
+                onclick={() => handleToggleMap(item.chapter.id)}
+              >
+                {selectedChapterId === item.chapter.id
+                  ? i18n.messages.learn.showingOnMap
+                  : i18n.messages.learn.inspectOnMap}
+              </button>
+              <button
+                type="button"
+                class="action-btn practice-btn"
+                disabled={!item.unlocked}
+                onclick={() => onPracticeChapter(item.chapter)}
+              >
+                {i18n.messages.learn.practiceChapter}
+              </button>
+            </div>
+          </div>
+        </li>
+      {/each}
+    </ol>
+  </section>
+</div>
+
+<style>
+  .learn-hub {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.7rem 0.8rem;
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+  }
+
+  .summary-head,
+  .chapters-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  h2 {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+  }
+
+  .ratio-pill {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--color-text);
+    background: var(--color-surface-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    padding: 0.14rem 0.48rem;
+  }
+
+  .tier-bar {
+    display: flex;
+    height: 0.44rem;
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+    background: oklch(26% 0.014 260);
+    gap: 1px;
+  }
+
+  .tier-seg {
+    height: 100%;
+    min-width: 0;
+
+    &[data-tier='mastered'] {
+      background: var(--color-tier-mastered);
+    }
+
+    &[data-tier='fluent'] {
+      background: var(--color-tier-fluent);
+    }
+
+    &[data-tier='familiar'] {
+      background: var(--color-tier-familiar);
+    }
+
+    &[data-tier='learning'] {
+      background: var(--color-tier-learning);
+    }
+
+    &[data-tier='unseen'] {
+      background: oklch(28% 0.014 260);
+    }
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+    padding: 0.34rem 0.4rem;
+    border-radius: var(--radius-sm);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border-subtle);
+    min-width: 0;
+  }
+
+  .stat-value {
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--color-text);
+    line-height: 1.2;
+
+    &[data-due='true'] {
+      color: var(--color-accent-strong);
+    }
+  }
+
+  .stat-label {
+    font-size: 0.64rem;
+    color: var(--color-text-subtle);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .weak-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+  }
+
+  .weak-btn {
+    width: 100%;
+    border: 1px solid oklch(from var(--color-accent) l c h / 45%);
+    border-radius: var(--radius-sm);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-strong);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.48rem 0.75rem;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease;
+
+    &:hover:not(:disabled) {
+      background: oklch(from var(--color-accent) l c h / 24%);
+      border-color: var(--color-accent);
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.55;
+      border-color: var(--color-border-subtle);
+      background: var(--color-surface-elevated);
+      color: var(--color-text-subtle);
+    }
+  }
+
+  .weak-hint {
+    font-size: 0.68rem;
+    color: var(--color-text-subtle);
+    text-align: center;
+  }
+
+  .chapters-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+  }
+
+  .chapter-list {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+  }
+
+  .chapter-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.36rem;
+    padding: 0.58rem 0.68rem;
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+    transition: border-color 140ms ease;
+
+    &[data-status='locked'] {
+      opacity: 0.72;
+    }
+
+    &[data-selected='true'] {
+      border-color: oklch(from var(--color-accent) l c h / 65%);
+    }
+  }
+
+  .chapter-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.48rem;
+    min-width: 0;
+  }
+
+  .order-pill {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 0.16rem 0.34rem;
+    line-height: 1.2;
+    flex-shrink: 0;
+  }
+
+  .chapter-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  h3 {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--color-text);
+    line-height: 1.2;
+  }
+
+  .chapter-sub {
+    font-size: 0.7rem;
+    color: var(--color-text-muted);
+    line-height: 1.25;
+  }
+
+  .status-badge {
+    font-size: 0.64rem;
+    font-weight: 600;
+    line-height: 1.2;
+    padding: 0.14rem 0.42rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-elevated);
+    color: var(--color-text-subtle);
+    flex-shrink: 0;
+
+    &[data-status='available'] {
+      border-color: oklch(from var(--color-accent) l c h / 45%);
+      background: var(--color-accent-soft);
+      color: var(--color-accent-strong);
+    }
+
+    &[data-status='familiar'] {
+      border-color: oklch(from var(--color-tier-familiar) l c h / 45%);
+      background: var(--color-tier-familiar-soft);
+      color: var(--color-tier-familiar);
+    }
+
+    &[data-status='fluent'] {
+      border-color: oklch(from var(--color-tier-fluent) l c h / 45%);
+      background: var(--color-tier-fluent-soft);
+      color: var(--color-tier-fluent);
+    }
+
+    &[data-status='mastered'] {
+      border-color: oklch(from var(--color-tier-mastered) l c h / 45%);
+      background: var(--color-tier-mastered-soft);
+      color: var(--color-tier-mastered);
+    }
+  }
+
+  .chapter-meter-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .meter-track {
+    position: relative;
+    flex: 1;
+    height: 0.3rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-bg);
+    overflow: hidden;
+  }
+
+  .meter-fill {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    border-radius: var(--radius-pill);
+  }
+
+  .meter-familiar {
+    background: var(--color-tier-familiar);
+  }
+
+  .meter-fluent {
+    background: var(--color-tier-fluent);
+  }
+
+  .meter-mastered {
+    background: var(--color-tier-mastered);
+  }
+
+  .meter-ratio {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    color: var(--color-text-muted);
+    flex-shrink: 0;
+  }
+
+  .chapter-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+
+  .chapter-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    color: var(--color-text-muted);
+    min-width: 0;
+  }
+
+  .locked-note {
+    font-family: var(--font-sans);
+    font-size: 0.66rem;
+    color: var(--color-text-subtle);
+  }
+
+  .chapter-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-inline-start: auto;
+  }
+
+  .action-btn {
+    border-radius: var(--radius-sm);
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1;
+    padding: 0.34rem 0.56rem;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease;
+  }
+
+  .map-btn {
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-bg);
+    color: var(--color-text-muted);
+
+    &[aria-pressed='true'] {
+      border-color: oklch(from var(--color-accent) l c h / 55%);
+      background: var(--color-accent-soft);
+      color: var(--color-accent-strong);
+    }
+
+    &:hover:not([aria-pressed='true']) {
+      border-color: var(--color-border);
+      color: var(--color-text);
+    }
+  }
+
+  .practice-btn {
+    border: 1px solid oklch(from var(--color-accent) l c h / 45%);
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+
+    &:hover:not(:disabled) {
+      background: var(--color-accent-strong);
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.42;
+      border-color: var(--color-border-subtle);
+      background: var(--color-surface-elevated);
+      color: var(--color-text-subtle);
+    }
+  }
+</style>

@@ -1,9 +1,11 @@
 import type { AudioEngineInfo } from '$lib/audio';
+import type { DefaultChapterId } from '$lib/progress';
 import { enUS } from './en-US';
 import { esMX } from './es-MX';
 import type {
   AudioEngineMessages,
   BuiltinAudioEngineId,
+  ChapterMessages,
   MessageCatalog,
   SupportedLocale,
 } from './types';
@@ -32,12 +34,28 @@ export function getAudioEngineCopy(
   };
 }
 
+export function getChapterCopy(
+  messages: MessageCatalog,
+  chapterId: string,
+): ChapterMessages {
+  const chapters = messages.learn.chapters;
+  if (Object.hasOwn(chapters, chapterId)) {
+    return chapters[chapterId as DefaultChapterId];
+  }
+  return {
+    title: chapterId,
+    subtitle: '',
+  };
+}
+
 export { enUS } from './en-US';
 export { esMX } from './es-MX';
 export {
   formatFrequencyHz,
   formatInteger,
   formatOrdinal,
+  formatPercent,
+  formatSeconds,
   selectPlural,
 } from './formatters';
 export {
@@ -54,6 +72,7 @@ export {
   SUPPORTED_LOCALES,
   type AudioEngineMessages,
   type BuiltinAudioEngineId,
+  type ChapterMessages,
   type LocalePreference,
   type MessageCatalog,
   type PromptPart,
