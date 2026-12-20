@@ -15,6 +15,9 @@ import {
 } from '$lib/practice';
 
 export const PREFS_STORAGE_KEY = storageKey('prefs:v1');
+export const DEFAULT_MIC_SENSITIVITY = 0.55;
+export const MIN_MIC_SENSITIVITY = 0.1;
+export const MAX_MIC_SENSITIVITY = 1;
 
 export interface UserPrefs {
   readonly locale: LocalePreference;
@@ -22,6 +25,7 @@ export interface UserPrefs {
   readonly drillConfig: DrillConfig;
   readonly audioEngineId: string;
   readonly muted: boolean;
+  readonly micSensitivity: number;
 }
 
 export interface StorageLike {
@@ -97,6 +101,7 @@ export function createDefaultPrefs(
     },
     audioEngineId: defaultEngineId,
     muted: false,
+    micSensitivity: DEFAULT_MIC_SENSITIVITY,
   };
 }
 
@@ -188,12 +193,24 @@ export function normalizePrefs(
   const rawMuted = ownProperty(raw, 'muted');
   const muted = typeof rawMuted === 'boolean' ? rawMuted : defaults.muted;
 
+  const rawSensitivity = ownProperty(raw, 'micSensitivity');
+  const micSensitivity =
+    typeof rawSensitivity === 'number' && Number.isFinite(rawSensitivity)
+      ? Math.round(
+          Math.min(
+            MAX_MIC_SENSITIVITY,
+            Math.max(MIN_MIC_SENSITIVITY, rawSensitivity),
+          ) * 100,
+        ) / 100
+      : defaults.micSensitivity;
+
   return {
     locale,
     notation,
     drillConfig,
     audioEngineId,
     muted,
+    micSensitivity,
   };
 }
 

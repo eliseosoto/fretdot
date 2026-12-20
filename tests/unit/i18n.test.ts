@@ -38,6 +38,11 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
     catalog.topbar.settingsLabel.trim().length,
     `${label}.topbar`,
   ).toBeGreaterThan(0);
+  expect(catalog.topbar.micStartLabel.trim().length).toBeGreaterThan(0);
+  expect(catalog.topbar.micStopLabel.trim().length).toBeGreaterThan(0);
+  expect(catalog.topbar.micUnavailableInNameMode.trim().length).toBeGreaterThan(
+    0,
+  );
   expect(
     catalog.intro.tuningRange(0, 12).trim().length,
     `${label}.intro`,
@@ -46,11 +51,20 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
     catalog.readout.octaveAndFrequency(2, 82.4069).trim().length,
   ).toBeGreaterThan(0);
   expect(catalog.readout.emptySubtitle(0, 12).trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.feedbackMicWrong('G2').trim().length).toBeGreaterThan(
+    0,
+  );
   expect(catalog.prompt.scoreRatio(3, 5).trim().length).toBeGreaterThan(0);
   expect(catalog.prompt.streak(4).trim().length).toBeGreaterThan(0);
+  expect(catalog.mic.centsFlat(-12).trim().length).toBeGreaterThan(0);
+  expect(catalog.mic.centsSharp(12).trim().length).toBeGreaterThan(0);
+  expect(catalog.mic.octaveLabel(2).trim().length).toBeGreaterThan(0);
   expect(catalog.settings.fretRangePill(0, 12).trim().length).toBeGreaterThan(
     0,
   );
+  expect(
+    catalog.settings.micSensitivityValue(55).trim().length,
+  ).toBeGreaterThan(0);
 
   for (const s of strings) {
     expect(catalog.settings.stringButtonLabel(s).trim().length).toBeGreaterThan(

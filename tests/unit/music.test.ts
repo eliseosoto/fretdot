@@ -8,6 +8,7 @@ import {
   formatStringOrdinal,
   frequencyToMidi,
   getNoteAt,
+  getPositionsForMidi,
   getPositionsForPitchClass,
   isAccidental,
   isNatural,
@@ -182,6 +183,16 @@ describe('music/fretboard', () => {
       '2:5',
       '1:0',
       '1:12',
+    ]);
+  });
+
+  it('finds exact-MIDI unison positions across strings', () => {
+    expect(getPositionsForMidi(45).map(positionKey)).toEqual(['6:5', '5:0']);
+    expect(getPositionsForMidi(40).map(positionKey)).toEqual(['6:0']);
+    expect(getPositionsForMidi(64).map(positionKey)).toEqual([
+      '3:9',
+      '2:5',
+      '1:0',
     ]);
   });
 });

@@ -19,6 +19,7 @@
     type AccidentalFilter,
     type DrillConfig,
   } from '$lib/practice';
+  import { MAX_MIC_SENSITIVITY, MIN_MIC_SENSITIVITY } from '$lib/storage';
   import { i18n } from '../state/i18n.svelte';
 
   interface Props {
@@ -29,6 +30,7 @@
     engines: readonly AudioEngineInfo[];
     activeEngineId: string;
     muted: boolean;
+    micSensitivity: number;
     versionLabel: string;
     buildSha: string;
     onClose: () => void;
@@ -37,6 +39,7 @@
     onChangeDrillConfig: (config: DrillConfig) => void;
     onSelectEngine: (id: string) => void;
     onToggleMute: () => void;
+    onChangeMicSensitivity: (value: number) => void;
     onResetDefaults: () => void;
   }
 
@@ -48,6 +51,7 @@
     engines,
     activeEngineId,
     muted,
+    micSensitivity,
     versionLabel,
     buildSha,
     onClose,
@@ -56,6 +60,7 @@
     onChangeDrillConfig,
     onSelectEngine,
     onToggleMute,
+    onChangeMicSensitivity,
     onResetDefaults,
   }: Props = $props();
 
@@ -453,6 +458,38 @@
             </button>
           {/each}
         </div>
+        <label class="slider-field">
+          <span class="section-head">
+            <span class="field-label">
+              {i18n.messages.settings.micSensitivity}
+            </span>
+            <span class="meta-pill">
+              {i18n.messages.settings.micSensitivityValue(
+                Math.round(micSensitivity * 100),
+              )}
+            </span>
+          </span>
+          <input
+            type="range"
+            class="range-input"
+            min={MIN_MIC_SENSITIVITY}
+            max={MAX_MIC_SENSITIVITY}
+            step="0.05"
+            value={micSensitivity}
+            oninput={(event) => {
+              const raw = Number(
+                (event.currentTarget as HTMLInputElement).value,
+              );
+              if (Number.isFinite(raw)) {
+                onChangeMicSensitivity(raw);
+              }
+            }}
+          />
+          <span class="slider-scale" aria-hidden="true">
+            <span>{i18n.messages.settings.micSensitivityLow}</span>
+            <span>{i18n.messages.settings.micSensitivityHigh}</span>
+          </span>
+        </label>
       </section>
     </div>
 
@@ -475,7 +512,7 @@
     padding: 0;
     margin: auto;
     width: min(calc(100% - 1.5rem), 26rem);
-    max-height: min(calc(100dvh - 2rem), 46rem);
+    max-height: min(calc(100dvh - 2rem), 49rem);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface-elevated);
@@ -811,6 +848,62 @@
     font-size: 0.75rem;
     line-height: 1.35;
     color: var(--color-text-muted);
+  }
+
+  .slider-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding-top: 0.25rem;
+  }
+
+  .range-input {
+    appearance: none;
+    width: 100%;
+    height: 1.25rem;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &::-webkit-slider-runnable-track {
+      height: 0.35rem;
+      border-radius: var(--radius-pill);
+      background: var(--color-border);
+    }
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: 1rem;
+      height: 1rem;
+      margin-top: -0.325rem;
+      border-radius: 50%;
+      border: 0;
+      background: var(--color-accent);
+      box-shadow: 0 1px 4px oklch(0% 0 0 / 50%);
+    }
+
+    &::-moz-range-track {
+      height: 0.35rem;
+      border-radius: var(--radius-pill);
+      background: var(--color-border);
+    }
+
+    &::-moz-range-thumb {
+      width: 1rem;
+      height: 1rem;
+      border-radius: 50%;
+      border: 0;
+      background: var(--color-accent);
+      box-shadow: 0 1px 4px oklch(0% 0 0 / 50%);
+    }
+  }
+
+  .slider-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.68rem;
+    color: var(--color-text-subtle);
   }
 
   .dialog-footer {

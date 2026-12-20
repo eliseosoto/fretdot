@@ -27,6 +27,7 @@ export {
   SINGLE_INLAY_FRETS,
   STANDARD_TUNING,
   getNoteAt,
+  getPositionsForMidi,
   getPositionsForPitchClass,
   positionKey,
   type FretPosition,

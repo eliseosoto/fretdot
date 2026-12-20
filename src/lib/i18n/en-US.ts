@@ -26,6 +26,10 @@ export const enUS = {
     notationEnglish: 'EN',
     notationSolfege: 'Solfège',
     settingsLabel: 'Settings',
+    micStartLabel: 'Enable guitar microphone',
+    micStopLabel: 'Stop guitar microphone',
+    micUnavailableInNameMode:
+      'Microphone is available in Explore and Find modes',
   },
   intro: {
     tagline: 'Learn every note on the guitar fretboard',
@@ -96,6 +100,7 @@ export const enUS = {
     feedbackFindWrong: (noteLabel) => `That's ${noteLabel} — try again`,
     feedbackNameCorrect: (noteLabel) => `Correct! ${noteLabel}`,
     feedbackNameWrong: (noteLabel) => `Not ${noteLabel} — try again`,
+    feedbackMicWrong: (noteWithOctave) => `Heard ${noteWithOctave} — try again`,
     scoreLabel: 'Session score',
     scoreRatio: (correct, completed) =>
       `${formatInteger(correct, 'en-US')}/${formatInteger(completed, 'en-US')}`,
@@ -113,6 +118,28 @@ export const enUS = {
       fret === 0
         ? `String ${formatInteger(stringNumber, 'en-US')}, open`
         : `String ${formatInteger(stringNumber, 'en-US')}, fret ${formatInteger(fret, 'en-US')}`,
+  },
+  mic: {
+    regionLabel: 'Guitar microphone',
+    starting: 'Starting microphone…',
+    listeningEmpty: 'Play a note on your guitar',
+    pausedForAudio: 'Listening paused during playback',
+    unisonHint:
+      'Listens for exact pitch — play on the asked string (unisons share frequency).',
+    inTune: 'In tune',
+    centsFlat: (cents) => `-${formatInteger(Math.abs(cents), 'en-US')}¢`,
+    centsSharp: (cents) => `+${formatInteger(Math.abs(cents), 'en-US')}¢`,
+    octaveLabel: (octave) => `Octave ${formatInteger(octave, 'en-US')}`,
+    stop: 'Stop',
+    retry: 'Retry',
+    errors: {
+      unsupported: 'Microphone input is not supported in this browser.',
+      'permission-denied':
+        'Microphone access was denied. Allow mic permission in browser settings to play with a real guitar.',
+      'no-device': 'No microphone was found on this device.',
+      'in-use': 'Microphone is busy or unavailable in another app.',
+      failed: 'Could not start the microphone. Try again.',
+    },
   },
   settings: {
     title: 'Settings',
@@ -151,6 +178,10 @@ export const enUS = {
     soundOn: 'Sound on',
     muted: 'Muted',
     chooseAudioEngineLabel: 'Choose audio engine',
+    micSensitivity: 'Mic sensitivity',
+    micSensitivityLow: 'Low',
+    micSensitivityHigh: 'High',
+    micSensitivityValue: (percent) => `${formatInteger(percent, 'en-US')}%`,
     buildLabel: 'Build',
     resetDefaults: 'Reset defaults',
   },

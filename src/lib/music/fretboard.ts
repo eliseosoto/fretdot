@@ -109,3 +109,30 @@ export function getPositionsForPitchClass(
 
   return positions;
 }
+
+export function getPositionsForMidi(
+  midi: number,
+  options: PositionsFilter = {},
+): FretPosition[] {
+  const {
+    minFret = 0,
+    maxFret = MAX_FRET,
+    strings,
+    tuning = STANDARD_TUNING,
+  } = options;
+
+  const allowedStrings = strings ? new Set(strings) : null;
+  const positions: FretPosition[] = [];
+
+  for (const spec of tuning) {
+    if (allowedStrings && !allowedStrings.has(spec.stringNumber)) {
+      continue;
+    }
+    const fret = midi - spec.openMidi;
+    if (Number.isInteger(fret) && fret >= minFret && fret <= maxFret) {
+      positions.push({ stringNumber: spec.stringNumber, fret });
+    }
+  }
+
+  return positions;
+}

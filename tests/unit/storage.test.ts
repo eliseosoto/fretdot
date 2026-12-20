@@ -41,6 +41,7 @@ describe('storage/prefs', () => {
       },
       audioEngineId: CLEAN_TONE_ID,
       muted: true,
+      micSensitivity: 0.8,
     };
 
     expect(savePrefs(custom, storage)).toBe(true);
@@ -76,6 +77,7 @@ describe('storage/prefs', () => {
         },
         audioEngineId: 'nonexistent-engine',
         muted: 'yes',
+        micSensitivity: 'loud',
       },
       {
         validEngineIds: [KARPLUS_STRONG_ID, CLEAN_TONE_ID],
@@ -94,7 +96,11 @@ describe('storage/prefs', () => {
       },
       audioEngineId: KARPLUS_STRONG_ID,
       muted: false,
+      micSensitivity: 0.55,
     });
+
+    expect(normalizePrefs({ micSensitivity: 5 }).micSensitivity).toBe(1);
+    expect(normalizePrefs({ micSensitivity: -2 }).micSensitivity).toBe(0.1);
   });
 
   it('keeps Letter notation default even when stored locale is es-MX without notation', () => {
