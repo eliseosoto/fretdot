@@ -1,0 +1,21 @@
+# Changelog
+
+## [0.2.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.1.0...fretdot-v0.2.0) (2026-12-20)
+
+
+### Features
+
+* add Find the fret and Name the note drill modes ([f7c923a](https://github.com/eliseosoto/fretdot/commit/f7c923a3feee0be14aa432f15b4185a2c12ce712))
+* add interactive vertical guitar fretboard (frets 0-12) ([3dcac96](https://github.com/eliseosoto/fretdot/commit/3dcac96543eb80ef28b9c3087ff8d3bda8996704))
+* add pluggable audio engine with Karplus-Strong plucked synth ([e88f692](https://github.com/eliseosoto/fretdot/commit/e88f692e82d249a88a17daeefd7cb07266da3ebd))
+* add Settings dialog and localStorage preferences persistence ([73557e4](https://github.com/eliseosoto/fretdot/commit/73557e487c611d39574d2584d8653de0c778cd25))
+* **i18n:** add en-US and es-MX localization with typed catalogs and Intl formatting ([dd1f5bb](https://github.com/eliseosoto/fretdot/commit/dd1f5bba40f9d9617289c2ea5dbfa1935ada89ad))
+* **learn:** Milestone 7B — Learn/Free Play shell & Fretboard Mastery Heatmap ([#5](https://github.com/eliseosoto/fretdot/issues/5)) ([2cc1549](https://github.com/eliseosoto/fretdot/commit/2cc15494a01ca1cbabbc57c61085eec6bb94e481))
+* **progress:** Milestone 7A — Memory engine, curriculum, and silent recording ([#4](https://github.com/eliseosoto/fretdot/issues/4)) ([d002dd9](https://github.com/eliseosoto/fretdot/commit/d002dd90ac45de17787b9165344daa7512a70a6a))
+* scaffold Fretdot walking skeleton PWA and CI/CD ([043d81f](https://github.com/eliseosoto/fretdot/commit/043d81f5db84259a3a92e74d16409a010dc98e91))
+
+
+### Bug Fixes
+
+* harden drill range, iOS audio, PWA fonts, a11y, and CI ([59a8df5](https://github.com/eliseosoto/fretdot/commit/59a8df54d47c69ac9c2698bd1eee513cc5d07557))
+* ignore taps on non-target strings in Find the fret mode ([e991087](https://github.com/eliseosoto/fretdot/commit/e9910875d51c2b77da205c307cf969b12a4a1700))
