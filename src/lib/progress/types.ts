@@ -1,0 +1,199 @@
+import type { FretPosition, GuitarStringNumber, PitchClass } from '$lib/music';
+import type {
+  AccidentalFilter,
+  ActiveDrillMode,
+  AttemptInputSource,
+  DrillPrompt,
+} from '$lib/practice';
+
+export const PROGRESS_SCHEMA_VERSION = 1 as const;
+
+export type MasteryTier =
+  'unseen' | 'learning' | 'familiar' | 'fluent' | 'mastered';
+
+/** 1 = Again, 2 = Hard, 3 = Good, 4 = Easy. */
+export type FsrsRating = 1 | 2 | 3 | 4;
+
+export type ProgressItemKey =
+  `${ActiveDrillMode}:${GuitarStringNumber}:${number}`;
+
+export type HeatmapModeFilter = 'combined' | ActiveDrillMode;
+
+export type SessionFocus = 'both' | ActiveDrillMode;
+
+export type SessionKind = 'chapter' | 'weak-spots' | 'test-out';
+
+export type ChapterStatus =
+  'locked' | 'available' | 'familiar' | 'fluent' | 'mastered';
+
+export type ChapterDrillKind = 'standard' | 'one-note-sweep';
+
+export interface CardProgress {
+  readonly key: ProgressItemKey;
+  readonly mode: ActiveDrillMode;
+  readonly position: FretPosition;
+  readonly stabilityDays: number;
+  readonly difficulty: number;
+  readonly lastReviewMs: number;
+  readonly reps: number;
+  readonly lapses: number;
+  readonly ewmaResponseMs: number | null;
+  readonly recentOutcomes: readonly boolean[];
+}
+
+export interface ProgressState {
+  readonly version: typeof PROGRESS_SCHEMA_VERSION;
+  readonly cards: Readonly<Record<ProgressItemKey, CardProgress>>;
+  readonly testedOutChapterIds: readonly string[];
+  readonly seenLessonChapterIds: readonly string[];
+  readonly totalSessionsCompleted: number;
+  readonly updatedAtMs: number;
+}
+
+export interface RecordAttemptOptions {
+  /** Mirror open (fret 0) and octave (fret 12) on find-fret prompts. */
+  readonly mirrorOpenOctave?: boolean;
+}
+
+export interface CellMastery {
+  readonly position: FretPosition;
+  readonly tier: MasteryTier;
+  readonly isDue: boolean;
+  readonly findTier: MasteryTier;
+  readonly nameTier: MasteryTier;
+  readonly accuracy: number | null;
+  readonly ewmaResponseMs: number | null;
+  readonly reps: number;
+}
+
+export interface NeckMasterySummary {
+  readonly unseen: number;
+  readonly learning: number;
+  readonly familiar: number;
+  readonly fluent: number;
+  readonly mastered: number;
+  readonly dueCount: number;
+  readonly practicedCount: number;
+  readonly totalCells: number;
+  readonly overallAccuracy: number | null;
+  readonly medianResponseMs: number | null;
+}
+
+export interface MicroLessonHighlight {
+  readonly position: FretPosition;
+  readonly role: 'anchor' | 'target' | 'octave';
+}
+
+export interface ChapterDefinition {
+  readonly id: string;
+  readonly trackId: string;
+  readonly order: number;
+  readonly positions: readonly FretPosition[];
+  readonly accidentalFilter: AccidentalFilter;
+  readonly drillKind: ChapterDrillKind;
+  readonly prerequisites: readonly string[];
+  readonly microLessonHighlights: readonly MicroLessonHighlight[];
+  readonly defaultSessionLength: number;
+  readonly testOutLength: number;
+}
+
+export interface CurriculumTrack {
+  readonly id: string;
+  readonly chapters: readonly ChapterDefinition[];
+}
+
+export interface ChapterProgressSummary {
+  readonly chapter: ChapterDefinition;
+  readonly status: ChapterStatus;
+  readonly unlocked: boolean;
+  readonly testedOut: boolean;
+  readonly lessonSeen: boolean;
+  readonly totalPositions: number;
+  readonly familiarCount: number;
+  readonly fluentCount: number;
+  readonly masteredCount: number;
+  readonly dueCount: number;
+  readonly accuracy: number | null;
+  readonly medianResponseMs: number | null;
+}
+
+export interface GuidedSessionBlock {
+  readonly mode: ActiveDrillMode;
+  readonly targetCount: number;
+  readonly completedCount: number;
+}
+
+export interface MissedQueueEntry {
+  readonly mode: ActiveDrillMode;
+  readonly key: string;
+  readonly position: FretPosition;
+  readonly countdown: number;
+}
+
+export interface SweepQueueEntry {
+  readonly key: string;
+  readonly pitchClass: PitchClass;
+  readonly position: FretPosition;
+}
+
+export interface SessionAttemptRecord {
+  readonly promptKey: string;
+  readonly mode: ActiveDrillMode;
+  readonly position: FretPosition;
+  readonly pitchClass: PitchClass;
+  readonly correct: boolean;
+  readonly responseMs: number;
+  readonly inputSource: AttemptInputSource;
+}
+
+export interface GuidedSessionState {
+  readonly kind: SessionKind;
+  readonly trackId: string;
+  readonly chapterId: string | null;
+  readonly focus: SessionFocus;
+  readonly drillKind: ChapterDrillKind;
+  readonly candidatePositions: readonly FretPosition[];
+  readonly reviewPositions: readonly FretPosition[];
+  readonly accidentalFilter: AccidentalFilter;
+  readonly blocks: readonly GuidedSessionBlock[];
+  readonly currentBlockIndex: number;
+  readonly blockTransitionPending: boolean;
+  readonly completed: boolean;
+  readonly nextPromptId: number;
+  readonly currentPrompt: DrillPrompt | null;
+  readonly currentPromptAnswered: boolean;
+  readonly missedQueue: readonly MissedQueueEntry[];
+  readonly sweepQueue: readonly SweepQueueEntry[];
+  readonly attempts: readonly SessionAttemptRecord[];
+  readonly reviewRatio: number;
+  readonly totalTargetPrompts: number;
+  readonly completedPrompts: number;
+  readonly startedAtMs: number;
+}
+
+export interface SessionLevelUp {
+  readonly mode: ActiveDrillMode;
+  readonly position: FretPosition;
+  readonly fromTier: MasteryTier;
+  readonly toTier: MasteryTier;
+}
+
+export interface SessionSummary {
+  readonly kind: SessionKind;
+  readonly chapterId: string | null;
+  readonly totalPrompts: number;
+  readonly firstTryCorrect: number;
+  readonly accuracy: number;
+  readonly medianResponseMs: number | null;
+  readonly leveledUp: readonly SessionLevelUp[];
+  readonly weakestPositions: readonly FretPosition[];
+  readonly testOutPassed: boolean | null;
+  readonly unlockedChapterIds: readonly string[];
+}
+
+export function progressItemKey(
+  mode: ActiveDrillMode,
+  position: FretPosition,
+): ProgressItemKey {
+  return `${mode}:${position.stringNumber}:${position.fret}`;
+}

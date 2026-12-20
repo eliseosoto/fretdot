@@ -25,11 +25,14 @@
     type DrillPrompt,
     type SessionStats,
   } from '$lib/practice';
+  import { recordProgressAttempt, type ProgressState } from '$lib/progress';
   import {
     clearPrefs,
     createDefaultPrefs,
     loadPrefs,
+    loadProgress,
     savePrefs,
+    saveProgress,
   } from '$lib/storage';
   import AudioControls from './components/AudioControls.svelte';
   import Fretboard, { type FretMarker } from './components/Fretboard.svelte';
@@ -59,6 +62,7 @@
   let localePreference = $state<LocalePreference>(initialPrefs.locale);
   let notation = $state<NotationSystem>(initialPrefs.notation);
   let drillConfig = $state.raw<DrillConfig>(initialPrefs.drillConfig);
+  let progress = $state.raw<ProgressState>(loadProgress());
   let selectedPosition = $state.raw<FretPosition | null>(null);
   let activeEngineId = $state(initialPrefs.audioEngineId);
   let muted = $state(initialPrefs.muted);
@@ -203,8 +207,19 @@
   });
 
   function recordAttempt(event: AttemptEvent): void {
-    // Future seam for persistent history, heatmaps, and spaced repetition.
-    void event;
+    if (!event.firstAttempt) {
+      return;
+    }
+    const next = recordProgressAttempt(progress, event, {
+      mirrorOpenOctave:
+        event.mode === 'find-fret' &&
+        drillConfig.minFret === 0 &&
+        drillConfig.maxFret >= MAX_FRET,
+    });
+    if (next !== progress) {
+      progress = next;
+      saveProgress(next);
+    }
   }
 
   function startPrompt(

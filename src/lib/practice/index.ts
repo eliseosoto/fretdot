@@ -13,6 +13,7 @@ export type {
   AccidentalFilter,
   ActiveDrillMode,
   AttemptEvent,
+  AttemptInputSource,
   DrillConfig,
   DrillEvaluation,
   DrillFeedback,
