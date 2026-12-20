@@ -31,6 +31,9 @@
     muted: boolean;
     versionLabel: string;
     buildSha: string;
+    practicedCount?: number;
+    totalCells?: number;
+    hasProgress?: boolean;
     onClose: () => void;
     onChangeLocale: (locale: LocalePreference) => void;
     onChangeNotation: (notation: NotationSystem) => void;
@@ -38,6 +41,7 @@
     onSelectEngine: (id: string) => void;
     onToggleMute: () => void;
     onResetDefaults: () => void;
+    onResetProgress?: () => void;
   }
 
   let {
@@ -50,6 +54,9 @@
     muted,
     versionLabel,
     buildSha,
+    practicedCount = 0,
+    totalCells = 78,
+    hasProgress = false,
     onClose,
     onChangeLocale,
     onChangeNotation,
@@ -57,6 +64,7 @@
     onSelectEngine,
     onToggleMute,
     onResetDefaults,
+    onResetProgress,
   }: Props = $props();
 
   const FRET_OPTIONS = Array.from({ length: MAX_FRET + 1 }, (_, i) => i);
@@ -68,6 +76,7 @@
   ];
 
   let rangeNoticeActive = $state(false);
+  let confirmingProgressReset = $state(false);
   let pointerDownOutside = false;
 
   function engineCopy(engine: AudioEngineInfo) {
@@ -162,6 +171,7 @@
 
   function handleClose(): void {
     rangeNoticeActive = false;
+    confirmingProgressReset = false;
     onClose();
   }
 
@@ -188,6 +198,7 @@
 
   function handleDialogClose(): void {
     rangeNoticeActive = false;
+    confirmingProgressReset = false;
     if (open) {
       onClose();
     }
@@ -200,7 +211,13 @@
 
   function handleReset(): void {
     rangeNoticeActive = false;
+    confirmingProgressReset = false;
     onResetDefaults();
+  }
+
+  function handleConfirmResetProgress(): void {
+    confirmingProgressReset = false;
+    onResetProgress?.();
   }
 </script>
 
@@ -454,6 +471,60 @@
           {/each}
         </div>
       </section>
+      {#if onResetProgress}
+        <section class="section" aria-labelledby="settings-progress-label">
+          <div class="section-head">
+            <h3 id="settings-progress-label">
+              {i18n.messages.settings.progressTitle}
+            </h3>
+          </div>
+          <div class="progress-card">
+            <div class="progress-row">
+              <p class="progress-summary">
+                {hasProgress
+                  ? i18n.messages.settings.progressSummary(
+                      practicedCount,
+                      totalCells,
+                    )
+                  : i18n.messages.settings.progressEmpty}
+              </p>
+              {#if !confirmingProgressReset}
+                <button
+                  type="button"
+                  class="reset-progress-btn"
+                  disabled={!hasProgress}
+                  onclick={() => (confirmingProgressReset = true)}
+                >
+                  {i18n.messages.settings.resetProgress}
+                </button>
+              {/if}
+            </div>
+            {#if confirmingProgressReset}
+              <div class="confirm-box" role="alert">
+                <p class="confirm-text">
+                  {i18n.messages.settings.resetProgressConfirmPrompt}
+                </p>
+                <div class="confirm-actions">
+                  <button
+                    type="button"
+                    class="cancel-btn"
+                    onclick={() => (confirmingProgressReset = false)}
+                  >
+                    {i18n.messages.settings.resetProgressCancel}
+                  </button>
+                  <button
+                    type="button"
+                    class="danger-btn"
+                    onclick={handleConfirmResetProgress}
+                  >
+                    {i18n.messages.settings.resetProgressConfirm}
+                  </button>
+                </div>
+              </div>
+            {/if}
+          </div>
+        </section>
+      {/if}
     </div>
 
     <footer class="dialog-footer">
@@ -475,7 +546,7 @@
     padding: 0;
     margin: auto;
     width: min(calc(100% - 1.5rem), 26rem);
-    max-height: min(calc(100dvh - 2rem), 46rem);
+    max-height: min(calc(100dvh - 1.5rem), 52rem);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface-elevated);
@@ -538,7 +609,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-4) var(--space-4) var(--space-3);
+    padding: 0.85rem var(--space-4) 0.7rem;
     border-bottom: 1px solid var(--color-border-subtle);
     flex-shrink: 0;
   }
@@ -572,17 +643,17 @@
   }
 
   .dialog-body {
-    padding: var(--space-4);
+    padding: 0.75rem var(--space-4);
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 0.68rem;
     overflow-y: auto;
   }
 
   .section {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.36rem;
   }
 
   .section-head {
@@ -781,7 +852,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.18rem;
-    padding: 0.6rem 0.75rem;
+    padding: 0.5rem 0.72rem;
     border-radius: var(--radius-md);
     border: 1px solid var(--color-border-subtle);
     background: var(--color-surface);
@@ -813,12 +884,114 @@
     color: var(--color-text-muted);
   }
 
+  .progress-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.5rem 0.72rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-surface);
+  }
+
+  .progress-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
+
+  .progress-summary {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+    line-height: 1.35;
+    min-width: 0;
+  }
+
+  .reset-progress-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+    border-radius: var(--radius-sm);
+    border: 1px solid oklch(from var(--color-danger) l c h / 42%);
+    background: var(--color-danger-soft);
+    color: var(--color-danger-strong);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.36rem 0.68rem;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease;
+
+    &:hover:not(:disabled) {
+      border-color: var(--color-danger);
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.45;
+      border-color: var(--color-border-subtle);
+      background: var(--color-surface-elevated);
+      color: var(--color-text-subtle);
+    }
+  }
+
+  .confirm-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.55rem 0.65rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid oklch(from var(--color-danger) l c h / 45%);
+    background: var(--color-danger-soft);
+  }
+
+  .confirm-text {
+    font-size: 0.74rem;
+    color: var(--color-danger-strong);
+    line-height: 1.35;
+  }
+
+  .confirm-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.4rem;
+  }
+
+  .cancel-btn,
+  .danger-btn {
+    border-radius: var(--radius-sm);
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 0.34rem 0.62rem;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .cancel-btn {
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+
+    &:hover {
+      color: var(--color-text);
+    }
+  }
+
+  .danger-btn {
+    border: 1px solid var(--color-danger);
+    background: var(--color-danger);
+    color: oklch(15% 0.02 25);
+  }
+
   .dialog-footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-4) var(--space-4);
+    padding: 0.7rem var(--space-4) 0.85rem;
     border-top: 1px solid var(--color-border-subtle);
     flex-shrink: 0;
   }

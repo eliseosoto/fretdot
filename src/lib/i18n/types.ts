@@ -1,6 +1,12 @@
 import type { CLEAN_TONE_ID, KARPLUS_STRONG_ID } from '$lib/audio';
 import type { GuitarStringNumber } from '$lib/music';
 import type { AccidentalFilter, DrillMode } from '$lib/practice';
+import type {
+  ChapterStatus,
+  DefaultChapterId,
+  HeatmapModeFilter,
+  MasteryTier,
+} from '$lib/progress';
 
 export const SUPPORTED_LOCALES = ['en-US', 'es-MX'] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
@@ -34,6 +40,11 @@ export interface AudioEngineMessages {
   readonly description: string;
 }
 
+export interface ChapterMessages {
+  readonly title: string;
+  readonly subtitle: string;
+}
+
 export interface MessageCatalog {
   readonly meta: {
     readonly description: string;
@@ -43,6 +54,12 @@ export interface MessageCatalog {
     readonly notationEnglish: string;
     readonly notationSolfege: string;
     readonly settingsLabel: string;
+  };
+  readonly nav: {
+    readonly groupLabel: string;
+    readonly learn: string;
+    readonly freePlay: string;
+    readonly dueBadgeLabel: (count: number) => string;
   };
   readonly intro: {
     readonly tagline: string;
@@ -109,6 +126,53 @@ export interface MessageCatalog {
       stringNumber: GuitarStringNumber,
       fret: number,
     ) => string;
+    readonly heatmapCellLabel: (
+      stringNumber: GuitarStringNumber,
+      fret: number,
+      tierLabel: string,
+      isDue: boolean,
+    ) => string;
+  };
+  readonly learn: {
+    readonly sectionLabel: string;
+    readonly subnavLabel: string;
+    readonly tabPath: string;
+    readonly tabHeatmap: string;
+    readonly summaryTitle: string;
+    readonly practicedRatio: (practiced: number, total: number) => string;
+    readonly masteredLabel: string;
+    readonly dueLabel: string;
+    readonly accuracyLabel: string;
+    readonly speedLabel: string;
+    readonly noDataDash: string;
+    readonly percent: (ratio: number) => string;
+    readonly seconds: (ms: number) => string;
+    readonly integer: (value: number) => string;
+    readonly drillWeakSpots: string;
+    readonly drillWeakSpotsCount: (count: number) => string;
+    readonly noWeakSpotsHint: string;
+    readonly chaptersTitle: string;
+    readonly chapterOrder: (order: number) => string;
+    readonly chapterStatusLabels: Readonly<Record<ChapterStatus, string>>;
+    readonly chapterProgressRatio: (familiar: number, total: number) => string;
+    readonly inspectOnMap: string;
+    readonly showingOnMap: string;
+    readonly practiceChapter: string;
+    readonly lockedHint: string;
+    readonly heatmapModeGroupLabel: string;
+    readonly heatmapModeLabels: Readonly<Record<HeatmapModeFilter, string>>;
+    readonly clearChapterFilterLabel: string;
+    readonly allFretsLabel: string;
+    readonly legendLabel: string;
+    readonly tierLabels: Readonly<Record<MasteryTier, string>>;
+    readonly dueBadge: string;
+    readonly inspectorSectionLabel: string;
+    readonly inspectorEmptyTitle: string;
+    readonly inspectorEmptySubtitle: string;
+    readonly inspectorFindLabel: string;
+    readonly inspectorNameLabel: string;
+    readonly inspectorReps: (count: number) => string;
+    readonly chapters: Readonly<Record<DefaultChapterId, ChapterMessages>>;
   };
   readonly settings: {
     readonly title: string;
@@ -137,6 +201,13 @@ export interface MessageCatalog {
     readonly soundOn: string;
     readonly muted: string;
     readonly chooseAudioEngineLabel: string;
+    readonly progressTitle: string;
+    readonly progressSummary: (practiced: number, total: number) => string;
+    readonly progressEmpty: string;
+    readonly resetProgress: string;
+    readonly resetProgressConfirmPrompt: string;
+    readonly resetProgressConfirm: string;
+    readonly resetProgressCancel: string;
     readonly buildLabel: string;
     readonly resetDefaults: string;
   };

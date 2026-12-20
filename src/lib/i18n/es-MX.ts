@@ -1,4 +1,9 @@
-import { formatFrequencyHz, formatInteger } from './formatters';
+import {
+  formatFrequencyHz,
+  formatInteger,
+  formatPercent,
+  formatSeconds,
+} from './formatters';
 import type { GuitarStringNumber } from '$lib/music';
 import type { MessageCatalog } from './types';
 
@@ -20,6 +25,15 @@ export const esMX = {
     notationEnglish: 'C, D, E',
     notationSolfege: 'Solfeo',
     settingsLabel: 'Ajustes',
+  },
+  nav: {
+    groupLabel: 'Vista principal',
+    learn: 'Aprender',
+    freePlay: 'Práctica libre',
+    dueBadgeLabel: (count) =>
+      count === 1
+        ? '1 nota por repasar'
+        : `${formatInteger(count, 'es-MX')} notas por repasar`,
   },
   intro: {
     tagline: 'Aprende cada nota del diapasón de tu guitarra',
@@ -107,6 +121,114 @@ export const esMX = {
       fret === 0
         ? `Cuerda ${formatInteger(stringNumber, 'es-MX')}, al aire`
         : `Cuerda ${formatInteger(stringNumber, 'es-MX')}, traste ${formatInteger(fret, 'es-MX')}`,
+    heatmapCellLabel: (stringNumber, fret, tierLabel, isDue) => {
+      const base =
+        fret === 0
+          ? `Cuerda ${formatInteger(stringNumber, 'es-MX')}, al aire`
+          : `Cuerda ${formatInteger(stringNumber, 'es-MX')}, traste ${formatInteger(fret, 'es-MX')}`;
+      return isDue
+        ? `${base}, ${tierLabel}, por repasar`
+        : `${base}, ${tierLabel}`;
+    },
+  },
+  learn: {
+    sectionLabel: 'Ruta de dominio del diapasón',
+    subnavLabel: 'Vista de aprendizaje',
+    tabPath: 'Camino',
+    tabHeatmap: 'Mapa',
+    summaryTitle: 'Dominio del diapasón',
+    practicedRatio: (practiced, total) =>
+      `${formatInteger(practiced, 'es-MX')}/${formatInteger(total, 'es-MX')} trastes`,
+    masteredLabel: 'Dominadas',
+    dueLabel: 'Repasar',
+    accuracyLabel: 'Precisión',
+    speedLabel: 'Velocidad',
+    noDataDash: '—',
+    percent: (ratio) => formatPercent(ratio, 'es-MX'),
+    seconds: (ms) => formatSeconds(ms, 'es-MX'),
+    integer: (value) => formatInteger(value, 'es-MX'),
+    drillWeakSpots: 'Practicar puntos débiles',
+    drillWeakSpotsCount: (count) =>
+      `Practicar débiles (${formatInteger(count, 'es-MX')})`,
+    noWeakSpotsHint:
+      'Practica algunas notas en Práctica libre para detectar puntos débiles.',
+    chaptersTitle: 'Ruta del diapasón',
+    chapterOrder: (order) => String(order).padStart(2, '0'),
+    chapterStatusLabels: {
+      locked: 'Bloqueado',
+      available: 'Activo',
+      familiar: 'Familiar',
+      fluent: 'Fluido',
+      mastered: 'Dominado',
+    },
+    chapterProgressRatio: (familiar, total) =>
+      `${formatInteger(familiar, 'es-MX')}/${formatInteger(total, 'es-MX')}`,
+    inspectOnMap: 'Mapa',
+    showingOnMap: 'En mapa',
+    practiceChapter: 'Practicar',
+    lockedHint: 'Completa el capítulo anterior para desbloquear',
+    heatmapModeGroupLabel: 'Filtro de habilidad del mapa',
+    heatmapModeLabels: {
+      combined: 'Combinado',
+      'find-fret': 'Buscar',
+      'name-note': 'Nombrar',
+    },
+    clearChapterFilterLabel: 'Mostrar todos los trastes en el mapa',
+    allFretsLabel: 'Todos los trastes',
+    legendLabel: 'Leyenda de dominio',
+    tierLabels: {
+      unseen: 'Sin ver',
+      learning: 'Aprendiendo',
+      familiar: 'Familiar',
+      fluent: 'Fluido',
+      mastered: 'Dominado',
+    },
+    dueBadge: 'Repasar',
+    inspectorSectionLabel: 'Detalles de dominio del traste',
+    inspectorEmptyTitle: 'Toca cualquier traste en el mapa',
+    inspectorEmptySubtitle: 'Revisa nivel, precisión y velocidad',
+    inspectorFindLabel: 'Buscar',
+    inspectorNameLabel: 'Nombrar',
+    inspectorReps: (count) =>
+      count === 1 ? '1 repaso' : `${formatInteger(count, 'es-MX')} repasos`,
+    chapters: {
+      'open-landmarks': {
+        title: 'Al aire y referencias',
+        subtitle: 'Anclas naturales en los trastes 0, 5, 7 y 12',
+      },
+      'string-6-naturals': {
+        title: 'Cuerda 6 (Mi grave)',
+        subtitle: 'Notas naturales y medios tonos E–F / B–C',
+      },
+      'string-5-naturals': {
+        title: 'Cuerda 5 (La)',
+        subtitle: 'Raíces de cejilla en los trastes 0–12',
+      },
+      'string-4-octaves': {
+        title: 'Cuerda 4 (Re) con octavas',
+        subtitle: '+2 cuerdas, +2 trastes desde la cuerda 6',
+      },
+      'string-3-octaves': {
+        title: 'Cuerda 3 (Sol) con octavas',
+        subtitle: '+2 cuerdas, +2 trastes desde la cuerda 5',
+      },
+      'strings-2-1-naturals': {
+        title: 'Cuerdas 2 y 1 (Si y Mi)',
+        subtitle: 'Salto de afinación G–B y espejo de Mi',
+      },
+      'full-neck-naturals': {
+        title: 'Naturales en todo el diapasón',
+        subtitle: 'Una nota en las 6 cuerdas',
+      },
+      'bass-accidentals': {
+        title: 'Sostenidos y bemoles (6–4)',
+        subtitle: 'Alteraciones enarmónicas en cuerdas graves',
+      },
+      'full-chromatic': {
+        title: 'Dominio cromático completo',
+        subtitle: 'Las 12 notas en los trastes 0–12',
+      },
+    },
   },
   settings: {
     title: 'Ajustes',
@@ -146,6 +268,15 @@ export const esMX = {
     soundOn: 'Con sonido',
     muted: 'Silenciado',
     chooseAudioEngineLabel: 'Elegir motor de audio',
+    progressTitle: 'Progreso de aprendizaje',
+    progressSummary: (practiced, total) =>
+      `${formatInteger(practiced, 'es-MX')} de ${formatInteger(total, 'es-MX')} trastes guardados localmente`,
+    progressEmpty: 'Aún no hay historial de práctica.',
+    resetProgress: 'Borrar progreso',
+    resetProgressConfirmPrompt:
+      '¿Borrar todo el historial de dominio y avance de capítulos?',
+    resetProgressConfirm: 'Borrar todo',
+    resetProgressCancel: 'Cancelar',
     buildLabel: 'Versión',
     resetDefaults: 'Restablecer',
   },

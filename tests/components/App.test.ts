@@ -326,4 +326,54 @@ describe('App', () => {
       perfSpy.mockRestore();
     }
   });
+
+  it('surfaces Free Play progress in Learn heatmap, switches filters, and clears via Settings confirmation', async () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3' }),
+      );
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      expect(
+        screen.getByRole('region', { name: 'Fretboard mastery' }),
+      ).toHaveTextContent('1/78 frets');
+
+      // Select practiced cell on the heatmap and inspect it.
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3, Learning' }),
+      );
+      expect(
+        screen.getByRole('region', { name: 'Fret mastery details' }),
+      ).toHaveTextContent('6th string · Fret 3');
+
+      // Switching heatmap skill filter to Name shows this cell as Unseen (only Find practiced).
+      await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+      expect(
+        screen.getByRole('button', { name: 'String 6, fret 3, Unseen' }),
+      ).toBeInTheDocument();
+
+      // Clear learning progress via 2-step Settings confirmation.
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reset progress' }),
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Clear progress' }),
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+
+      expect(window.localStorage.getItem('fretdot:progress:v1')).toBeNull();
+      expect(
+        screen.getByRole('region', { name: 'Fretboard mastery' }),
+      ).toHaveTextContent('0/78 frets');
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

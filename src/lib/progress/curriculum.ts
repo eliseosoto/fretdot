@@ -9,6 +9,12 @@ import {
   type GuitarStringNumber,
 } from '$lib/music';
 import {
+  DEFAULT_DRILL_CONFIG,
+  resolveCandidateNotes,
+  type AccidentalFilter,
+  type DrillConfig,
+} from '$lib/practice';
+import {
   MASTERY_TIER_RANK,
   computeMedian,
   getCardFromState,
@@ -27,6 +33,20 @@ export const DEFAULT_TRACK_ID = 'fretboard-path';
 export const CHAPTER_UNLOCK_RATIO = 0.8;
 export const CHAPTER_FLUENT_RATIO = 0.8;
 export const CHAPTER_MASTERED_RATIO = 0.85;
+
+export const DEFAULT_CHAPTER_IDS = [
+  'open-landmarks',
+  'string-6-naturals',
+  'string-5-naturals',
+  'string-4-octaves',
+  'string-3-octaves',
+  'strings-2-1-naturals',
+  'full-neck-naturals',
+  'bass-accidentals',
+  'full-chromatic',
+] as const;
+
+export type DefaultChapterId = (typeof DEFAULT_CHAPTER_IDS)[number];
 
 function positionsForStrings(
   strings: readonly GuitarStringNumber[],
@@ -521,4 +541,48 @@ export function chapterMirrorsOpenOctave(
   stringNumber: GuitarStringNumber,
 ): boolean {
   return positionListMirrorsOpenOctave(chapter.positions, stringNumber);
+}
+
+export function buildDrillConfigFromPositions(
+  positions: readonly FretPosition[],
+  accidentalFilter: AccidentalFilter = 'all',
+): DrillConfig {
+  if (positions.length === 0) {
+    return {
+      strings: [...DEFAULT_DRILL_CONFIG.strings],
+      minFret: DEFAULT_DRILL_CONFIG.minFret,
+      maxFret: DEFAULT_DRILL_CONFIG.maxFret,
+      accidentals: DEFAULT_DRILL_CONFIG.accidentals,
+    };
+  }
+
+  const selectedStrings = new Set<GuitarStringNumber>();
+  let minFret = MAX_FRET;
+  let maxFret = 0;
+
+  for (const pos of positions) {
+    selectedStrings.add(pos.stringNumber);
+    const clampedFret = Math.max(0, Math.min(MAX_FRET, Math.trunc(pos.fret)));
+    if (clampedFret < minFret) {
+      minFret = clampedFret;
+    }
+    if (clampedFret > maxFret) {
+      maxFret = clampedFret;
+    }
+  }
+
+  const strings = ALL_STRINGS.filter((stringNumber) =>
+    selectedStrings.has(stringNumber),
+  );
+  const candidate: DrillConfig = {
+    strings: strings.length > 0 ? strings : [...DEFAULT_DRILL_CONFIG.strings],
+    minFret: Math.min(minFret, maxFret),
+    maxFret: Math.max(minFret, maxFret),
+    accidentals: accidentalFilter,
+  };
+
+  if (resolveCandidateNotes(candidate).length === 0) {
+    return { ...candidate, accidentals: 'all' };
+  }
+  return candidate;
 }

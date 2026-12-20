@@ -2,7 +2,10 @@ import {
   enUS,
   esMX,
   formatFrequencyHz,
+  formatPercent,
+  formatSeconds,
   getAudioEngineCopy,
+  getChapterCopy,
   resolveLocale,
   selectPlural,
   type MessageCatalog,
@@ -163,14 +166,35 @@ describe('i18n resolveLocale & formatters', () => {
     expect(resolveLocale('auto', [])).toBe('en-US');
   });
 
-  it('formats frequencies and cardinal plurals via Intl', () => {
+  it('formats frequencies, percents, seconds, and cardinal plurals via Intl', () => {
     expect(formatFrequencyHz(82.4069, 'en-US')).toBe('82.4 Hz');
     expect(formatFrequencyHz(82.4069, 'es-MX')).toBe('82.4 Hz');
+    expect(formatPercent(0.84, 'en-US')).toBe('84%');
+    expect(formatPercent(0.84, 'es-MX')).toBe('84%');
+    expect(formatSeconds(1520, 'en-US')).toBe('1.5 s');
+    expect(formatSeconds(1520, 'es-MX')).toBe('1.5 s');
     expect(
       selectPlural(1, 'en-US', { one: '1 note', other: 'many notes' }),
     ).toBe('1 note');
     expect(
       selectPlural(2, 'en-US', { one: '1 note', other: 'many notes' }),
     ).toBe('many notes');
+  });
+
+  it('resolves localized chapter copy and falls back safely for unknown IDs', () => {
+    expect(getChapterCopy(enUS, 'string-6-naturals').title).toBe(
+      'Low E String (6th)',
+    );
+    expect(getChapterCopy(esMX, 'string-6-naturals').title).toBe(
+      'Cuerda 6 (Mi grave)',
+    );
+    expect(getChapterCopy(esMX, 'custom-track-chapter')).toEqual({
+      title: 'custom-track-chapter',
+      subtitle: '',
+    });
+    expect(getChapterCopy(esMX, 'toString')).toEqual({
+      title: 'toString',
+      subtitle: '',
+    });
   });
 });

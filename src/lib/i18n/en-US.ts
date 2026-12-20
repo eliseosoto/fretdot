@@ -1,4 +1,10 @@
-import { formatFrequencyHz, formatInteger, formatOrdinal } from './formatters';
+import {
+  formatFrequencyHz,
+  formatInteger,
+  formatOrdinal,
+  formatPercent,
+  formatSeconds,
+} from './formatters';
 import type { GuitarStringNumber } from '$lib/music';
 import type { MessageCatalog } from './types';
 
@@ -26,6 +32,15 @@ export const enUS = {
     notationEnglish: 'EN',
     notationSolfege: 'Solfège',
     settingsLabel: 'Settings',
+  },
+  nav: {
+    groupLabel: 'Workspace view',
+    learn: 'Learn',
+    freePlay: 'Free Play',
+    dueBadgeLabel: (count) =>
+      count === 1
+        ? '1 note due for review'
+        : `${formatInteger(count, 'en-US')} notes due for review`,
   },
   intro: {
     tagline: 'Learn every note on the guitar fretboard',
@@ -113,6 +128,113 @@ export const enUS = {
       fret === 0
         ? `String ${formatInteger(stringNumber, 'en-US')}, open`
         : `String ${formatInteger(stringNumber, 'en-US')}, fret ${formatInteger(fret, 'en-US')}`,
+    heatmapCellLabel: (stringNumber, fret, tierLabel, isDue) => {
+      const base =
+        fret === 0
+          ? `String ${formatInteger(stringNumber, 'en-US')}, open`
+          : `String ${formatInteger(stringNumber, 'en-US')}, fret ${formatInteger(fret, 'en-US')}`;
+      return isDue
+        ? `${base}, ${tierLabel}, due for review`
+        : `${base}, ${tierLabel}`;
+    },
+  },
+  learn: {
+    sectionLabel: 'Fretboard mastery path',
+    subnavLabel: 'Learn view',
+    tabPath: 'Path',
+    tabHeatmap: 'Heatmap',
+    summaryTitle: 'Fretboard mastery',
+    practicedRatio: (practiced, total) =>
+      `${formatInteger(practiced, 'en-US')}/${formatInteger(total, 'en-US')} frets`,
+    masteredLabel: 'Mastered',
+    dueLabel: 'Due',
+    accuracyLabel: 'Accuracy',
+    speedLabel: 'Speed',
+    noDataDash: '—',
+    percent: (ratio) => formatPercent(ratio, 'en-US'),
+    seconds: (ms) => formatSeconds(ms, 'en-US'),
+    integer: (value) => formatInteger(value, 'en-US'),
+    drillWeakSpots: 'Drill weak spots',
+    drillWeakSpotsCount: (count) =>
+      `Drill weak spots (${formatInteger(count, 'en-US')})`,
+    noWeakSpotsHint: 'Practice a few notes in Free Play to surface weak spots.',
+    chaptersTitle: 'Fretboard path',
+    chapterOrder: (order) => String(order).padStart(2, '0'),
+    chapterStatusLabels: {
+      locked: 'Locked',
+      available: 'Active',
+      familiar: 'Familiar',
+      fluent: 'Fluent',
+      mastered: 'Mastered',
+    },
+    chapterProgressRatio: (familiar, total) =>
+      `${formatInteger(familiar, 'en-US')}/${formatInteger(total, 'en-US')}`,
+    inspectOnMap: 'Map',
+    showingOnMap: 'On map',
+    practiceChapter: 'Practice',
+    lockedHint: 'Complete previous chapter to unlock',
+    heatmapModeGroupLabel: 'Heatmap skill filter',
+    heatmapModeLabels: {
+      combined: 'Combined',
+      'find-fret': 'Find',
+      'name-note': 'Name',
+    },
+    clearChapterFilterLabel: 'Show all frets on heatmap',
+    allFretsLabel: 'All frets',
+    legendLabel: 'Mastery legend',
+    tierLabels: {
+      unseen: 'Unseen',
+      learning: 'Learning',
+      familiar: 'Familiar',
+      fluent: 'Fluent',
+      mastered: 'Mastered',
+    },
+    dueBadge: 'Due',
+    inspectorSectionLabel: 'Fret mastery details',
+    inspectorEmptyTitle: 'Tap any fret on the map',
+    inspectorEmptySubtitle: 'Inspect tier, accuracy, and recall speed',
+    inspectorFindLabel: 'Find',
+    inspectorNameLabel: 'Name',
+    inspectorReps: (count) =>
+      count === 1 ? '1 review' : `${formatInteger(count, 'en-US')} reviews`,
+    chapters: {
+      'open-landmarks': {
+        title: 'Open Strings & Landmarks',
+        subtitle: 'Natural anchors at frets 0, 5, 7, and 12',
+      },
+      'string-6-naturals': {
+        title: 'Low E String (6th)',
+        subtitle: 'Natural notes and E–F / B–C half steps',
+      },
+      'string-5-naturals': {
+        title: 'A String (5th)',
+        subtitle: 'Barre-chord roots across frets 0–12',
+      },
+      'string-4-octaves': {
+        title: 'D String (4th) via Octaves',
+        subtitle: '+2 strings, +2 frets from the 6th string',
+      },
+      'string-3-octaves': {
+        title: 'G String (3rd) via Octaves',
+        subtitle: '+2 strings, +2 frets from the 5th string',
+      },
+      'strings-2-1-naturals': {
+        title: 'B & High E Strings (2nd & 1st)',
+        subtitle: 'G–B tuning shift and E-string mirror',
+      },
+      'full-neck-naturals': {
+        title: 'Full-Neck Naturals',
+        subtitle: 'One note everywhere across all 6 strings',
+      },
+      'bass-accidentals': {
+        title: 'Sharps & Flats (Strings 6–4)',
+        subtitle: 'Enharmonic accidentals on the bass strings',
+      },
+      'full-chromatic': {
+        title: 'Full Chromatic Mastery',
+        subtitle: 'All 12 pitch classes across frets 0–12',
+      },
+    },
   },
   settings: {
     title: 'Settings',
@@ -151,6 +273,15 @@ export const enUS = {
     soundOn: 'Sound on',
     muted: 'Muted',
     chooseAudioEngineLabel: 'Choose audio engine',
+    progressTitle: 'Learning progress',
+    progressSummary: (practiced, total) =>
+      `${formatInteger(practiced, 'en-US')} of ${formatInteger(total, 'en-US')} frets tracked locally`,
+    progressEmpty: 'No practice history recorded yet.',
+    resetProgress: 'Reset progress',
+    resetProgressConfirmPrompt:
+      'Clear all saved mastery history and chapter progress?',
+    resetProgressConfirm: 'Clear progress',
+    resetProgressCancel: 'Cancel',
     buildLabel: 'Build',
     resetDefaults: 'Reset defaults',
   },

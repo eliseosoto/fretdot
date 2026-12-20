@@ -8,6 +8,7 @@
     type FretPosition,
     type GuitarStringNumber,
   } from '$lib/music';
+  import type { CellMastery } from '$lib/progress';
   import { i18n } from '../state/i18n.svelte';
 
   export type MarkerTone = 'accent' | 'target' | 'correct' | 'wrong';
@@ -28,6 +29,9 @@
     highlightedString?: GuitarStringNumber | null;
     activeStrings?: readonly GuitarStringNumber[] | null;
     activeFretRange?: FretRange | null;
+    heatmapCells?: readonly CellMastery[] | null;
+    highlightedPositions?: readonly FretPosition[] | null;
+    selectedPosition?: FretPosition | null;
     maxFret?: number;
     interactive?: boolean;
     onSelect?: (position: FretPosition) => void;
@@ -38,6 +42,9 @@
     highlightedString = null,
     activeStrings = null,
     activeFretRange = null,
+    heatmapCells = null,
+    highlightedPositions = null,
+    selectedPosition = null,
     maxFret = MAX_FRET,
     interactive = true,
     onSelect,
@@ -45,6 +52,18 @@
 
   const activeStringSet = $derived(
     activeStrings ? new Set(activeStrings) : null,
+  );
+
+  const heatmapMap = $derived(
+    heatmapCells
+      ? new Map(heatmapCells.map((cell) => [positionKey(cell.position), cell]))
+      : null,
+  );
+
+  const highlightedSet = $derived(
+    highlightedPositions
+      ? new Set(highlightedPositions.map((pos) => positionKey(pos)))
+      : null,
   );
 
   function isStringEnabled(stringNumber: GuitarStringNumber): boolean {
@@ -83,11 +102,52 @@
     return markerMap.get(positionKey({ stringNumber, fret }));
   }
 
+  function getHeatmapCell(
+    stringNumber: GuitarStringNumber,
+    fret: number,
+  ): CellMastery | undefined {
+    return heatmapMap?.get(positionKey({ stringNumber, fret }));
+  }
+
+  function isPositionDimmed(
+    stringNumber: GuitarStringNumber,
+    fret: number,
+  ): boolean {
+    return (
+      highlightedSet !== null &&
+      !highlightedSet.has(positionKey({ stringNumber, fret }))
+    );
+  }
+
+  function isPositionSelected(
+    stringNumber: GuitarStringNumber,
+    fret: number,
+  ): boolean {
+    return (
+      selectedPosition !== null &&
+      selectedPosition.stringNumber === stringNumber &&
+      selectedPosition.fret === fret
+    );
+  }
+
   function isLandmarkFret(fret: number): boolean {
     return SINGLE_INLAY_FRETS.has(fret) || DOUBLE_INLAY_FRETS.has(fret);
   }
 
-  function cellLabel(stringNumber: GuitarStringNumber, fret: number): string {
+  function cellLabel(
+    stringNumber: GuitarStringNumber,
+    fret: number,
+    heatCell: CellMastery | undefined,
+  ): string {
+    if (heatCell) {
+      const tierLabel = i18n.messages.learn.tierLabels[heatCell.tier];
+      return i18n.messages.fretboard.heatmapCellLabel(
+        stringNumber,
+        fret,
+        tierLabel,
+        heatCell.isDue,
+      );
+    }
     return i18n.messages.fretboard.cellLabel(stringNumber, fret);
   }
 
@@ -196,6 +256,7 @@
 
 <div
   class="fretboard"
+  data-heatmap={heatmapCells !== null}
   style:--fret-count={maxFret}
   role="group"
   aria-label={i18n.messages.fretboard.groupLabel}
@@ -247,13 +308,24 @@
       stringNumber: GuitarStringNumber,
       fret: number,
       marker: FretMarker | undefined,
+      heatCell: CellMastery | undefined,
     )}
       <button
         type="button"
         class={fret === 0 ? 'cell open-cell' : 'cell'}
         data-pos={`${stringNumber}:${fret}`}
-        aria-label={cellLabel(stringNumber, fret)}
-        aria-pressed={Boolean(marker)}
+        data-tier={heatCell?.tier}
+        data-due={heatCell ? heatCell.isDue : undefined}
+        data-selected={heatCell
+          ? isPositionSelected(stringNumber, fret)
+          : undefined}
+        data-dimmed={heatCell
+          ? isPositionDimmed(stringNumber, fret)
+          : undefined}
+        aria-label={cellLabel(stringNumber, fret, heatCell)}
+        aria-pressed={heatCell
+          ? isPositionSelected(stringNumber, fret)
+          : Boolean(marker)}
         disabled={!isCellInteractive(stringNumber, fret)}
         tabindex={rovingTarget &&
         rovingTarget.stringNumber === stringNumber &&
@@ -270,6 +342,14 @@
           <span class="marker" data-tone={marker.tone}>
             {marker.label ?? ''}
           </span>
+        {:else if heatCell}
+          <span
+            class="heat-dot"
+            data-tier={heatCell.tier}
+            data-due={heatCell.isDue}
+            data-open={fret === 0}
+            aria-hidden="true"
+          ></span>
         {:else if fret === 0}
           <span class="open-ring" aria-hidden="true"></span>
         {/if}
@@ -282,6 +362,7 @@
           spec.stringNumber,
           0,
           getMarker(spec.stringNumber, 0),
+          getHeatmapCell(spec.stringNumber, 0),
         )}
       {/each}
     </div>
@@ -302,6 +383,7 @@
             spec.stringNumber,
             fret,
             getMarker(spec.stringNumber, fret),
+            getHeatmapCell(spec.stringNumber, fret),
           )}
         {/each}
       </div>
@@ -601,5 +683,69 @@
         0 0 0 3px oklch(from var(--color-danger) l c h / 28%),
         0 3px 10px oklch(0% 0 0 / 55%);
     }
+  }
+
+  .heat-dot {
+    position: relative;
+    z-index: 1;
+    width: clamp(1rem, 5.2cqi, 1.42rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    transition:
+      transform 120ms ease,
+      opacity 120ms ease;
+
+    &[data-tier='unseen'] {
+      width: clamp(0.72rem, 3.6cqi, 0.96rem);
+      background: oklch(26% 0.014 260 / 88%);
+      border: 1.5px solid oklch(48% 0.016 260 / 58%);
+    }
+
+    &[data-tier='unseen'][data-open='true'] {
+      width: clamp(0.95rem, 4.6cqi, 1.24rem);
+      background: oklch(18% 0.014 260 / 88%);
+      border: 1.75px solid oklch(72% 0.015 250 / 52%);
+    }
+
+    &[data-tier='learning'] {
+      background: var(--color-tier-learning);
+      border: 1.5px solid oklch(86% 0.08 28 / 78%);
+      box-shadow: 0 2px 8px oklch(0% 0 0 / 48%);
+    }
+
+    &[data-tier='familiar'] {
+      background: var(--color-tier-familiar);
+      border: 1.5px solid oklch(92% 0.07 78 / 78%);
+      box-shadow: 0 2px 8px oklch(0% 0 0 / 48%);
+    }
+
+    &[data-tier='fluent'] {
+      background: var(--color-tier-fluent);
+      border: 1.5px solid oklch(92% 0.06 215 / 78%);
+      box-shadow: 0 2px 8px oklch(0% 0 0 / 48%);
+    }
+
+    &[data-tier='mastered'] {
+      background: var(--color-tier-mastered);
+      border: 1.5px solid oklch(94% 0.06 155 / 82%);
+      box-shadow: 0 2px 8px oklch(0% 0 0 / 48%);
+    }
+
+    &[data-due='true'] {
+      outline: 2px dashed var(--color-accent-strong);
+      outline-offset: 2px;
+    }
+  }
+
+  .cell[data-dimmed='true'] .heat-dot {
+    opacity: 0.22;
+  }
+
+  .cell[data-selected='true'] .heat-dot {
+    opacity: 1;
+    transform: scale(1.16);
+    box-shadow:
+      0 0 0 2px var(--color-bg),
+      0 0 0 4px var(--color-text);
   }
 </style>

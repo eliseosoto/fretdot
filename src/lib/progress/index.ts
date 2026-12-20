@@ -2,14 +2,17 @@ export {
   CHAPTER_FLUENT_RATIO,
   CHAPTER_MASTERED_RATIO,
   CHAPTER_UNLOCK_RATIO,
+  DEFAULT_CHAPTER_IDS,
   DEFAULT_CURRICULUM_TRACK,
   DEFAULT_TRACK_ID,
+  buildDrillConfigFromPositions,
   chapterMirrorsOpenOctave,
   getChapterById,
   getChapterProgress,
   getTrackProgress,
   getUnlockedReviewPositions,
   positionListMirrorsOpenOctave,
+  type DefaultChapterId,
 } from './curriculum';
 
 export {

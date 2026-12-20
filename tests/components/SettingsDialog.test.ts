@@ -159,4 +159,55 @@ describe('SettingsDialog', () => {
     );
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it('requires two-step confirmation before resetting learning progress', async () => {
+    const onResetProgress = vi.fn();
+    const { rerender } = render(SettingsDialog, {
+      open: true,
+      localePreference: 'auto',
+      notation: 'english',
+      drillConfig: DEFAULT_DRILL_CONFIG,
+      engines: ENGINES,
+      activeEngineId: FIRST_ENGINE.id,
+      muted: false,
+      versionLabel: 'v0.1.0',
+      buildSha: 'dev',
+      practicedCount: 0,
+      totalCells: 78,
+      hasProgress: false,
+      onClose: vi.fn(),
+      onChangeLocale: vi.fn(),
+      onChangeNotation: vi.fn(),
+      onChangeDrillConfig: vi.fn(),
+      onSelectEngine: vi.fn(),
+      onToggleMute: vi.fn(),
+      onResetDefaults: vi.fn(),
+      onResetProgress,
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'Reset progress' }),
+    ).toBeDisabled();
+
+    await rerender({ practicedCount: 12, hasProgress: true });
+    expect(screen.getByText('12 of 78 frets tracked locally')).toBeVisible();
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Reset progress' }),
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Clear all saved mastery history',
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onResetProgress).not.toHaveBeenCalled();
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Reset progress' }),
+    );
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Clear progress' }),
+    );
+    expect(onResetProgress).toHaveBeenCalledOnce();
+  });
 });

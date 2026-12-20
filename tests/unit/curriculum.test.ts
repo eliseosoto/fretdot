@@ -6,8 +6,10 @@ import {
   type FretPosition,
 } from '$lib/music';
 import {
+  DEFAULT_CHAPTER_IDS,
   DEFAULT_CURRICULUM_TRACK,
   MS_PER_DAY,
+  buildDrillConfigFromPositions,
   createEmptyProgressState,
   getCardMasteryTier,
   getCellMastery,
@@ -268,5 +270,38 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
     expect(getChapterProgress(freePlayCh2, ch2, 0).unlocked).toBe(true);
     expect(getChapterProgress(freePlayCh2, ch2, 0).status).toBe('familiar');
     expect(getChapterProgress(freePlayCh2, ch3, 0).unlocked).toBe(true);
+  });
+
+  it('keeps DEFAULT_CHAPTER_IDS aligned with track and builds valid DrillConfigs from positions', () => {
+    expect(DEFAULT_CHAPTER_IDS).toHaveLength(9);
+    expect(DEFAULT_CURRICULUM_TRACK.chapters.map((c) => c.id)).toEqual([
+      ...DEFAULT_CHAPTER_IDS,
+    ]);
+
+    const empty = buildDrillConfigFromPositions([], 'natural');
+    expect(empty.strings).toEqual([6, 5, 4, 3, 2, 1]);
+    expect(empty.minFret).toBe(0);
+    expect(empty.maxFret).toBe(12);
+    expect(empty.accidentals).toBe('all');
+
+    const ch2 = getChapterById('string-6-naturals')!;
+    expect(
+      buildDrillConfigFromPositions(ch2.positions, ch2.accidentalFilter),
+    ).toEqual({
+      strings: [6],
+      minFret: 0,
+      maxFret: 12,
+      accidentals: 'natural',
+    });
+
+    // Accidental-only position relaxes natural filter to all so drills never yield empty pools.
+    expect(
+      buildDrillConfigFromPositions([{ stringNumber: 6, fret: 4 }], 'natural'),
+    ).toEqual({
+      strings: [6],
+      minFret: 4,
+      maxFret: 4,
+      accidentals: 'all',
+    });
   });
 });

@@ -2,6 +2,8 @@ import type { SupportedLocale } from './types';
 
 const integerFormatters = new Map<SupportedLocale, Intl.NumberFormat>();
 const frequencyFormatters = new Map<SupportedLocale, Intl.NumberFormat>();
+const percentFormatters = new Map<SupportedLocale, Intl.NumberFormat>();
+const secondsFormatters = new Map<SupportedLocale, Intl.NumberFormat>();
 const ordinalPluralRules = new Map<SupportedLocale, Intl.PluralRules>();
 const cardinalPluralRules = new Map<SupportedLocale, Intl.PluralRules>();
 
@@ -22,6 +24,30 @@ function getFrequencyFormatter(locale: SupportedLocale): Intl.NumberFormat {
       maximumFractionDigits: 1,
     });
     frequencyFormatters.set(locale, formatter);
+  }
+  return formatter;
+}
+
+function getPercentFormatter(locale: SupportedLocale): Intl.NumberFormat {
+  let formatter = percentFormatters.get(locale);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, {
+      style: 'percent',
+      maximumFractionDigits: 0,
+    });
+    percentFormatters.set(locale, formatter);
+  }
+  return formatter;
+}
+
+function getSecondsFormatter(locale: SupportedLocale): Intl.NumberFormat {
+  let formatter = secondsFormatters.get(locale);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+    secondsFormatters.set(locale, formatter);
   }
   return formatter;
 }
@@ -50,6 +76,14 @@ export function formatInteger(value: number, locale: SupportedLocale): string {
 
 export function formatFrequencyHz(hz: number, locale: SupportedLocale): string {
   return `${getFrequencyFormatter(locale).format(hz)} Hz`;
+}
+
+export function formatPercent(ratio: number, locale: SupportedLocale): string {
+  return getPercentFormatter(locale).format(ratio);
+}
+
+export function formatSeconds(ms: number, locale: SupportedLocale): string {
+  return `${getSecondsFormatter(locale).format(ms / 1000)} s`;
 }
 
 export function formatOrdinal(
