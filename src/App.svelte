@@ -3,25 +3,76 @@
   import { APP_NAME, formatVersion } from '$lib/meta';
   import {
     formatPitchClass,
+    formatPitchClassBoth,
+    formatStringOrdinal,
     getNoteAt,
     type FretPosition,
     type NotationSystem,
+    type PitchClass,
   } from '$lib/music';
+  import {
+    DEFAULT_DRILL_CONFIG,
+    INITIAL_SESSION_STATS,
+    evaluateFindFret,
+    evaluateNameNote,
+    generatePrompt,
+    updateSessionStats,
+    type ActiveDrillMode,
+    type AttemptEvent,
+    type DrillMode,
+    type DrillPrompt,
+    type SessionStats,
+  } from '$lib/practice';
   import AudioControls from './components/AudioControls.svelte';
   import Fretboard, { type FretMarker } from './components/Fretboard.svelte';
+  import NotePicker from './components/NotePicker.svelte';
   import NoteReadout from './components/NoteReadout.svelte';
+  import PromptHeader, {
+    type FeedbackTone,
+  } from './components/PromptHeader.svelte';
   import UpdateToast from './components/UpdateToast.svelte';
+
+  const AUTO_ADVANCE_MS = 850;
+  const MODES: readonly { readonly id: DrillMode; readonly label: string }[] = [
+    { id: 'explore', label: 'Explore' },
+    { id: 'find-fret', label: 'Find' },
+    { id: 'name-note', label: 'Name' },
+  ];
 
   const versionLabel = formatVersion(__APP_VERSION__);
   const audioPlayer = new AudioPlayer();
   const engines = audioPlayer.listEngines();
 
+  let mode = $state<DrillMode>('explore');
   let notation = $state<NotationSystem>('english');
   let selectedPosition = $state<FretPosition | null>(null);
   let activeEngineId = $state(audioPlayer.getEngineId());
   let muted = $state(audioPlayer.isMuted());
 
+  let currentPrompt = $state<DrillPrompt | null>(null);
+  let promptStartedMs = 0;
+  let nextPromptId = 1;
+  let hadWrongAttempt = $state(false);
+  let promptSolved = $state(false);
+  let feedbackText = $state<string | null>(null);
+  let feedbackTone = $state<FeedbackTone>('neutral');
+  let drillCorrectPosition = $state<FretPosition | null>(null);
+  let drillWrongPosition = $state<FretPosition | null>(null);
+  let correctPitchClass = $state<PitchClass | null>(null);
+  let wrongPitchClasses = $state<PitchClass[]>([]);
+  let stats = $state<SessionStats>(INITIAL_SESSION_STATS);
+
+  let advanceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clearAdvanceTimer(): void {
+    if (advanceTimer !== null) {
+      clearTimeout(advanceTimer);
+      advanceTimer = null;
+    }
+  }
+
   $effect(() => () => {
+    clearAdvanceTimer();
     audioPlayer.dispose();
   });
 
@@ -31,22 +82,260 @@
       : null,
   );
 
-  const markers = $derived<FretMarker[]>(
-    selectedNote
-      ? [
-          {
-            position: selectedNote.position,
-            label: formatPitchClass(selectedNote.pitchClass, notation, 'sharp'),
-            tone: 'accent',
-          },
-        ]
-      : [],
-  );
+  const highlightedString = $derived.by(() => {
+    if (mode === 'explore') {
+      return selectedNote?.position.stringNumber ?? null;
+    }
+    return currentPrompt?.position.stringNumber ?? null;
+  });
 
-  function handleSelect(position: FretPosition): void {
-    selectedPosition = position;
-    const note = getNoteAt(position.stringNumber, position.fret);
-    audioPlayer.playFrequency(note.frequencyHz);
+  const markers = $derived.by<FretMarker[]>(() => {
+    if (mode === 'explore') {
+      return selectedNote
+        ? [
+            {
+              position: selectedNote.position,
+              label: formatPitchClass(
+                selectedNote.pitchClass,
+                notation,
+                'sharp',
+              ),
+              tone: 'accent',
+            },
+          ]
+        : [];
+    }
+
+    if (!currentPrompt) {
+      return [];
+    }
+
+    if (mode === 'find-fret') {
+      const list: FretMarker[] = [];
+      if (drillWrongPosition) {
+        const wrongNote = getNoteAt(
+          drillWrongPosition.stringNumber,
+          drillWrongPosition.fret,
+        );
+        list.push({
+          position: drillWrongPosition,
+          label: formatPitchClass(
+            wrongNote.pitchClass,
+            notation,
+            currentPrompt.accidental,
+          ),
+          tone: 'wrong',
+        });
+      }
+      if (drillCorrectPosition) {
+        list.push({
+          position: drillCorrectPosition,
+          label: formatPitchClass(
+            currentPrompt.note.pitchClass,
+            notation,
+            currentPrompt.accidental,
+          ),
+          tone: 'correct',
+        });
+      }
+      return list;
+    }
+
+    // name-note mode
+    if (promptSolved) {
+      return [
+        {
+          position: currentPrompt.position,
+          label: formatPitchClass(
+            currentPrompt.note.pitchClass,
+            notation,
+            currentPrompt.accidental,
+          ),
+          tone: 'correct',
+        },
+      ];
+    }
+
+    return [
+      {
+        position: currentPrompt.position,
+        label: '?',
+        tone: 'target',
+      },
+    ];
+  });
+
+  function recordAttempt(event: AttemptEvent): void {
+    // Future seam for persistent history, heatmaps, and spaced repetition.
+    void event;
+  }
+
+  function startPrompt(
+    targetMode: ActiveDrillMode,
+    options: { previousKey?: string | null; playOnStart?: boolean } = {},
+  ): void {
+    clearAdvanceTimer();
+    const prompt = generatePrompt(targetMode, DEFAULT_DRILL_CONFIG, {
+      id: nextPromptId,
+      previousKey: options.previousKey ?? null,
+    });
+    nextPromptId += 1;
+    currentPrompt = prompt;
+    promptStartedMs = Date.now();
+    hadWrongAttempt = false;
+    promptSolved = false;
+    feedbackText = null;
+    feedbackTone = 'neutral';
+    drillCorrectPosition = null;
+    drillWrongPosition = null;
+    correctPitchClass = null;
+    wrongPitchClasses = [];
+
+    if (targetMode === 'name-note' && options.playOnStart) {
+      audioPlayer.playFrequency(prompt.note.frequencyHz);
+    }
+  }
+
+  function scheduleAdvance(targetMode: ActiveDrillMode, key: string): void {
+    clearAdvanceTimer();
+    advanceTimer = setTimeout(() => {
+      advanceTimer = null;
+      if (mode === targetMode) {
+        startPrompt(targetMode, { previousKey: key, playOnStart: true });
+      }
+    }, AUTO_ADVANCE_MS);
+  }
+
+  function handleSelectMode(nextMode: DrillMode): void {
+    if (mode === nextMode) {
+      return;
+    }
+    clearAdvanceTimer();
+    mode = nextMode;
+    if (nextMode === 'explore') {
+      currentPrompt = null;
+      feedbackText = null;
+      feedbackTone = 'neutral';
+      return;
+    }
+    startPrompt(nextMode, { playOnStart: nextMode === 'name-note' });
+  }
+
+  function handleSelectFret(position: FretPosition): void {
+    if (mode === 'explore') {
+      selectedPosition = position;
+      const note = getNoteAt(position.stringNumber, position.fret);
+      audioPlayer.playFrequency(note.frequencyHz);
+      return;
+    }
+
+    if (!currentPrompt) {
+      return;
+    }
+
+    if (mode === 'name-note') {
+      audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
+      return;
+    }
+
+    const tappedNote = getNoteAt(position.stringNumber, position.fret);
+    audioPlayer.playFrequency(tappedNote.frequencyHz);
+
+    if (promptSolved) {
+      return;
+    }
+
+    const result = evaluateFindFret(currentPrompt, position);
+    const now = Date.now();
+    const isFirst = !hadWrongAttempt;
+    recordAttempt({
+      promptId: currentPrompt.id,
+      mode: 'find-fret',
+      targetPosition: currentPrompt.position,
+      targetPitchClass: currentPrompt.note.pitchClass,
+      correct: result.correct,
+      firstAttempt: isFirst,
+      responseMs: Math.max(0, now - promptStartedMs),
+      timestampMs: now,
+      tappedPosition: position,
+    });
+
+    if (result.correct) {
+      promptSolved = true;
+      drillWrongPosition = null;
+      drillCorrectPosition = position;
+      stats = updateSessionStats(stats, isFirst);
+      const noteLabel = formatPitchClass(
+        currentPrompt.note.pitchClass,
+        notation,
+        currentPrompt.accidental,
+      );
+      const spot = position.fret === 0 ? 'Open' : `Fret ${position.fret}`;
+      feedbackText = `Correct! ${noteLabel} · ${spot}`;
+      feedbackTone = 'correct';
+      scheduleAdvance('find-fret', currentPrompt.key);
+    } else {
+      hadWrongAttempt = true;
+      drillWrongPosition = position;
+      const wrongLabel = formatPitchClass(
+        tappedNote.pitchClass,
+        notation,
+        currentPrompt.accidental,
+      );
+      feedbackText =
+        position.stringNumber === currentPrompt.position.stringNumber
+          ? `That's ${wrongLabel} — try again`
+          : `Wrong string (${formatStringOrdinal(position.stringNumber)}) · ${wrongLabel}`;
+      feedbackTone = 'wrong';
+    }
+  }
+
+  function handlePickNote(pitchClass: PitchClass): void {
+    if (mode !== 'name-note' || !currentPrompt || promptSolved) {
+      return;
+    }
+
+    const result = evaluateNameNote(currentPrompt, pitchClass);
+    const now = Date.now();
+    const isFirst = !hadWrongAttempt;
+    recordAttempt({
+      promptId: currentPrompt.id,
+      mode: 'name-note',
+      targetPosition: currentPrompt.position,
+      targetPitchClass: currentPrompt.note.pitchClass,
+      correct: result.correct,
+      firstAttempt: isFirst,
+      responseMs: Math.max(0, now - promptStartedMs),
+      timestampMs: now,
+      guessedPitchClass: pitchClass,
+    });
+
+    if (result.correct) {
+      promptSolved = true;
+      correctPitchClass = pitchClass;
+      stats = updateSessionStats(stats, isFirst);
+      audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
+      feedbackText = `Correct! ${formatPitchClassBoth(pitchClass, notation)}`;
+      feedbackTone = 'correct';
+      scheduleAdvance('name-note', currentPrompt.key);
+    } else {
+      hadWrongAttempt = true;
+      if (!wrongPitchClasses.includes(pitchClass)) {
+        wrongPitchClasses = [...wrongPitchClasses, pitchClass];
+      }
+      feedbackText = `Not ${formatPitchClassBoth(pitchClass, notation)} — try again`;
+      feedbackTone = 'wrong';
+    }
+  }
+
+  function handleSkip(): void {
+    if (mode === 'explore' || !currentPrompt) {
+      return;
+    }
+    startPrompt(mode, {
+      previousKey: currentPrompt.key,
+      playOnStart: mode === 'name-note',
+    });
   }
 
   function handleClear(): void {
@@ -54,16 +343,23 @@
   }
 
   function handleReplay(): void {
-    if (selectedNote) {
+    if (mode === 'explore' && selectedNote) {
       audioPlayer.playFrequency(selectedNote.frequencyHz);
+    } else if (currentPrompt) {
+      audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
     }
   }
 
   function handleSelectEngine(id: string): void {
     audioPlayer.setEngine(id);
     activeEngineId = id;
-    if (selectedNote && !muted) {
+    if (muted) {
+      return;
+    }
+    if (mode === 'explore' && selectedNote) {
       audioPlayer.playFrequency(selectedNote.frequencyHz);
+    } else if (mode === 'name-note' && currentPrompt) {
+      audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
     }
   }
 
@@ -187,29 +483,62 @@
       </ul>
     </div>
 
-    <AudioControls
-      {engines}
-      {activeEngineId}
-      {muted}
-      onSelectEngine={handleSelectEngine}
-      onToggleMute={handleToggleMute}
-    />
+    <div class="controls-row">
+      <div class="mode-toggle" role="group" aria-label="Practice mode">
+        {#each MODES as item (item.id)}
+          <button
+            type="button"
+            class="mode-btn"
+            aria-pressed={mode === item.id}
+            onclick={() => handleSelectMode(item.id)}
+          >
+            {item.label}
+          </button>
+        {/each}
+      </div>
 
-    <NoteReadout
-      {selectedNote}
-      {notation}
-      {muted}
-      onReplay={selectedNote ? handleReplay : undefined}
-      onClear={selectedNote ? handleClear : undefined}
-    />
+      <AudioControls
+        {engines}
+        {activeEngineId}
+        {muted}
+        onSelectEngine={handleSelectEngine}
+        onToggleMute={handleToggleMute}
+      />
+    </div>
+
+    {#if mode === 'explore'}
+      <NoteReadout
+        {selectedNote}
+        {notation}
+        {muted}
+        onReplay={selectedNote ? handleReplay : undefined}
+        onClear={selectedNote ? handleClear : undefined}
+      />
+    {:else if currentPrompt}
+      <PromptHeader
+        prompt={currentPrompt}
+        {notation}
+        {stats}
+        {feedbackText}
+        {feedbackTone}
+        {muted}
+        onPlayPrompt={mode === 'name-note' ? handleReplay : undefined}
+        onSkip={handleSkip}
+      />
+      {#if mode === 'name-note'}
+        <NotePicker
+          {notation}
+          {correctPitchClass}
+          {wrongPitchClasses}
+          disabled={promptSolved}
+          onPick={handlePickNote}
+        />
+      {/if}
+    {/if}
   </aside>
 
   <section class="board-stage" aria-label="Interactive fretboard">
-    <Fretboard
-      {markers}
-      highlightedString={selectedNote?.position.stringNumber ?? null}
-      onSelect={handleSelect}
-    />
+    <Fretboard {markers} {highlightedString} onSelect={handleSelectFret} />
   </section>
 </main>
 
@@ -223,11 +552,11 @@
     max-height: 100dvh;
     overflow: hidden;
     margin-inline: auto;
-    padding: max(0.6rem, env(safe-area-inset-top)) var(--space-3)
-      max(0.6rem, env(safe-area-inset-bottom));
+    padding: max(0.5rem, env(safe-area-inset-top)) var(--space-3)
+      max(0.5rem, env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.42rem;
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -236,7 +565,7 @@
   .panel {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.4rem;
     flex-shrink: 0;
   }
 
@@ -244,13 +573,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
 
   .brand {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.5rem;
     min-width: 0;
   }
 
@@ -265,11 +594,11 @@
   .brand-text {
     display: flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.4rem;
   }
 
   h1 {
-    font-size: 1.25rem;
+    font-size: 1.2rem;
     line-height: 1.1;
     font-weight: 700;
     letter-spacing: -0.025em;
@@ -278,34 +607,36 @@
 
   .version-pill {
     font-family: var(--font-mono);
-    font-size: 0.68rem;
+    font-size: 0.66rem;
     font-weight: 500;
     color: var(--color-accent-strong);
     background: var(--color-accent-soft);
     border: 1px solid oklch(78% 0.165 75 / 32%);
     border-radius: var(--radius-pill);
-    padding: 0.16rem 0.48rem;
+    padding: 0.14rem 0.45rem;
     line-height: 1.1;
   }
 
-  .notation-toggle {
+  .notation-toggle,
+  .mode-toggle {
     display: inline-flex;
-    padding: 0.18rem;
+    padding: 0.16rem;
     border-radius: var(--radius-pill);
     background: var(--color-surface);
     border: 1px solid var(--color-border-subtle);
     flex-shrink: 0;
   }
 
-  .toggle-btn {
+  .toggle-btn,
+  .mode-btn {
     border: 0;
     border-radius: var(--radius-pill);
     background: transparent;
     color: var(--color-text-muted);
-    font-size: 0.78rem;
+    font-size: 0.74rem;
     font-weight: 600;
     line-height: 1;
-    padding: 0.42rem 0.7rem;
+    padding: 0.38rem 0.62rem;
     cursor: pointer;
     touch-action: manipulation;
     transition:
@@ -322,6 +653,13 @@
     }
   }
 
+  .controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+  }
+
   .desktop-intro {
     display: none;
   }
@@ -336,10 +674,10 @@
 
   @media (min-width: 52rem) {
     .workspace {
-      max-width: 56rem;
+      max-width: 58rem;
       padding: var(--space-6);
       display: grid;
-      grid-template-columns: 20rem minmax(0, 26rem);
+      grid-template-columns: 22rem minmax(0, 26rem);
       justify-content: center;
       align-items: stretch;
       gap: var(--space-8);
@@ -353,11 +691,21 @@
     .topbar {
       flex-direction: column;
       align-items: flex-start;
-      gap: var(--space-4);
+      gap: var(--space-3);
     }
 
     h1 {
       font-size: 1.85rem;
+    }
+
+    .controls-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--space-3);
+    }
+
+    .mode-toggle {
+      align-self: flex-start;
     }
 
     .desktop-intro {

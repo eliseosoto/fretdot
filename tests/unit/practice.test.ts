@@ -1,0 +1,150 @@
+import { getNoteAt } from '$lib/music';
+import {
+  DEFAULT_DRILL_CONFIG,
+  INITIAL_SESSION_STATS,
+  evaluateFindFret,
+  evaluateNameNote,
+  generatePrompt,
+  resolveAccidentalForPrompt,
+  resolveCandidateNotes,
+  resolveCandidatePositions,
+  updateSessionStats,
+} from '$lib/practice';
+
+describe('practice/config', () => {
+  it('resolves all 78 positions in default standard-tuning 0-12 config', () => {
+    expect(resolveCandidatePositions(DEFAULT_DRILL_CONFIG)).toHaveLength(78);
+  });
+
+  it('filters by strings, fret range, and natural-only accidentals', () => {
+    const candidates = resolveCandidateNotes({
+      strings: [6],
+      minFret: 0,
+      maxFret: 5,
+      accidentals: 'natural',
+    });
+    // Low E frets 0..5 naturals: E(0), F(1), G(3), A(5)
+    expect(candidates.map((n) => n.position.fret)).toEqual([0, 1, 3, 5]);
+  });
+
+  it('resolves sharp/flat accidental spellings based on filter', () => {
+    expect(resolveAccidentalForPrompt(4, 'flat', () => 0.9)).toBe('sharp');
+    expect(resolveAccidentalForPrompt(8, 'sharp', () => 0.9)).toBe('sharp');
+    expect(resolveAccidentalForPrompt(8, 'flat', () => 0.1)).toBe('flat');
+    expect(resolveAccidentalForPrompt(8, 'all', () => 0.2)).toBe('sharp');
+    expect(resolveAccidentalForPrompt(8, 'all', () => 0.8)).toBe('flat');
+  });
+});
+
+describe('practice/generator', () => {
+  it('avoids repeating the previous prompt when multiple candidates exist', () => {
+    const config = {
+      strings: [6] as const,
+      minFret: 0,
+      maxFret: 1,
+      accidentals: 'all' as const,
+    };
+    const first = generatePrompt('find-fret', config, {
+      id: 1,
+      random: () => 0,
+    });
+    const second = generatePrompt('find-fret', config, {
+      id: 2,
+      previousKey: first.key,
+      random: () => 0,
+    });
+    expect(second.key).not.toBe(first.key);
+  });
+
+  it('treats open string 0 and fret 12 as the same find-fret prompt key', () => {
+    const config = {
+      strings: [6] as const,
+      minFret: 0,
+      maxFret: 12,
+      accidentals: 'natural' as const,
+    };
+    const openE = generatePrompt('find-fret', config, {
+      id: 1,
+      random: () => 0,
+    });
+    expect(openE.position.fret).toBe(0);
+
+    const next = generatePrompt('find-fret', config, {
+      id: 2,
+      previousKey: openE.key,
+      random: () => 0.99,
+    });
+    expect(next.note.pitchClass).not.toBe(openE.note.pitchClass);
+  });
+
+  it('throws when DrillConfig has zero matching candidates', () => {
+    expect(() =>
+      generatePrompt('find-fret', {
+        strings: [],
+        minFret: 0,
+        maxFret: 12,
+        accidentals: 'all',
+      }),
+    ).toThrow(RangeError);
+  });
+});
+
+describe('practice/evaluator and stats', () => {
+  it('accepts both fret 0 and fret 12 when finding open-string note on same string', () => {
+    const prompt = {
+      id: 1,
+      mode: 'find-fret' as const,
+      key: 'find:6:4',
+      position: { stringNumber: 6 as const, fret: 0 },
+      note: getNoteAt(6, 0),
+      accidental: 'sharp' as const,
+    };
+
+    expect(evaluateFindFret(prompt, { stringNumber: 6, fret: 0 }).correct).toBe(
+      true,
+    );
+    expect(
+      evaluateFindFret(prompt, { stringNumber: 6, fret: 12 }).correct,
+    ).toBe(true);
+    expect(evaluateFindFret(prompt, { stringNumber: 1, fret: 0 }).correct).toBe(
+      false,
+    );
+    expect(evaluateFindFret(prompt, { stringNumber: 6, fret: 1 }).correct).toBe(
+      false,
+    );
+  });
+
+  it('evaluates name-note guesses by pitch class', () => {
+    const prompt = {
+      id: 1,
+      mode: 'name-note' as const,
+      key: 'name:6:4',
+      position: { stringNumber: 6 as const, fret: 4 },
+      note: getNoteAt(6, 4), // G# / Ab
+      accidental: 'flat' as const,
+    };
+
+    expect(evaluateNameNote(prompt, 8).correct).toBe(true);
+    expect(evaluateNameNote(prompt, 7).correct).toBe(false);
+  });
+
+  it('tracks completed count, first-try accuracy, streak, and bestStreak', () => {
+    let stats = INITIAL_SESSION_STATS;
+    stats = updateSessionStats(stats, true);
+    stats = updateSessionStats(stats, true);
+    expect(stats).toEqual({
+      completed: 2,
+      firstTryCorrect: 2,
+      streak: 2,
+      bestStreak: 2,
+    });
+
+    stats = updateSessionStats(stats, false);
+    expect(stats).toEqual({
+      completed: 3,
+      firstTryCorrect: 2,
+      streak: 0,
+      bestStreak: 2,
+    });
+  });
+});

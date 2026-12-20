@@ -51,7 +51,7 @@
         <line x1="23" y1="9" x2="17" y2="15" />
         <line x1="17" y1="9" x2="23" y2="15" />
       </svg>
-      <span>Muted</span>
+      <span class="mute-label">Muted</span>
     {:else}
       <svg
         viewBox="0 0 24 24"
@@ -68,7 +68,7 @@
         <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
         <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
       </svg>
-      <span>Sound</span>
+      <span class="mute-label">Sound</span>
     {/if}
   </button>
 </div>
@@ -78,7 +78,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-2);
+    gap: 0.35rem;
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -97,10 +97,10 @@
     border-radius: var(--radius-pill);
     background: transparent;
     color: var(--color-text-muted);
-    font-size: 0.76rem;
+    font-size: 0.74rem;
     font-weight: 600;
     line-height: 1;
-    padding: 0.38rem 0.72rem;
+    padding: 0.36rem 0.62rem;
     cursor: pointer;
     touch-action: manipulation;
     transition:
@@ -121,8 +121,11 @@
   .mute-btn {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.35rem;
-    padding: 0.36rem 0.68rem;
+    min-width: 1.95rem;
+    min-height: 1.95rem;
+    padding: 0.34rem 0.5rem;
     border-radius: var(--radius-pill);
     border: 1px solid var(--color-border-subtle);
     background: var(--color-surface);
@@ -146,6 +149,20 @@
     &:not([aria-pressed='true']):hover {
       color: var(--color-text);
       border-color: var(--color-border);
+    }
+  }
+
+  .mute-label {
+    display: none;
+  }
+
+  @media (min-width: 52rem) {
+    .mute-btn {
+      padding: 0.36rem 0.68rem;
+    }
+
+    .mute-label {
+      display: inline;
     }
   }
 </style>
