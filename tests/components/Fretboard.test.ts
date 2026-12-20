@@ -41,4 +41,21 @@ describe('Fretboard', () => {
     const other = screen.getByRole('button', { name: 'String 6, fret 5' });
     expect(other).toHaveAttribute('aria-pressed', 'false');
   });
+
+  it('disables and ignores taps on non-active strings when activeStrings is set', async () => {
+    const onSelect = vi.fn();
+    render(Fretboard, { activeStrings: [3], onSelect });
+
+    const inactive = screen.getByRole('button', { name: 'String 4, fret 2' });
+    const active = screen.getByRole('button', { name: 'String 3, fret 2' });
+
+    expect(inactive).toBeDisabled();
+    expect(active).toBeEnabled();
+
+    await fireEvent.click(inactive);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    await fireEvent.click(active);
+    expect(onSelect).toHaveBeenCalledWith({ stringNumber: 3, fret: 2 });
+  });
 });

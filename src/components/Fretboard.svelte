@@ -20,6 +20,7 @@
   interface Props {
     markers?: readonly FretMarker[];
     highlightedString?: GuitarStringNumber | null;
+    activeStrings?: readonly GuitarStringNumber[] | null;
     maxFret?: number;
     interactive?: boolean;
     onSelect?: (position: FretPosition) => void;
@@ -28,10 +29,22 @@
   let {
     markers = [],
     highlightedString = null,
+    activeStrings = null,
     maxFret = MAX_FRET,
     interactive = true,
     onSelect,
   }: Props = $props();
+
+  const activeStringSet = $derived(
+    activeStrings ? new Set(activeStrings) : null,
+  );
+
+  function isStringEnabled(stringNumber: GuitarStringNumber): boolean {
+    if (!interactive) {
+      return false;
+    }
+    return activeStringSet ? activeStringSet.has(stringNumber) : true;
+  }
 
   const frets = $derived(
     Array.from({ length: maxFret }, (_, index) => index + 1),
@@ -59,7 +72,7 @@
   }
 
   function handleSelect(stringNumber: GuitarStringNumber, fret: number): void {
-    if (!interactive) {
+    if (!isStringEnabled(stringNumber)) {
       return;
     }
     onSelect?.({ stringNumber, fret });
@@ -101,6 +114,8 @@
           class="string-line"
           data-wound={spec.stringNumber >= 4}
           data-highlighted={highlightedString === spec.stringNumber}
+          data-inactive={activeStringSet !== null &&
+            !activeStringSet.has(spec.stringNumber)}
           style:left={`${((index + 0.5) / STANDARD_TUNING.length) * 100}%`}
           style:width={`${spec.gaugePx}px`}
         ></span>
@@ -117,7 +132,9 @@
         class={fret === 0 ? 'cell open-cell' : 'cell'}
         aria-label={cellLabel(stringNumber, fret)}
         aria-pressed={Boolean(marker)}
-        disabled={!interactive}
+        disabled={!isStringEnabled(stringNumber)}
+        data-inactive={activeStringSet !== null &&
+          !activeStringSet.has(stringNumber)}
         onclick={() => handleSelect(stringNumber, fret)}
       >
         {#if marker}
@@ -284,6 +301,10 @@
       opacity: 0.95;
       box-shadow: 0 0 8px oklch(78% 0.165 75 / 65%);
     }
+
+    &[data-inactive='true'] {
+      opacity: 0.28;
+    }
   }
 
   .open-row {
@@ -386,6 +407,10 @@
     border-radius: 50%;
     border: 1.75px solid oklch(78% 0.015 250 / 55%);
     background: oklch(18% 0.014 260 / 85%);
+  }
+
+  .cell[data-inactive='true'] .open-ring {
+    opacity: 0.28;
   }
 
   .marker {

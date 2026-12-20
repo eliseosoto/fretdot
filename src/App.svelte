@@ -4,7 +4,6 @@
   import {
     formatPitchClass,
     formatPitchClassBoth,
-    formatStringOrdinal,
     getNoteAt,
     type FretPosition,
     type NotationSystem,
@@ -87,6 +86,13 @@
       return selectedNote?.position.stringNumber ?? null;
     }
     return currentPrompt?.position.stringNumber ?? null;
+  });
+
+  const activeStrings = $derived.by(() => {
+    if (mode === 'find-fret' && currentPrompt) {
+      return [currentPrompt.position.stringNumber];
+    }
+    return null;
   });
 
   const markers = $derived.by<FretMarker[]>(() => {
@@ -238,6 +244,10 @@
       return;
     }
 
+    if (position.stringNumber !== currentPrompt.position.stringNumber) {
+      return;
+    }
+
     const tappedNote = getNoteAt(position.stringNumber, position.fret);
     audioPlayer.playFrequency(tappedNote.frequencyHz);
 
@@ -282,10 +292,7 @@
         notation,
         currentPrompt.accidental,
       );
-      feedbackText =
-        position.stringNumber === currentPrompt.position.stringNumber
-          ? `That's ${wrongLabel} — try again`
-          : `Wrong string (${formatStringOrdinal(position.stringNumber)}) · ${wrongLabel}`;
+      feedbackText = `That's ${wrongLabel} — try again`;
       feedbackTone = 'wrong';
     }
   }
@@ -538,7 +545,12 @@
   </aside>
 
   <section class="board-stage" aria-label="Interactive fretboard">
-    <Fretboard {markers} {highlightedString} onSelect={handleSelectFret} />
+    <Fretboard
+      {markers}
+      {highlightedString}
+      {activeStrings}
+      onSelect={handleSelectFret}
+    />
   </section>
 </main>
 

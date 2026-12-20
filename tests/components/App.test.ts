@@ -82,6 +82,17 @@ describe('App', () => {
         screen.getByRole('region', { name: 'Practice prompt' }),
       ).toHaveTextContent('Find G on the 6th string');
 
+      // Other strings are disabled and ignored (no feedback / no score impact)
+      const otherStringBtn = screen.getByRole('button', {
+        name: 'String 5, fret 3',
+      });
+      expect(otherStringBtn).toBeDisabled();
+      await fireEvent.click(otherStringBtn);
+      expect(
+        screen.getByRole('region', { name: 'Practice prompt' }),
+      ).not.toHaveTextContent('try again');
+      expect(screen.getByText('0/0')).toBeInTheDocument();
+
       // Wrong tap on string 6 fret 4 -> shows feedback
       await fireEvent.click(
         screen.getByRole('button', { name: 'String 6, fret 4' }),

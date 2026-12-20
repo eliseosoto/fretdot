@@ -38,6 +38,10 @@ test('runs Find the fret and Name the note drills without scrolling', async ({
     fullPage: true,
   });
 
+  await expect(
+    page.getByRole('button', { name: 'String 5, fret 3' }),
+  ).toBeDisabled();
+
   await page.getByRole('button', { name: 'String 6, fret 4' }).click();
   await expect(
     page.getByRole('region', { name: 'Practice prompt' }),
