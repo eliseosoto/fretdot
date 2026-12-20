@@ -93,6 +93,11 @@ export type DrillFeedback =
   | {
       readonly kind: 'name-wrong';
       readonly pitchClass: PitchClass;
+    }
+  | {
+      readonly kind: 'mic-wrong';
+      readonly pitchClass: PitchClass;
+      readonly octave: number;
     };
 
 export interface SessionStats {

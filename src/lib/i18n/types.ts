@@ -1,4 +1,8 @@
-import type { CLEAN_TONE_ID, KARPLUS_STRONG_ID } from '$lib/audio';
+import type {
+  CLEAN_TONE_ID,
+  KARPLUS_STRONG_ID,
+  MicErrorCode,
+} from '$lib/audio';
 import type { GuitarStringNumber } from '$lib/music';
 import type { AccidentalFilter, DrillMode } from '$lib/practice';
 
@@ -43,6 +47,9 @@ export interface MessageCatalog {
     readonly notationEnglish: string;
     readonly notationSolfege: string;
     readonly settingsLabel: string;
+    readonly micStartLabel: string;
+    readonly micStopLabel: string;
+    readonly micUnavailableInNameMode: string;
   };
   readonly intro: {
     readonly tagline: string;
@@ -93,6 +100,7 @@ export interface MessageCatalog {
     readonly feedbackFindWrong: (noteLabel: string) => string;
     readonly feedbackNameCorrect: (noteLabel: string) => string;
     readonly feedbackNameWrong: (noteLabel: string) => string;
+    readonly feedbackMicWrong: (noteWithOctave: string) => string;
     readonly scoreLabel: string;
     readonly scoreRatio: (correct: number, completed: number) => string;
     readonly streak: (count: number) => string;
@@ -109,6 +117,20 @@ export interface MessageCatalog {
       stringNumber: GuitarStringNumber,
       fret: number,
     ) => string;
+  };
+  readonly mic: {
+    readonly regionLabel: string;
+    readonly starting: string;
+    readonly listeningEmpty: string;
+    readonly pausedForAudio: string;
+    readonly unisonHint: string;
+    readonly inTune: string;
+    readonly centsFlat: (cents: number) => string;
+    readonly centsSharp: (cents: number) => string;
+    readonly octaveLabel: (octave: number) => string;
+    readonly stop: string;
+    readonly retry: string;
+    readonly errors: Readonly<Record<MicErrorCode, string>>;
   };
   readonly settings: {
     readonly title: string;
@@ -137,6 +159,10 @@ export interface MessageCatalog {
     readonly soundOn: string;
     readonly muted: string;
     readonly chooseAudioEngineLabel: string;
+    readonly micSensitivity: string;
+    readonly micSensitivityLow: string;
+    readonly micSensitivityHigh: string;
+    readonly micSensitivityValue: (percent: number) => string;
     readonly buildLabel: string;
     readonly resetDefaults: string;
   };

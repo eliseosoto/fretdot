@@ -76,6 +76,10 @@
         return i18n.messages.prompt.feedbackNameWrong(
           formatPitchClassBoth(feedback.pitchClass, notation),
         );
+      case 'mic-wrong':
+        return i18n.messages.prompt.feedbackMicWrong(
+          `${formatPitchClass(feedback.pitchClass, notation, 'sharp')}${feedback.octave}`,
+        );
     }
   });
 </script>

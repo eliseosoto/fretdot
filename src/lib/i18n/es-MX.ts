@@ -20,6 +20,10 @@ export const esMX = {
     notationEnglish: 'C, D, E',
     notationSolfege: 'Solfeo',
     settingsLabel: 'Ajustes',
+    micStartLabel: 'Activar micrófono para guitarra',
+    micStopLabel: 'Detener micrófono de guitarra',
+    micUnavailableInNameMode:
+      'El micrófono está disponible en Explorar y Buscar',
   },
   intro: {
     tagline: 'Aprende cada nota del diapasón de tu guitarra',
@@ -90,6 +94,8 @@ export const esMX = {
     feedbackFindWrong: (noteLabel) => `Es ${noteLabel} — intenta de nuevo`,
     feedbackNameCorrect: (noteLabel) => `¡Correcto! ${noteLabel}`,
     feedbackNameWrong: (noteLabel) => `No es ${noteLabel} — intenta de nuevo`,
+    feedbackMicWrong: (noteWithOctave) =>
+      `Se escuchó ${noteWithOctave} — intenta de nuevo`,
     scoreLabel: 'Puntaje de la sesión',
     scoreRatio: (correct, completed) =>
       `${formatInteger(correct, 'es-MX')}/${formatInteger(completed, 'es-MX')}`,
@@ -107,6 +113,28 @@ export const esMX = {
       fret === 0
         ? `Cuerda ${formatInteger(stringNumber, 'es-MX')}, al aire`
         : `Cuerda ${formatInteger(stringNumber, 'es-MX')}, traste ${formatInteger(fret, 'es-MX')}`,
+  },
+  mic: {
+    regionLabel: 'Micrófono de guitarra',
+    starting: 'Activando micrófono…',
+    listeningEmpty: 'Toca una nota en tu guitarra',
+    pausedForAudio: 'Escucha pausada durante la reproducción',
+    unisonHint:
+      'Detecta el tono exacto — toca en la cuerda indicada (los unísonos suenan igual).',
+    inTune: 'Afinada',
+    centsFlat: (cents) => `-${formatInteger(Math.abs(cents), 'es-MX')}¢`,
+    centsSharp: (cents) => `+${formatInteger(Math.abs(cents), 'es-MX')}¢`,
+    octaveLabel: (octave) => `Octava ${formatInteger(octave, 'es-MX')}`,
+    stop: 'Detener',
+    retry: 'Reintentar',
+    errors: {
+      unsupported: 'Este navegador no admite entrada de micrófono.',
+      'permission-denied':
+        'Se denegó el acceso al micrófono. Permite el micrófono en los ajustes del navegador para tocar con tu guitarra.',
+      'no-device': 'No se encontró ningún micrófono en este dispositivo.',
+      'in-use': 'El micrófono está ocupado o no disponible en otra app.',
+      failed: 'No se pudo activar el micrófono. Intenta de nuevo.',
+    },
   },
   settings: {
     title: 'Ajustes',
@@ -146,6 +174,10 @@ export const esMX = {
     soundOn: 'Con sonido',
     muted: 'Silenciado',
     chooseAudioEngineLabel: 'Elegir motor de audio',
+    micSensitivity: 'Sensibilidad del micrófono',
+    micSensitivityLow: 'Baja',
+    micSensitivityHigh: 'Alta',
+    micSensitivityValue: (percent) => `${formatInteger(percent, 'es-MX')}%`,
     buildLabel: 'Versión',
     resetDefaults: 'Restablecer',
   },

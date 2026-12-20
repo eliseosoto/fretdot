@@ -19,6 +19,7 @@ describe('SettingsDialog', () => {
       engines: ENGINES,
       activeEngineId: FIRST_ENGINE.id,
       muted: false,
+      micSensitivity: 0.55,
       versionLabel: 'v0.1.0',
       buildSha: 'abc1234',
       onClose: vi.fn(),
@@ -27,6 +28,7 @@ describe('SettingsDialog', () => {
       onChangeDrillConfig: vi.fn(),
       onSelectEngine: vi.fn(),
       onToggleMute: vi.fn(),
+      onChangeMicSensitivity: vi.fn(),
       onResetDefaults: vi.fn(),
     });
 
@@ -37,6 +39,7 @@ describe('SettingsDialog', () => {
     expect(
       screen.getByRole('group', { name: 'Interface language' }),
     ).toBeInTheDocument();
+    expect(screen.getByText('55%')).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Reset defaults' }),
     ).toBeVisible();
@@ -52,6 +55,7 @@ describe('SettingsDialog', () => {
       engines: ENGINES,
       activeEngineId: FIRST_ENGINE.id,
       muted: false,
+      micSensitivity: 0.55,
       versionLabel: 'v0.1.0',
       buildSha: 'dev',
       onClose: vi.fn(),
@@ -60,6 +64,7 @@ describe('SettingsDialog', () => {
       onChangeDrillConfig,
       onSelectEngine: vi.fn(),
       onToggleMute: vi.fn(),
+      onChangeMicSensitivity: vi.fn(),
       onResetDefaults: vi.fn(),
     });
 
@@ -85,6 +90,7 @@ describe('SettingsDialog', () => {
       engines: ENGINES,
       activeEngineId: FIRST_ENGINE.id,
       muted: false,
+      micSensitivity: 0.55,
       versionLabel: 'v0.1.0',
       buildSha: 'dev',
       onClose: vi.fn(),
@@ -93,6 +99,7 @@ describe('SettingsDialog', () => {
       onChangeDrillConfig,
       onSelectEngine: vi.fn(),
       onToggleMute: vi.fn(),
+      onChangeMicSensitivity: vi.fn(),
       onResetDefaults: vi.fn(),
     });
 
@@ -106,9 +113,10 @@ describe('SettingsDialog', () => {
     );
   });
 
-  it('adjusts maxFret when minFret moves above it and handles language, reset, close, and native close event', async () => {
+  it('adjusts maxFret when minFret moves above it and handles language, sensitivity, reset, close, and native close event', async () => {
     const onChangeDrillConfig = vi.fn();
     const onChangeLocale = vi.fn();
+    const onChangeMicSensitivity = vi.fn();
     const onResetDefaults = vi.fn();
     const onClose = vi.fn();
 
@@ -120,6 +128,7 @@ describe('SettingsDialog', () => {
       engines: ENGINES,
       activeEngineId: FIRST_ENGINE.id,
       muted: false,
+      micSensitivity: 0.55,
       versionLabel: 'v0.1.0',
       buildSha: 'dev',
       onClose,
@@ -128,11 +137,17 @@ describe('SettingsDialog', () => {
       onChangeDrillConfig,
       onSelectEngine: vi.fn(),
       onToggleMute: vi.fn(),
+      onChangeMicSensitivity,
       onResetDefaults,
     });
 
     await fireEvent.click(screen.getByRole('button', { name: 'Español (MX)' }));
     expect(onChangeLocale).toHaveBeenCalledWith('es-MX');
+
+    await fireEvent.input(screen.getByRole('slider'), {
+      target: { value: '0.8' },
+    });
+    expect(onChangeMicSensitivity).toHaveBeenCalledWith(0.8);
 
     await fireEvent.change(screen.getByLabelText('From fret'), {
       target: { value: '8' },

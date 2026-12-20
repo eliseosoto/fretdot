@@ -1,12 +1,22 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { AudioPlayer } from '$lib/audio';
+  import {
+    AudioPlayer,
+    MicPitchInput,
+    PitchStabilizer,
+    WakeLockManager,
+    type MicErrorCode,
+    type MicFrame,
+    type MicStatus,
+    type PitchDetection,
+  } from '$lib/audio';
   import type { LocalePreference } from '$lib/i18n';
   import { APP_NAME, formatVersion } from '$lib/meta';
   import {
     MAX_FRET,
     formatPitchClass,
     getNoteAt,
+    getPositionsForMidi,
     type FretPosition,
     type NotationSystem,
     type PitchClass,
@@ -33,6 +43,7 @@
   } from '$lib/storage';
   import AudioControls from './components/AudioControls.svelte';
   import Fretboard, { type FretMarker } from './components/Fretboard.svelte';
+  import MicPanel from './components/MicPanel.svelte';
   import NotePicker from './components/NotePicker.svelte';
   import NoteReadout from './components/NoteReadout.svelte';
   import PromptHeader from './components/PromptHeader.svelte';
@@ -42,6 +53,8 @@
   import { pwaState } from './state/pwa.svelte';
 
   const AUTO_ADVANCE_MS = 850;
+  const SELF_SOUND_GATE_MS = 700;
+  const MIC_WRONG_COOLDOWN_MS = 750;
   const MODE_IDS: readonly DrillMode[] = ['explore', 'find-fret', 'name-note'];
 
   const versionLabel = formatVersion(__APP_VERSION__);
@@ -62,6 +75,7 @@
   let selectedPosition = $state.raw<FretPosition | null>(null);
   let activeEngineId = $state(initialPrefs.audioEngineId);
   let muted = $state(initialPrefs.muted);
+  let micSensitivity = $state(initialPrefs.micSensitivity);
   let settingsOpen = $state(false);
 
   let currentPrompt = $state.raw<DrillPrompt | null>(null);
@@ -76,7 +90,29 @@
   let wrongPitchClasses = $state.raw<PitchClass[]>([]);
   let stats = $state.raw<SessionStats>(INITIAL_SESSION_STATS);
 
+  let micStatus = $state<MicStatus>('idle');
+  let micErrorCode = $state<MicErrorCode | null>(null);
+  let micDetection = $state.raw<PitchDetection | null>(null);
+  let micHoldProgress = $state(0);
+  let micRms = $state(0);
+  let micGated = $state(false);
+  let lastMicWrongMidi: number | null = null;
+  let lastMicWrongMs = 0;
+
   let advanceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const pitchStabilizer = new PitchStabilizer();
+  const wakeLock = new WakeLockManager();
+  const micInput = new MicPitchInput({
+    sensitivity: initialPrefs.micSensitivity,
+    onFrame: handleMicFrame,
+    onStatusChange: handleMicStatusChange,
+  });
+
+  const micActive = $derived(
+    micStatus === 'starting' || micStatus === 'listening',
+  );
+  const micDisabled = $derived(mode === 'name-note');
 
   function persistPrefs(): void {
     savePrefs({
@@ -85,6 +121,7 @@
       drillConfig,
       audioEngineId: activeEngineId,
       muted,
+      micSensitivity,
     });
   }
 
@@ -95,8 +132,17 @@
     }
   }
 
+  function playAudioFrequency(frequencyHz: number): void {
+    const played = audioPlayer.playFrequency(frequencyHz);
+    if (played && micActive) {
+      pitchStabilizer.muteUntil(performance.now() + SELF_SOUND_GATE_MS);
+    }
+  }
+
   onDestroy(() => {
     clearAdvanceTimer();
+    micInput.dispose();
+    void wakeLock.release();
     audioPlayer.dispose();
   });
 
@@ -128,6 +174,21 @@
 
   const markers = $derived.by<FretMarker[]>(() => {
     if (mode === 'explore') {
+      if (micStatus === 'listening' && micDetection) {
+        const label = formatPitchClass(
+          micDetection.pitchClass,
+          notation,
+          'sharp',
+        );
+        return getPositionsForMidi(micDetection.nearestMidi, {
+          minFret: 0,
+          maxFret: MAX_FRET,
+        }).map((position) => ({
+          position,
+          label,
+          tone: 'accent' as const,
+        }));
+      }
       return selectedNote
         ? [
             {
@@ -207,6 +268,124 @@
     void event;
   }
 
+  function handleMicStatusChange(
+    status: MicStatus,
+    errorCode: MicErrorCode | null,
+  ): void {
+    micStatus = status;
+    micErrorCode = errorCode;
+    if (status === 'listening') {
+      void wakeLock.acquire();
+      return;
+    }
+    if (status === 'idle' || status === 'error') {
+      micDetection = null;
+      micHoldProgress = 0;
+      micRms = 0;
+      micGated = false;
+      lastMicWrongMidi = null;
+      pitchStabilizer.reset();
+      void wakeLock.release();
+    }
+  }
+
+  function handleMicFrame(frame: MicFrame): void {
+    const stabilized = pitchStabilizer.update(frame.detection, frame.nowMs);
+    micRms = stabilized.gated ? 0 : frame.rms;
+    micGated = stabilized.gated;
+    micHoldProgress = stabilized.holdProgress;
+    micDetection = stabilized.gated ? null : stabilized.detection;
+
+    if (
+      mode !== 'find-fret' ||
+      settingsOpen ||
+      !currentPrompt ||
+      currentPrompt.mode !== 'find-fret' ||
+      promptSolved ||
+      !stabilized.committed
+    ) {
+      return;
+    }
+
+    const heard = stabilized.committed;
+    const isFirst = !hadWrongAttempt;
+    if (heard.nearestMidi === currentPrompt.note.midi) {
+      lastMicWrongMidi = null;
+      promptSolved = true;
+      drillWrongPosition = null;
+      drillCorrectPosition = currentPrompt.position;
+      stats = updateSessionStats(stats, isFirst);
+      recordAttempt({
+        promptId: currentPrompt.id,
+        mode: 'find-fret',
+        targetPosition: currentPrompt.position,
+        targetPitchClass: currentPrompt.note.pitchClass,
+        correct: true,
+        firstAttempt: isFirst,
+        responseMs: Math.max(
+          0,
+          Math.round(performance.now() - promptStartedMs),
+        ),
+        timestampMs: Date.now(),
+        tappedPosition: currentPrompt.position,
+      });
+      feedback = {
+        kind: 'find-correct',
+        pitchClass: currentPrompt.note.pitchClass,
+        accidental: currentPrompt.accidental,
+        fret: currentPrompt.position.fret,
+      };
+      scheduleAdvance('find-fret', currentPrompt.key);
+    } else if (
+      lastMicWrongMidi !== heard.nearestMidi ||
+      frame.nowMs - lastMicWrongMs >= MIC_WRONG_COOLDOWN_MS
+    ) {
+      lastMicWrongMidi = heard.nearestMidi;
+      lastMicWrongMs = frame.nowMs;
+      hadWrongAttempt = true;
+      recordAttempt({
+        promptId: currentPrompt.id,
+        mode: 'find-fret',
+        targetPosition: currentPrompt.position,
+        targetPitchClass: currentPrompt.note.pitchClass,
+        correct: false,
+        firstAttempt: isFirst,
+        responseMs: Math.max(
+          0,
+          Math.round(performance.now() - promptStartedMs),
+        ),
+        timestampMs: Date.now(),
+        tappedPosition: currentPrompt.position,
+      });
+      feedback = {
+        kind: 'mic-wrong',
+        pitchClass: heard.pitchClass,
+        octave: heard.octave,
+      };
+    }
+  }
+
+  function startMic(): void {
+    if (micDisabled) {
+      return;
+    }
+    pitchStabilizer.reset();
+    lastMicWrongMidi = null;
+    void micInput.start();
+  }
+
+  function stopMic(): void {
+    micInput.stop();
+  }
+
+  function handleToggleMic(): void {
+    if (micActive) {
+      stopMic();
+    } else {
+      startMic();
+    }
+  }
+
   function startPrompt(
     targetMode: ActiveDrillMode,
     options: { previousKey?: string | null; playOnStart?: boolean } = {},
@@ -226,9 +405,11 @@
     drillWrongPosition = null;
     correctPitchClass = null;
     wrongPitchClasses = [];
+    lastMicWrongMidi = null;
+    pitchStabilizer.reset();
 
     if (targetMode === 'name-note' && options.playOnStart) {
-      audioPlayer.playFrequency(prompt.note.frequencyHz);
+      playAudioFrequency(prompt.note.frequencyHz);
     }
   }
 
@@ -244,11 +425,15 @@
 
   function handleOpenSettings(): void {
     clearAdvanceTimer();
+    pitchStabilizer.reset();
+    lastMicWrongMidi = null;
     settingsOpen = true;
   }
 
   function handleCloseSettings(): void {
     settingsOpen = false;
+    pitchStabilizer.reset();
+    lastMicWrongMidi = null;
     if (mode !== 'explore' && currentPrompt && promptSolved) {
       startPrompt(mode, {
         previousKey: currentPrompt.key,
@@ -263,6 +448,11 @@
     }
     clearAdvanceTimer();
     mode = nextMode;
+    pitchStabilizer.reset();
+    lastMicWrongMidi = null;
+    if (nextMode === 'name-note' && micStatus !== 'idle') {
+      stopMic();
+    }
     if (nextMode === 'explore') {
       currentPrompt = null;
       feedback = null;
@@ -274,8 +464,12 @@
   function handleSelectFret(position: FretPosition): void {
     if (mode === 'explore') {
       selectedPosition = position;
+      if (micActive) {
+        micDetection = null;
+        pitchStabilizer.reset();
+      }
       const note = getNoteAt(position.stringNumber, position.fret);
-      audioPlayer.playFrequency(note.frequencyHz);
+      playAudioFrequency(note.frequencyHz);
       return;
     }
 
@@ -284,7 +478,7 @@
     }
 
     if (mode === 'name-note') {
-      audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
+      playAudioFrequency(currentPrompt.note.frequencyHz);
       return;
     }
 
@@ -301,7 +495,7 @@
     }
 
     const tappedNote = getNoteAt(position.stringNumber, position.fret);
-    audioPlayer.playFrequency(tappedNote.frequencyHz);
+    playAudioFrequency(tappedNote.frequencyHz);
 
     if (promptSolved) {
       return;
@@ -372,7 +566,7 @@
       promptSolved = true;
       correctPitchClass = pitchClass;
       stats = updateSessionStats(stats, isFirst);
-      audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
+      playAudioFrequency(currentPrompt.note.frequencyHz);
       feedback = {
         kind: 'name-correct',
         pitchClass,
@@ -402,13 +596,14 @@
 
   function handleClear(): void {
     selectedPosition = null;
+    micDetection = null;
   }
 
   function handleReplay(): void {
     if (mode === 'explore' && selectedNote) {
-      audioPlayer.playFrequency(selectedNote.frequencyHz);
+      playAudioFrequency(selectedNote.frequencyHz);
     } else if (currentPrompt) {
-      audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
+      playAudioFrequency(currentPrompt.note.frequencyHz);
     }
   }
 
@@ -445,15 +640,22 @@
       return;
     }
     if (mode === 'explore' && selectedNote) {
-      audioPlayer.playFrequency(selectedNote.frequencyHz);
+      playAudioFrequency(selectedNote.frequencyHz);
     } else if (mode === 'name-note' && currentPrompt) {
-      audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
+      playAudioFrequency(currentPrompt.note.frequencyHz);
     }
   }
 
   function handleToggleMute(): void {
     muted = !muted;
     audioPlayer.setMuted(muted);
+    persistPrefs();
+  }
+
+  function handleChangeMicSensitivity(value: number): void {
+    const rounded = Math.round(Math.min(1, Math.max(0.1, value)) * 100) / 100;
+    micSensitivity = rounded;
+    micInput.setSensitivity(rounded);
     persistPrefs();
   }
 
@@ -465,6 +667,8 @@
     drillConfig = defaults.drillConfig;
     activeEngineId = defaults.audioEngineId;
     muted = defaults.muted;
+    micSensitivity = defaults.micSensitivity;
+    micInput.setSensitivity(defaults.micSensitivity);
     audioPlayer.setEngine(defaults.audioEngineId);
     audioPlayer.setMuted(defaults.muted);
     clearPrefs();
@@ -583,7 +787,42 @@
 
         <button
           type="button"
-          class="settings-btn"
+          class="icon-btn mic-btn"
+          data-listening={micStatus === 'listening'}
+          aria-pressed={micActive}
+          disabled={micDisabled}
+          aria-label={micDisabled
+            ? i18n.messages.topbar.micUnavailableInNameMode
+            : micActive
+              ? i18n.messages.topbar.micStopLabel
+              : i18n.messages.topbar.micStartLabel}
+          title={micDisabled
+            ? i18n.messages.topbar.micUnavailableInNameMode
+            : micActive
+              ? i18n.messages.topbar.micStopLabel
+              : i18n.messages.topbar.micStartLabel}
+          onclick={handleToggleMic}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+            <line x1="12" y1="19" x2="12" y2="22" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn settings-btn"
           aria-label={i18n.messages.topbar.settingsLabel}
           aria-haspopup="dialog"
           aria-expanded={settingsOpen}
@@ -662,6 +901,20 @@
         onReplay={selectedNote ? handleReplay : undefined}
         onClear={selectedNote ? handleClear : undefined}
       />
+      {#if micStatus !== 'idle'}
+        <MicPanel
+          status={micStatus}
+          errorCode={micErrorCode}
+          detection={micDetection}
+          holdProgress={micHoldProgress}
+          rms={micRms}
+          gated={micGated}
+          {notation}
+          showUnisonHint={false}
+          onStop={stopMic}
+          onRetry={startMic}
+        />
+      {/if}
     {:else if currentPrompt}
       <PromptHeader
         prompt={currentPrompt}
@@ -672,6 +925,20 @@
         onPlayPrompt={mode === 'name-note' ? handleReplay : undefined}
         onSkip={handleSkip}
       />
+      {#if mode === 'find-fret' && micStatus !== 'idle'}
+        <MicPanel
+          status={micStatus}
+          errorCode={micErrorCode}
+          detection={micDetection}
+          holdProgress={micHoldProgress}
+          rms={micRms}
+          gated={micGated}
+          {notation}
+          showUnisonHint={true}
+          onStop={stopMic}
+          onRetry={startMic}
+        />
+      {/if}
       {#if mode === 'name-note'}
         <NotePicker
           {notation}
@@ -706,6 +973,7 @@
   {engines}
   {activeEngineId}
   {muted}
+  {micSensitivity}
   {versionLabel}
   buildSha={__BUILD_SHA__}
   onClose={handleCloseSettings}
@@ -714,6 +982,7 @@
   onChangeDrillConfig={handleChangeDrillConfig}
   onSelectEngine={handleSelectEngine}
   onToggleMute={handleToggleMute}
+  onChangeMicSensitivity={handleChangeMicSensitivity}
   onResetDefaults={handleResetDefaults}
 />
 
@@ -797,11 +1066,11 @@
   .topbar-actions {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.3rem;
     flex-shrink: 0;
   }
 
-  .settings-btn {
+  .icon-btn {
     width: 1.95rem;
     height: 1.95rem;
     border-radius: var(--radius-pill);
@@ -818,15 +1087,49 @@
       color 140ms ease,
       border-color 140ms ease;
 
-    &:hover {
+    &:hover:not(:disabled) {
       color: var(--color-text);
       border-color: var(--color-border);
     }
 
-    &[aria-expanded='true'] {
-      background: var(--color-accent-soft);
-      border-color: oklch(from var(--color-accent) l c h / 45%);
-      color: var(--color-accent-strong);
+    &:disabled {
+      opacity: 0.38;
+      cursor: default;
+    }
+  }
+
+  .settings-btn[aria-expanded='true'] {
+    background: var(--color-accent-soft);
+    border-color: oklch(from var(--color-accent) l c h / 45%);
+    color: var(--color-accent-strong);
+  }
+
+  .mic-btn {
+    &[aria-pressed='true'] {
+      background: var(--color-success-soft);
+      border-color: oklch(from var(--color-success) l c h / 50%);
+      color: var(--color-success);
+    }
+
+    &[data-listening='true'] {
+      box-shadow: 0 0 0 3px oklch(from var(--color-success) l c h / 22%);
+      animation: topbar-mic-pulse 1.8s ease-in-out infinite;
+    }
+  }
+
+  @keyframes topbar-mic-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 2px oklch(from var(--color-success) l c h / 22%);
+    }
+    50% {
+      box-shadow: 0 0 0 4px oklch(from var(--color-success) l c h / 10%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mic-btn[data-listening='true'] {
+      animation: none;
     }
   }
 

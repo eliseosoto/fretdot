@@ -1,4 +1,7 @@
 export {
+  DEFAULT_MIC_SENSITIVITY,
+  MAX_MIC_SENSITIVITY,
+  MIN_MIC_SENSITIVITY,
   PREFS_STORAGE_KEY,
   clearPrefs,
   createDefaultPrefs,

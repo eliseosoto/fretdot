@@ -250,4 +250,151 @@ describe('App', () => {
       spy.mockRestore();
     }
   });
+
+  it('detects guitar pitch in Find mode via AnalyserNode fallback, stops tracks, and disables Mic in Name mode', async () => {
+    const mathSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    const origMediaDevices = Object.getOwnPropertyDescriptor(
+      navigator,
+      'mediaDevices',
+    );
+    const origAudioContext = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'AudioContext',
+    );
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCancelRaf = globalThis.cancelAnimationFrame;
+
+    let nowMs = 0;
+    const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+    const trackStop = vi.fn();
+    const rafCallbacks: FrameRequestCallback[] = [];
+    let rafId = 1;
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafId++;
+    });
+    globalThis.cancelAnimationFrame = vi.fn(() => {
+      rafCallbacks.length = 0;
+    });
+
+    const mockStream = {
+      getAudioTracks: () => [
+        {
+          stop: trackStop,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        },
+      ],
+    } as unknown as MediaStream;
+
+    const getUserMedia = vi.fn(async () => mockStream);
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia },
+    });
+
+    const mockSampleRate = 44_100;
+    class MockAudioContext {
+      sampleRate = mockSampleRate;
+      state: AudioContextState = 'running';
+      destination = {};
+      resume = vi.fn(async () => {});
+      close = vi.fn(async () => {
+        this.state = 'closed';
+      });
+      createGain = vi.fn(() => ({
+        gain: { value: 1 },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      }));
+      createBuffer = vi.fn(() => ({ copyToChannel: vi.fn() }));
+      createBufferSource = vi.fn(() => ({
+        buffer: null,
+        onended: null,
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        start: vi.fn(),
+      }));
+      createMediaStreamSource = vi.fn(() => ({
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      }));
+      createAnalyser = vi.fn(() => ({
+        fftSize: 2048,
+        smoothingTimeConstant: 0,
+        disconnect: vi.fn(),
+        getFloatTimeDomainData(target: Float32Array) {
+          // 98.0 Hz = G2 (String 6, fret 3).
+          for (let i = 0; i < target.length; i += 1) {
+            target[i] =
+              0.5 * Math.sin((2 * Math.PI * 98.0 * i) / mockSampleRate);
+          }
+        },
+      }));
+    }
+
+    Object.defineProperty(globalThis, 'AudioContext', {
+      configurable: true,
+      value: MockAudioContext,
+    });
+
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      expect(
+        screen.getByRole('region', { name: 'Practice prompt' }),
+      ).toHaveTextContent('Find G on the 6th string');
+
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Enable guitar microphone' }),
+      );
+      await vi.waitFor(() => {
+        expect(
+          screen.getByRole('region', { name: 'Guitar microphone' }),
+        ).toBeInTheDocument();
+        expect(rafCallbacks.length).toBeGreaterThan(0);
+      });
+
+      // Step through 3 frames spanning 240 ms so PitchStabilizer commits G2.
+      for (const t of [0, 110, 240]) {
+        nowMs = t;
+        const cb = rafCallbacks.shift();
+        cb?.(t);
+      }
+
+      await vi.waitFor(() => {
+        expect(
+          screen.getByRole('region', { name: 'Practice prompt' }),
+        ).toHaveTextContent('Correct! G · Fret 3');
+      });
+
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Stop guitar microphone' }),
+      );
+      expect(trackStop).toHaveBeenCalled();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+      expect(
+        screen.getByRole('button', {
+          name: 'Microphone is available in Explore and Find modes',
+        }),
+      ).toBeDisabled();
+    } finally {
+      mathSpy.mockRestore();
+      nowSpy.mockRestore();
+      globalThis.requestAnimationFrame = origRaf;
+      globalThis.cancelAnimationFrame = origCancelRaf;
+      if (origMediaDevices) {
+        Object.defineProperty(navigator, 'mediaDevices', origMediaDevices);
+      } else {
+        Reflect.deleteProperty(navigator, 'mediaDevices');
+      }
+      if (origAudioContext) {
+        Object.defineProperty(globalThis, 'AudioContext', origAudioContext);
+      } else {
+        Reflect.deleteProperty(globalThis, 'AudioContext');
+      }
+    }
+  });
 });
