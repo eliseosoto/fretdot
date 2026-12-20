@@ -15,6 +15,7 @@ function normalizeBase(raw: string | undefined): string {
 }
 
 const base = normalizeBase(process.env.VITE_BASE_PATH);
+const appVersion = process.env.VITE_APP_VERSION?.trim() || pkg.version;
 const buildSha = (process.env.VITE_BUILD_SHA ?? 'dev').slice(0, 7);
 
 export default defineConfig({
@@ -28,7 +29,7 @@ export default defineConfig({
     },
   },
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
+    __APP_VERSION__: JSON.stringify(appVersion),
     __BUILD_SHA__: JSON.stringify(buildSha),
   },
   plugins: [
