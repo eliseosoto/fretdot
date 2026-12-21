@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Attachment } from 'svelte/attachments';
   import {
     formatPitchClass,
     formatPitchClassBoth,
@@ -17,6 +18,9 @@
     muted?: boolean;
     onPlayPrompt?: () => void;
     onSkip: () => void;
+    /** When true, move focus to the question (e.g. after a screen change). */
+    focusOnMount?: boolean;
+    onFocused?: () => void;
   }
 
   let {
@@ -27,7 +31,14 @@
     muted = false,
     onPlayPrompt,
     onSkip,
+    focusOnMount = false,
+    onFocused,
   }: Props = $props();
+
+  const focusQuestion: Attachment<HTMLElement> = (el) => {
+    el.focus();
+    onFocused?.();
+  };
 
   const targetNoteLabel = $derived(
     formatPitchClass(prompt.note.pitchClass, notation, prompt.accidental),
@@ -86,7 +97,14 @@
   aria-label={i18n.messages.prompt.sectionLabel}
 >
   <div class="prompt-main">
-    <div class="question-row" aria-live="polite" aria-atomic="true">
+    <div
+      class="question-row"
+      aria-live="polite"
+      aria-atomic="true"
+      tabindex="-1"
+      data-focus-target
+      {@attach focusOnMount && focusQuestion}
+    >
       <p class="question">
         {#each questionParts as part, index (index)}
           {index > 0 ? ' ' : ''}{#if part.kind === 'note'}<strong

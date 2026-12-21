@@ -197,9 +197,10 @@ export interface MessageCatalog {
       modeLabel: string,
     ) => string;
     readonly promptProgress: (completed: number, total: number) => string;
-    readonly sweepBadge: string;
+    readonly promptProgressLabel: (completed: number, total: number) => string;
     readonly sweepLabel: (noteLabel: string) => string;
-    readonly blockTransitionTitle: string;
+    readonly sweepProgressLabel: (done: number, total: number) => string;
+    readonly blockTransitionTitle: (completedBlock: number) => string;
     readonly blockTransitionNext: (modeLabel: string) => string;
     readonly blockTransitionCount: (count: number) => string;
     readonly blockTransitionContinue: string;

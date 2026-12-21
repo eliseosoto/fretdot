@@ -86,6 +86,13 @@ export {
 } from './state';
 
 export {
+  resolveSummaryNextChapter,
+  resolveSummaryPrimaryAction,
+  type ResolveSummaryActionOptions,
+  type SummaryPrimaryAction,
+} from './summaryAction';
+
+export {
   PROGRESS_SCHEMA_VERSION,
   progressItemKey,
   type CardProgress,

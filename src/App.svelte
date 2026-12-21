@@ -41,6 +41,7 @@
     getWeakPositions,
     markLessonSeen,
     recordProgressAttempt,
+    resolveSummaryPrimaryAction,
     submitSessionAttempt,
     type ChapterDefinition,
     type GuidedSessionState,
@@ -49,6 +50,7 @@
     type SessionFocus,
     type SessionKind,
     type SessionSummary,
+    type SummaryPrimaryAction,
   } from '$lib/progress';
   import {
     clearPrefs,
@@ -145,6 +147,10 @@
   let guidedCorrectPitchClass = $state<PitchClass | null>(null);
   let guidedWrongPitchClasses = $state.raw<PitchClass[]>([]);
   let guidedStats = $state.raw<SessionStats>(INITIAL_SESSION_STATS);
+  /** Move focus to the prompt when it re-mounts after a block transition. */
+  let guidedFocusPrompt = $state(false);
+  /** Move focus to the hub heading when returning from a lesson/session/summary. */
+  let hubFocusPending = $state(false);
 
   let advanceTimer: ReturnType<typeof setTimeout> | null = null;
   let guidedAdvanceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -470,10 +476,13 @@
           : highlight.role === 'octave'
             ? 'octave'
             : 'target';
+      const label = formatPitchClass(note.pitchClass, notation, 'sharp');
       list.push({
         position: highlight.position,
-        label: formatPitchClass(note.pitchClass, notation, 'sharp'),
+        label,
         tone,
+        ariaLabel: `${label}, ${i18n.messages.learn.lessonRoles[highlight.role]}`,
+        pressed: false,
       });
     }
     if (
@@ -484,10 +493,12 @@
         lessonSelectedPosition.stringNumber,
         lessonSelectedPosition.fret,
       );
+      const label = formatPitchClass(note.pitchClass, notation, 'sharp');
       list.push({
         position: lessonSelectedPosition,
-        label: formatPitchClass(note.pitchClass, notation, 'sharp'),
-        tone: 'accent',
+        label,
+        tone: 'preview',
+        ariaLabel: label,
       });
     }
     return list;
@@ -498,50 +509,38 @@
       ? getChapterCopy(i18n.messages, learnScreen.chapter.id).title
       : null,
   );
-  const summaryNextChapter = $derived.by<ChapterDefinition | null>(() => {
-    if (learnScreen.kind !== 'summary') {
-      return null;
-    }
-    const { summary, chapter } = learnScreen;
-    if (summary.unlockedChapterIds.length > 0) {
-      const nextUnlockedId = summary.unlockedChapterIds.find(
-        (id) => id !== chapter?.id,
-      );
-      if (nextUnlockedId) {
-        return getChapterById(nextUnlockedId) ?? null;
-      }
-    }
-    if (summary.testOutPassed !== false && chapter) {
-      const candidate = DEFAULT_CURRICULUM_TRACK.chapters.find(
-        (item) => item.order === chapter.order + 1,
-      );
-      if (candidate) {
-        const candidateSummary = trackProgress.find(
-          (item) => item.chapter.id === candidate.id,
-        );
-        if (candidateSummary?.unlocked || summary.testOutPassed) {
-          return candidate;
-        }
-      }
-    }
-    return null;
-  });
-  const summaryNextChapterTitle = $derived(
-    summaryNextChapter
-      ? getChapterCopy(i18n.messages, summaryNextChapter.id).title
-      : null,
+  const summaryPrimaryAction = $derived<SummaryPrimaryAction>(
+    learnScreen.kind === 'summary'
+      ? resolveSummaryPrimaryAction({
+          summary: learnScreen.summary,
+          chapter: learnScreen.chapter,
+          trackProgress,
+          weakSpotCount: weakPositions.length,
+          track: DEFAULT_CURRICULUM_TRACK,
+        })
+      : { kind: 'none' },
   );
 
   function recordAttempt(event: AttemptEvent): void {
     if (!event.firstAttempt) {
       return;
     }
-    const next = recordProgressAttempt(progress, event, {
+    const options = {
       mirrorOpenOctave:
         event.mode === 'find-fret' &&
         drillConfig.minFret === 0 &&
         drillConfig.maxFret >= MAX_FRET,
-    });
+    };
+    const next = recordProgressAttempt(progress, event, options);
+    if (guidedBeforeProgress) {
+      // A paused guided session diffs against this baseline when it completes;
+      // move it too so Free Play gains are not credited to the session summary.
+      guidedBeforeProgress = recordProgressAttempt(
+        guidedBeforeProgress,
+        event,
+        options,
+      );
+    }
     if (next !== progress) {
       progress = next;
       progressClockMs = event.timestampMs;
@@ -612,6 +611,8 @@
     guidedBeforeProgress = progress;
     guidedSession = session;
     guidedStats = INITIAL_SESSION_STATS;
+    guidedFocusPrompt = false;
+    hubFocusPending = false;
     resetGuidedPromptUi();
     activeTab = 'learn';
     learnScreen = { kind: 'session' };
@@ -657,6 +658,16 @@
     }
 
     guidedSession = nextSession;
+    if (
+      !nextSession.blockTransitionPending &&
+      typeof document !== 'undefined' &&
+      (document.activeElement === null ||
+        document.activeElement === document.body)
+    ) {
+      // The control that answered the prompt was disabled or re-rendered;
+      // keep keyboard and screen-reader users anchored on the new prompt.
+      guidedFocusPrompt = true;
+    }
     if (
       !nextSession.blockTransitionPending &&
       nextSession.currentPrompt?.mode === 'name-note'
@@ -999,6 +1010,7 @@
       return;
     }
     guidedSession = acknowledgeBlockTransition(guidedSession);
+    guidedFocusPrompt = true;
     guidedPromptStartedMs = performance.now();
     if (guidedSession.currentPrompt?.mode === 'name-note') {
       audioPlayer.playFrequency(guidedSession.currentPrompt.note.frequencyHz);
@@ -1006,9 +1018,21 @@
   }
 
   function handleExitGuidedSession(): void {
+    if (
+      guidedSession &&
+      guidedPromptSolved &&
+      !guidedSession.blockTransitionPending &&
+      guidedSession.completedPrompts + 1 >= guidedSession.totalTargetPrompts
+    ) {
+      // The final prompt is already answered; finish instead of discarding
+      // the session (and a possibly passed test-out).
+      advanceGuidedSession();
+      return;
+    }
     clearGuidedAdvanceTimer();
     guidedSession = null;
     guidedBeforeProgress = null;
+    hubFocusPending = true;
     learnScreen = { kind: 'hub' };
     progressClockMs = Date.now();
   }
@@ -1129,6 +1153,7 @@
     }
     clearAllTimers();
     activeTab = nextTab;
+    hubFocusPending = false;
     if (nextTab === 'learn') {
       progressClockMs = Date.now();
       if (
@@ -1183,6 +1208,8 @@
 
   function handleOpenLesson(chapter: ChapterDefinition): void {
     clearGuidedAdvanceTimer();
+    guidedSession = null;
+    guidedBeforeProgress = null;
     lessonSelectedPosition = null;
     learnScreen = { kind: 'lesson', chapter };
   }
@@ -1204,6 +1231,7 @@
     const updated = markLessonSeen(progress, chapter.id, nowMs);
     if (updated !== progress) {
       progress = updated;
+      progressClockMs = nowMs;
       saveProgress(updated);
     }
     startGuidedSession({
@@ -1235,32 +1263,28 @@
     if (learnScreen.kind !== 'summary') {
       return;
     }
-    const { summary, chapter } = learnScreen;
-    if (summaryNextChapter && summary.testOutPassed !== false) {
-      handlePracticeChapter(summaryNextChapter);
-      return;
+    const action = summaryPrimaryAction;
+    switch (action.kind) {
+      case 'next-chapter':
+        handlePracticeChapter(action.chapter);
+        return;
+      case 'retry-test-out':
+        handleTestOutChapter(action.chapter);
+        return;
+      case 'practice-chapter':
+        startGuidedSession({
+          kind: 'chapter',
+          chapter: action.chapter,
+          focus: sessionFocus,
+        });
+        return;
+      case 'weak-spots':
+        startGuidedSession({ kind: 'weak-spots', focus: sessionFocus });
+        return;
+      case 'none':
+        handleBackToLearnHub();
+        return;
     }
-    if (summary.kind === 'test-out' && !summary.testOutPassed && chapter) {
-      handleTestOutChapter(chapter);
-      return;
-    }
-    if (summary.kind === 'chapter' && chapter) {
-      startGuidedSession({
-        kind: 'chapter',
-        chapter,
-        focus: sessionFocus,
-      });
-      return;
-    }
-    if (weakPositions.length > 0) {
-      startGuidedSession({
-        kind: 'weak-spots',
-        focus: sessionFocus,
-      });
-      return;
-    }
-    learnScreen = { kind: 'hub' };
-    progressClockMs = Date.now();
   }
 
   function handleBackToLearnHub(): void {
@@ -1269,6 +1293,7 @@
     guidedBeforeProgress = null;
     lessonSelectedPosition = null;
     summarySelectedPosition = null;
+    hubFocusPending = true;
     learnScreen = { kind: 'hub' };
     progressClockMs = Date.now();
   }
@@ -1578,6 +1603,8 @@
           onTestOutChapter={handleTestOutChapter}
           onPracticeChapter={handlePracticeChapter}
           onDrillWeakSpots={handleDrillWeakSpots}
+          focusHeadingOnMount={hubFocusPending}
+          onHeadingFocused={() => (hubFocusPending = false)}
         />
       </div>
     {:else if learnScreen.kind === 'lesson'}
@@ -1616,6 +1643,8 @@
               ? handleGuidedReplay
               : undefined}
             onSkip={handleGuidedSkip}
+            focusOnMount={guidedFocusPrompt}
+            onFocused={() => (guidedFocusPrompt = false)}
           />
           {#if guidedActivePrompt.mode === 'name-note'}
             <NotePicker
@@ -1633,7 +1662,7 @@
         <SessionSummaryCard
           summary={learnScreen.summary}
           chapterTitle={summaryChapterTitle}
-          nextChapterTitle={summaryNextChapterTitle}
+          primaryAction={summaryPrimaryAction}
           {notation}
           selectedPosition={summarySelectedPosition}
           onSelectPosition={handleSelectSummaryFret}
@@ -1879,18 +1908,6 @@
     flex-shrink: 0;
   }
 
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
-
   .learn-scroll {
     flex: 1;
     min-height: 0;
@@ -1987,7 +2004,8 @@
 
     .workspace[data-view='learn'][data-learn-screen='lesson'] .board-stage,
     .workspace[data-view='learn'][data-learn-screen='summary'] .board-stage {
-      min-height: 28rem;
+      flex: none;
+      height: 28rem;
     }
   }
 

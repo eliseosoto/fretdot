@@ -99,6 +99,16 @@
     );
     return alreadyAttempted ? 'done' : 'pending';
   }
+
+  const sweepStates = $derived(
+    STANDARD_TUNING.map((spec) => ({
+      stringNumber: spec.stringNumber,
+      state: sweepStringState(spec.stringNumber),
+    })),
+  );
+  const sweepDoneCount = $derived(
+    sweepStates.filter((item) => item.state === 'done').length,
+  );
 </script>
 
 <section
@@ -107,7 +117,14 @@
 >
   <div class="banner-top">
     <div class="banner-meta">
-      <h2 class="banner-title">{title}</h2>
+      <h2
+        class="banner-title"
+        tabindex="-1"
+        data-focus-target
+        {@attach focusOnMount}
+      >
+        {title}
+      </h2>
       <p class="banner-sub">
         <span>
           {session.blocks.length > 1
@@ -128,10 +145,18 @@
 
     <div class="banner-actions">
       <span class="progress-pill">
-        {i18n.messages.learn.promptProgress(
-          session.completedPrompts,
-          session.totalTargetPrompts,
-        )}
+        <span aria-hidden="true">
+          {i18n.messages.learn.promptProgress(
+            session.completedPrompts,
+            session.totalTargetPrompts,
+          )}
+        </span>
+        <span class="sr-only">
+          {i18n.messages.learn.promptProgressLabel(
+            session.completedPrompts,
+            session.totalTargetPrompts,
+          )}
+        </span>
       </span>
       <button
         type="button"
@@ -194,14 +219,17 @@
     <div class="sweep-strip">
       <span class="sweep-label">
         {i18n.messages.learn.sweepLabel(sweepTargetLabel)}
+        <span class="sr-only">
+          · {i18n.messages.learn.sweepProgressLabel(
+            sweepDoneCount,
+            STANDARD_TUNING.length,
+          )}
+        </span>
       </span>
       <ol class="sweep-dots" aria-hidden="true">
-        {#each STANDARD_TUNING as spec (spec.stringNumber)}
-          <li
-            class="sweep-dot"
-            data-state={sweepStringState(spec.stringNumber)}
-          >
-            {spec.stringNumber}
+        {#each sweepStates as item (item.stringNumber)}
+          <li class="sweep-dot" data-state={item.state}>
+            {item.stringNumber}
           </li>
         {/each}
       </ol>
@@ -209,10 +237,10 @@
   {/if}
 
   {#if session.blockTransitionPending}
-    <div class="transition-card" role="status">
-      <div class="transition-copy">
+    <div class="transition-card">
+      <div class="transition-copy" id="block-transition-copy">
         <p class="transition-title">
-          {i18n.messages.learn.blockTransitionTitle}
+          {i18n.messages.learn.blockTransitionTitle(session.currentBlockIndex)}
         </p>
         <p class="transition-sub">
           {i18n.messages.learn.blockTransitionNext(modeLabel)} · {i18n.messages.learn.blockTransitionCount(
@@ -224,6 +252,7 @@
         {@attach focusOnMount}
         type="button"
         class="continue-btn"
+        aria-describedby="block-transition-copy"
         onclick={onContinueBlock}
       >
         {i18n.messages.learn.blockTransitionContinue}
@@ -263,18 +292,13 @@
     font-weight: 700;
     color: var(--color-text);
     line-height: 1.2;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-wrap: balance;
   }
 
   .banner-sub {
     font-size: 0.68rem;
     color: var(--color-text-muted);
-    line-height: 1.2;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.25;
   }
 
   .threshold-hint {
@@ -284,7 +308,7 @@
   .banner-actions {
     display: inline-flex;
     align-items: center;
-    gap: 0.28rem;
+    gap: 0.4rem;
     flex-shrink: 0;
   }
 
@@ -332,7 +356,8 @@
     font-size: 0.68rem;
     font-weight: 600;
     line-height: 1;
-    padding: 0.34rem 0.5rem;
+    min-block-size: 1.65rem;
+    padding: 0.34rem 0.56rem;
     cursor: pointer;
     touch-action: manipulation;
 

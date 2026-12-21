@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Attachment } from 'svelte/attachments';
   import { getChapterCopy } from '$lib/i18n';
   import {
     formatPitchClassBoth,
@@ -32,6 +33,10 @@
     onBack,
   }: Props = $props();
 
+  const focusOnMount: Attachment<HTMLElement> = (el) => {
+    el.focus();
+  };
+
   const FOCUS_IDS: readonly SessionFocus[] = ['both', 'find-fret', 'name-note'];
   const ROLE_ORDER: readonly MicroLessonHighlight['role'][] = [
     'anchor',
@@ -56,7 +61,9 @@
       {i18n.messages.learn.chapterOrder(chapter.order)}
     </span>
     <div class="lesson-titles">
-      <h2>{copy.title}</h2>
+      <h2 tabindex="-1" data-focus-target {@attach focusOnMount}>
+        {copy.title}
+      </h2>
       <p class="subtitle">{copy.subtitle}</p>
     </div>
   </div>
@@ -270,6 +277,7 @@
     font-size: 0.74rem;
     font-weight: 600;
     line-height: 1;
+    min-block-size: 1.75rem;
     padding: 0.36rem 0.5rem;
     cursor: pointer;
     touch-action: manipulation;

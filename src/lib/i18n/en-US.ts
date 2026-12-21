@@ -228,9 +228,19 @@ export const enUS = {
       `Block ${formatInteger(current, 'en-US')}/${formatInteger(total, 'en-US')} · ${modeLabel}`,
     promptProgress: (completed, total) =>
       `${formatInteger(completed, 'en-US')}/${formatInteger(total, 'en-US')}`,
-    sweepBadge: 'One-note sweep',
+    promptProgressLabel: (completed, total) =>
+      selectPlural(total, 'en-US', {
+        one: `${formatInteger(completed, 'en-US')} of 1 prompt done`,
+        other: `${formatInteger(completed, 'en-US')} of ${formatInteger(total, 'en-US')} prompts done`,
+      }),
     sweepLabel: (noteLabel) => `Find ${noteLabel} across all 6 strings`,
-    blockTransitionTitle: 'Block 1 complete',
+    sweepProgressLabel: (done, total) =>
+      selectPlural(total, 'en-US', {
+        one: `${formatInteger(done, 'en-US')} of 1 string done`,
+        other: `${formatInteger(done, 'en-US')} of ${formatInteger(total, 'en-US')} strings done`,
+      }),
+    blockTransitionTitle: (completedBlock) =>
+      `Block ${formatInteger(completedBlock, 'en-US')} complete`,
     blockTransitionNext: (modeLabel) => `Next up: ${modeLabel}`,
     blockTransitionCount: (count) =>
       selectPlural(count, 'en-US', {
@@ -288,7 +298,7 @@ export const enUS = {
         title: 'B & High E Strings (2nd & 1st)',
         subtitle: 'G–B tuning shift and E-string mirror',
         takeaway:
-          'From the 4th or 3rd string to the B string, shift +3 frets instead of +2 because G–B is a major third. String 1 mirrors string 6 fret-for-fret.',
+          'Octave shapes that cross the G–B pair shift +3 frets instead of +2 (4th → 2nd, 3rd → 1st) because G–B is a major third. String 1 mirrors string 6 fret-for-fret.',
       },
       'full-neck-naturals': {
         title: 'Full-Neck Naturals',
@@ -300,7 +310,7 @@ export const enUS = {
         title: 'Sharps & Flats (Strings 6–4)',
         subtitle: 'Enharmonic accidentals on the bass strings',
         takeaway:
-          'Read each fret between naturals from both directions (e.g., G# above G and Ab below A) so key signatures and chord charts feel equally natural.',
+          'Read each fret between naturals from both directions (e.g., G# above G and A♭ below A) so key signatures and chord charts feel equally natural.',
       },
       'full-chromatic': {
         title: 'Full Chromatic Mastery',

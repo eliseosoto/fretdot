@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Attachment } from 'svelte/attachments';
   import { getChapterCopy } from '$lib/i18n';
   import type {
     ChapterDefinition,
@@ -20,6 +21,9 @@
     onTestOutChapter: (chapter: ChapterDefinition) => void;
     onPracticeChapter: (chapter: ChapterDefinition) => void;
     onDrillWeakSpots: () => void;
+    /** Focus the chapter list heading on mount (when returning to the hub). */
+    focusHeadingOnMount?: boolean;
+    onHeadingFocused?: () => void;
   }
 
   let {
@@ -34,7 +38,14 @@
     onTestOutChapter,
     onPracticeChapter,
     onDrillWeakSpots,
+    focusHeadingOnMount = false,
+    onHeadingFocused,
   }: Props = $props();
+
+  const focusHeading: Attachment<HTMLElement> = (el) => {
+    el.focus();
+    onHeadingFocused?.();
+  };
 
   const FOCUS_IDS: readonly SessionFocus[] = ['both', 'find-fret', 'name-note'];
 
@@ -157,7 +168,13 @@
     aria-label={i18n.messages.learn.chaptersTitle}
   >
     <div class="chapters-head">
-      <h2>{i18n.messages.learn.chaptersTitle}</h2>
+      <h2
+        tabindex="-1"
+        data-focus-target
+        {@attach focusHeadingOnMount && focusHeading}
+      >
+        {i18n.messages.learn.chaptersTitle}
+      </h2>
       <div
         class="focus-toggle"
         role="group"
@@ -188,7 +205,9 @@
               {i18n.messages.learn.chapterOrder(item.chapter.order)}
             </span>
             <div class="chapter-info">
-              <h3>{chapterCopy(item.chapter.id).title}</h3>
+              <h3 id={`chapter-title-${item.chapter.id}`}>
+                {chapterCopy(item.chapter.id).title}
+              </h3>
               <p class="chapter-sub">{chapterCopy(item.chapter.id).subtitle}</p>
             </div>
             <span class="status-badge" data-status={item.status}>
@@ -239,7 +258,10 @@
                 </span>
               {/if}
               {#if !item.unlocked}
-                <span class="locked-note">
+                <span
+                  class="locked-note"
+                  id={`chapter-locked-${item.chapter.id}`}
+                >
                   {i18n.messages.learn.lockedHint}
                 </span>
               {/if}
@@ -249,6 +271,7 @@
               <button
                 type="button"
                 class="action-btn map-btn"
+                aria-describedby={`chapter-title-${item.chapter.id}`}
                 aria-pressed={selectedChapterId === item.chapter.id}
                 onclick={() => handleToggleMap(item.chapter.id)}
               >
@@ -260,6 +283,7 @@
                 <button
                   type="button"
                   class="action-btn lesson-btn"
+                  aria-describedby={`chapter-title-${item.chapter.id}`}
                   onclick={() => onOpenLesson(item.chapter)}
                 >
                   {i18n.messages.learn.openLesson}
@@ -267,6 +291,7 @@
                 <button
                   type="button"
                   class="action-btn practice-btn"
+                  aria-describedby={`chapter-title-${item.chapter.id}`}
                   onclick={() => onPracticeChapter(item.chapter)}
                 >
                   {i18n.messages.learn.practiceChapter}
@@ -275,6 +300,7 @@
                 <button
                   type="button"
                   class="action-btn testout-btn"
+                  aria-describedby={`chapter-title-${item.chapter.id} chapter-locked-${item.chapter.id}`}
                   onclick={() => onTestOutChapter(item.chapter)}
                 >
                   {i18n.messages.learn.testOut}
@@ -716,7 +742,8 @@
     font-size: 0.66rem;
     font-weight: 600;
     line-height: 1;
-    padding: 0.26rem 0.46rem;
+    min-block-size: 1.5rem;
+    padding: 0.3rem 0.55rem;
     cursor: pointer;
     touch-action: manipulation;
     transition:

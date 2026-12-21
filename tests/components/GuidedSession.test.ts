@@ -2,8 +2,10 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { getNoteAt } from '$lib/music';
 import {
   DEFAULT_CURRICULUM_TRACK,
+  advanceSessionPrompt,
   createEmptyProgressState,
   createGuidedSession,
+  type GuidedSessionState,
   type SessionSummary,
 } from '$lib/progress';
 import MicroLessonCard from '../../src/components/MicroLessonCard.svelte';
@@ -27,9 +29,10 @@ describe('MicroLessonCard', () => {
       onBack,
     });
 
-    expect(
-      screen.getByRole('heading', { name: 'D String (4th) via Octaves' }),
-    ).toBeInTheDocument();
+    const heading = screen.getByRole('heading', {
+      name: 'D String (4th) via Octaves',
+    });
+    expect(heading).toHaveFocus();
     expect(screen.getByText('04')).toBeInTheDocument();
 
     const legend = screen.getByRole('list', { name: 'Highlight roles' });
@@ -73,6 +76,7 @@ describe('SessionBanner', () => {
     const onToggleMute = vi.fn();
     const onExit = vi.fn();
     const onContinueBlock = vi.fn();
+    const progress = createEmptyProgressState();
 
     const { rerender } = render(SessionBanner, {
       session: baseSession,
@@ -86,10 +90,11 @@ describe('SessionBanner', () => {
 
     expect(
       screen.getByRole('heading', { name: 'Test out: Low E String (6th)' }),
-    ).toBeInTheDocument();
+    ).toHaveFocus();
     expect(screen.getByText('Block 1/2 · Find')).toBeInTheDocument();
     expect(screen.getByText(/80% accuracy to unlock/)).toBeInTheDocument();
     expect(screen.getByText('0/10')).toBeInTheDocument();
+    expect(screen.getByText('0 of 10 prompts done')).toBeInTheDocument();
 
     await fireEvent.click(screen.getByRole('button', { name: 'Mute sound' }));
     expect(onToggleMute).toHaveBeenCalledOnce();
@@ -99,20 +104,25 @@ describe('SessionBanner', () => {
     );
     expect(onExit).toHaveBeenCalledOnce();
 
-    await rerender({
-      session: {
-        ...baseSession,
-        currentBlockIndex: 1,
-        completedPrompts: 5,
-        blockTransitionPending: true,
-        currentPrompt: null,
-      },
-    });
+    // Drive the real session reducer through the first block (5 prompts).
+    let transitioned: GuidedSessionState = baseSession;
+    while (!transitioned.blockTransitionPending) {
+      transitioned = advanceSessionPrompt(transitioned, progress, {
+        nowMs: 1_000,
+        random: () => 0.2,
+      });
+    }
+    expect(transitioned.completedPrompts).toBe(5);
+    await rerender({ session: transitioned });
 
     const continueBtn = screen.getByRole('button', { name: 'Continue' });
     expect(continueBtn).toHaveFocus();
     expect(screen.getByText('Block 1 complete')).toBeInTheDocument();
     expect(screen.getByText(/Next up: Name/)).toBeInTheDocument();
+    expect(continueBtn).toHaveAccessibleDescription(
+      /Block 1 complete.*Next up: Name.*5 prompts remaining/,
+    );
+    expect(screen.getByText('5 of 10 prompts done')).toBeInTheDocument();
     await fireEvent.click(continueBtn);
     expect(onContinueBlock).toHaveBeenCalledOnce();
   });
@@ -170,6 +180,15 @@ describe('SessionBanner', () => {
     );
     expect(activeDot).toHaveAttribute('data-state', 'active');
     expect(doneDot).toHaveAttribute('data-state', 'done');
+    const pendingDots = Array.from(dots).filter(
+      (dot) => dot !== activeDot && dot !== doneDot,
+    );
+    expect(pendingDots).toHaveLength(4);
+    for (const dot of pendingDots) {
+      expect(dot).toHaveAttribute('data-state', 'pending');
+    }
+    // Colour-only dots get a text equivalent for screen readers.
+    expect(screen.getByText(/1 of 6 strings done/)).toBeInTheDocument();
   });
 });
 
@@ -234,10 +253,13 @@ describe('SessionSummaryCard', () => {
     const onPrimaryAction = vi.fn();
     const onBackToLearn = vi.fn();
 
-    render(SessionSummaryCard, {
+    const { container } = render(SessionSummaryCard, {
       summary,
       chapterTitle: 'Low E String (6th)',
-      nextChapterTitle: 'A String (5th)',
+      primaryAction: {
+        kind: 'next-chapter',
+        chapter: DEFAULT_CURRICULUM_TRACK.chapters[2]!,
+      },
       notation: 'english',
       selectedPosition: { stringNumber: 6, fret: 8 },
       onSelectPosition,
@@ -247,7 +269,7 @@ describe('SessionSummaryCard', () => {
 
     expect(
       screen.getByRole('heading', { name: 'Chapter unlocked!' }),
-    ).toBeInTheDocument();
+    ).toHaveFocus();
     expect(screen.getByText('Passed')).toBeInTheDocument();
     expect(screen.getByText('9/10')).toBeInTheDocument();
     expect(screen.getByText('90%')).toBeInTheDocument();
@@ -255,10 +277,17 @@ describe('SessionSummaryCard', () => {
     expect(
       screen.getByText(/Low E String \(6th\) · A String \(5th\)/),
     ).toBeInTheDocument();
-    // Caps visible level-ups at 6 rows.
-    expect(screen.getAllByRole('listitem')).toHaveLength(6);
+    // Caps visible level-ups at 6 rows; the 7th (6:10) is dropped.
+    const levelUpList = container.querySelector<HTMLElement>('.levelup-list')!;
+    expect(within(levelUpList).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(levelUpList).queryByText(/Fret 10/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Mastery progress' }),
+    ).toBeInTheDocument();
 
-    const weakChip = screen.getByRole('button', { name: /6:8/ });
+    const weakChip = screen.getByRole('button', {
+      name: /6th string · Fret 8/,
+    });
     expect(weakChip).toHaveAttribute('aria-pressed', 'true');
     await fireEvent.click(weakChip);
     expect(onSelectPosition).toHaveBeenCalledWith({ stringNumber: 6, fret: 8 });
@@ -292,7 +321,10 @@ describe('SessionSummaryCard', () => {
     render(SessionSummaryCard, {
       summary,
       chapterTitle: 'Low E String (6th)',
-      nextChapterTitle: 'A String (5th)',
+      primaryAction: {
+        kind: 'retry-test-out',
+        chapter: DEFAULT_CURRICULUM_TRACK.chapters[1]!,
+      },
       notation: 'english',
       selectedPosition: null,
       onSelectPosition: vi.fn(),
@@ -310,7 +342,7 @@ describe('SessionSummaryCard', () => {
     expect(onPrimaryAction).toHaveBeenCalledOnce();
   });
 
-  it('falls back to Practice again when there is no next chapter', () => {
+  it('shows Practice again for a practice-chapter action', () => {
     const summary: SessionSummary = {
       kind: 'chapter',
       chapterId: 'full-chromatic',
@@ -327,7 +359,10 @@ describe('SessionSummaryCard', () => {
     render(SessionSummaryCard, {
       summary,
       chapterTitle: 'Full Chromatic Mastery',
-      nextChapterTitle: null,
+      primaryAction: {
+        kind: 'practice-chapter',
+        chapter: DEFAULT_CURRICULUM_TRACK.chapters[8]!,
+      },
       notation: 'english',
       selectedPosition: null,
       onSelectPosition: vi.fn(),
@@ -337,6 +372,39 @@ describe('SessionSummaryCard', () => {
 
     expect(
       screen.getByRole('button', { name: 'Practice again' }),
+    ).toBeInTheDocument();
+  });
+
+  it('hides the primary button when there is nothing left to do', () => {
+    const summary: SessionSummary = {
+      kind: 'weak-spots',
+      chapterId: null,
+      totalPrompts: 12,
+      firstTryCorrect: 12,
+      accuracy: 1,
+      medianResponseMs: 900,
+      testOutPassed: null,
+      unlockedChapterIds: [],
+      leveledUp: [],
+      weakestPositions: [],
+    };
+
+    render(SessionSummaryCard, {
+      summary,
+      chapterTitle: null,
+      primaryAction: { kind: 'none' },
+      notation: 'english',
+      selectedPosition: null,
+      onSelectPosition: vi.fn(),
+      onPrimaryAction: vi.fn(),
+      onBackToLearn: vi.fn(),
+    });
+
+    expect(
+      screen.queryByRole('button', { name: 'Practice again' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Back to Learn' }),
     ).toBeInTheDocument();
   });
 });

@@ -413,7 +413,11 @@ test('passes Chapter 2 Test-Out, shows summary card, and persists unlocked chapt
   await expect(continueBtn).toBeVisible();
   await expect(continueBtn).toBeFocused();
   await continueBtn.click();
+  await expect(continueBtn).toBeHidden();
   await expect(banner).toContainText('Block 2/2 · Name');
+  await expect(
+    page.getByRole('region', { name: 'Practice prompt' }),
+  ).toContainText('Name note');
 
   const nameSessionOverflow = await page.evaluate(() => ({
     x:
@@ -454,14 +458,19 @@ test('passes Chapter 2 Test-Out, shows summary card, and persists unlocked chapt
   await expect(page).toHaveScreenshot('learn-summary.png', { fullPage: true });
 
   await summary.getByRole('button', { name: 'Back to Learn' }).click();
-  await expect(chapters.nth(1)).toContainText('Familiar');
-  await expect(chapters.nth(2)).toContainText('Active');
+  await expect(
+    page.getByRole('heading', { name: 'Fretboard path' }),
+  ).toBeFocused();
+  const statusOf = (index: number) =>
+    chapters.nth(index).locator('.status-badge');
+  await expect(statusOf(1)).toHaveAttribute('data-status', 'familiar');
+  await expect(statusOf(2)).toHaveAttribute('data-status', 'available');
 
   await page.reload();
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.getByRole('button', { name: 'Learn' }).click();
-  await expect(chapters.nth(1)).toContainText('Familiar');
-  await expect(chapters.nth(2)).toContainText('Active');
+  await expect(statusOf(1)).toHaveAttribute('data-status', 'familiar');
+  await expect(statusOf(2)).toHaveAttribute('data-status', 'available');
 });
 
 test('keeps Learn heatmap sticky and viewport-capped on short desktop screens', async ({
@@ -495,6 +504,10 @@ test.describe('Learn es-MX layout', () => {
   test('renders Aprender, Mapa, Lección, and Sesión guiada cleanly without overflow', async ({
     page,
   }, testInfo) => {
+    // Deterministic prompts so the overflow check sees the same copy each run.
+    await page.addInitScript(() => {
+      Math.random = () => 0.05;
+    });
     await page.goto('/');
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.evaluate(() => document.fonts.ready);
@@ -548,7 +561,7 @@ test.describe('Learn es-MX layout', () => {
     );
     expect(lessonOverflowX).toBe(false);
 
-    await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+    await page.getByRole('button', { name: 'Empezar práctica' }).click();
     await expect(
       page.getByRole('region', { name: 'Sesión guiada' }),
     ).toBeVisible();

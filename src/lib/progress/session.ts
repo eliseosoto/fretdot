@@ -18,7 +18,6 @@ import {
   DEFAULT_CURRICULUM_TRACK,
   getTrackProgress,
   getUnlockedReviewPositions,
-  positionListMirrorsOpenOctave,
 } from './curriculum';
 import {
   DISTRACTION_CUTOFF_MS,
@@ -593,12 +592,11 @@ export function submitSessionAttempt(
     return { session, progress };
   }
 
-  const mirrorsOpen =
-    event.mode === 'find-fret' &&
-    positionListMirrorsOpenOctave(
-      [...session.candidatePositions, ...session.reviewPositions],
-      event.targetPosition.stringNumber,
-    );
+  // Guided Find accepts any matching fret on the target string (0..MAX_FRET),
+  // so an open-string or 12th-fret answer always counts for its octave twin.
+  // Mirroring only when both frets are candidates mis-credits weak-spot
+  // sessions, which can contain fret 12 without fret 0 (or vice versa).
+  const mirrorsOpen = event.mode === 'find-fret';
 
   const nextProgress = recordProgressAttempt(progress, event, {
     mirrorOpenOctave: mirrorsOpen,

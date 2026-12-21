@@ -210,7 +210,7 @@ export const esMX = {
       target: 'Objetivo',
     },
     lessonInteractiveHint: 'Toca cualquier traste del diapasón para escucharlo',
-    startSession: 'Iniciar sesión',
+    startSession: 'Empezar práctica',
     backToPath: 'Volver',
     sessionSectionLabel: 'Sesión guiada',
     sessionExit: 'Salir',
@@ -222,9 +222,19 @@ export const esMX = {
       `Bloque ${formatInteger(current, 'es-MX')}/${formatInteger(total, 'es-MX')} · ${modeLabel}`,
     promptProgress: (completed, total) =>
       `${formatInteger(completed, 'es-MX')}/${formatInteger(total, 'es-MX')}`,
-    sweepBadge: 'Barrido de nota',
+    promptProgressLabel: (completed, total) =>
+      selectPlural(total, 'es-MX', {
+        one: `${formatInteger(completed, 'es-MX')} de 1 pregunta completada`,
+        other: `${formatInteger(completed, 'es-MX')} de ${formatInteger(total, 'es-MX')} preguntas completadas`,
+      }),
     sweepLabel: (noteLabel) => `Encuentra ${noteLabel} en las 6 cuerdas`,
-    blockTransitionTitle: 'Bloque 1 completado',
+    sweepProgressLabel: (done, total) =>
+      selectPlural(total, 'es-MX', {
+        one: `${formatInteger(done, 'es-MX')} de 1 cuerda lista`,
+        other: `${formatInteger(done, 'es-MX')} de ${formatInteger(total, 'es-MX')} cuerdas listas`,
+      }),
+    blockTransitionTitle: (completedBlock) =>
+      `Bloque ${formatInteger(completedBlock, 'es-MX')} completado`,
     blockTransitionNext: (modeLabel) => `Siguiente: ${modeLabel}`,
     blockTransitionCount: (count) =>
       selectPlural(count, 'es-MX', {
@@ -246,19 +256,19 @@ export const esMX = {
     summaryNextChapter: (title) => `Siguiente: ${title}`,
     summaryPracticeAgain: 'Practicar de nuevo',
     summaryRetryTestOut: 'Reintentar evaluación',
-    summaryBackToLearn: 'Volver a Aprender',
+    summaryBackToLearn: 'Regresar a Aprender',
     chapters: {
       'open-landmarks': {
         title: 'Al aire y referencias',
         subtitle: 'Anclas naturales en los trastes 0, 5, 7 y 12',
         takeaway:
-          'Fija E–A–D–G–B–E al aire, las octavas del traste 12 y los anclajes de los trastes 5 y 7 (sin F# en la cuerda 2, traste 7) para ubicar cada nota cerca de una referencia.',
+          'Fija E–A–D–G–B–E al aire, las octavas del traste 12 y las anclas de los trastes 5 y 7 (sin F# en la cuerda 2, traste 7) para ubicar cada nota cerca de una referencia.',
       },
       'string-6-naturals': {
         title: 'Cuerda 6 (E grave)',
         subtitle: 'Notas naturales y medios tonos E–F / B–C',
         takeaway:
-          'La mayoría de las notas naturales están a un tono (2 trastes). Solo E–F (trastes 0–1) y B–C (trastes 7–8) quedan a medio tono, pegadas.',
+          'La mayoría de las notas naturales están a un tono (2 trastes). Solo E–F (trastes 0–1) y B–C (trastes 7–8) están a medio tono, en trastes contiguos.',
       },
       'string-5-naturals': {
         title: 'Cuerda 5 (A)',
@@ -282,7 +292,7 @@ export const esMX = {
         title: 'Cuerdas 2 y 1 (B y E)',
         subtitle: 'Salto de afinación G–B y espejo de la cuerda 6',
         takeaway:
-          'Al pasar de la cuerda 4 o 3 a la cuerda 2 (B), suma +3 trastes en vez de +2 por la afinación G–B. La cuerda 1 repite exactamente la cuerda 6.',
+          'Las octavas que cruzan el par G–B suben +3 trastes en vez de +2 (cuerda 4 → 2, cuerda 3 → 1) porque G–B es una tercera mayor. La cuerda 1 repite exactamente la cuerda 6.',
       },
       'full-neck-naturals': {
         title: 'Naturales en todo el diapasón',

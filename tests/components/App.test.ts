@@ -67,6 +67,30 @@ async function answerGuidedPrompt(correct: boolean): Promise<void> {
   throw new Error(`Unexpected prompt text: ${text}`);
 }
 
+function chapterCards(): HTMLElement[] {
+  return Array.from(
+    screen
+      .getByRole('region', { name: 'Fretboard path' })
+      .querySelectorAll<HTMLElement>('li.chapter-card'),
+  );
+}
+
+function chapterStatus(index: number): string | null {
+  return (
+    chapterCards()
+      [index]?.querySelector('.status-badge')
+      ?.getAttribute('data-status') ?? null
+  );
+}
+
+function sessionPill(): string {
+  const banner = screen.getByRole('region', { name: 'Guided session' });
+  return (
+    banner.querySelector('.progress-pill [aria-hidden="true"]')?.textContent ??
+    ''
+  ).trim();
+}
+
 describe('App', () => {
   it('renders Fretdot header, mode switcher, audio controls, and fretboard', () => {
     render(App);
@@ -601,13 +625,29 @@ describe('App', () => {
       );
       expect(stored.seenLessonChapterIds).toContain('open-landmarks');
 
-      // Ending returns cleanly to Learn hub; Free Play keeps user's saved string-5 config.
+      // Ending returns cleanly to Learn hub (focus lands on the chapter list).
       await fireEvent.click(
         screen.getByRole('button', { name: 'End guided session' }),
       );
       expect(
-        screen.getByRole('region', { name: 'Fretboard path' }),
+        screen.getByRole('heading', { name: 'Fretboard path' }),
+      ).toHaveFocus();
+
+      // A second Practice visit skips the already-seen micro-lesson.
+      await fireEvent.click(
+        chapterCards()[0]!.querySelector('.practice-btn') as HTMLButtonElement,
+      );
+      expect(
+        screen.queryByRole('region', { name: 'Chapter micro-lesson' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('region', { name: 'Guided session' }),
       ).toBeInTheDocument();
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'End guided session' }),
+      );
+
+      // Free Play keeps the user's saved string-5 config.
       await fireEvent.click(screen.getByRole('button', { name: 'Free Play' }));
       await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
       expect(
@@ -641,21 +681,36 @@ describe('App', () => {
       // Block transition card pauses before Block 2 and auto-focuses Continue.
       const continueBtn = screen.getByRole('button', { name: 'Continue' });
       expect(continueBtn).toHaveFocus();
+      expect(
+        screen.queryByRole('region', { name: 'Practice prompt' }),
+      ).not.toBeInTheDocument();
       await fireEvent.click(continueBtn);
+      expect(
+        screen.queryByRole('button', { name: 'Continue' }),
+      ).not.toBeInTheDocument();
       expect(screen.getByText('Block 2/2 · Name')).toBeInTheDocument();
+      const namePrompt = screen.getByRole('region', {
+        name: 'Practice prompt',
+      });
+      expect(namePrompt).toHaveTextContent('Name note');
+      // Focus follows the prompt once the transition card goes away.
+      expect(namePrompt.querySelector('.question-row')).toHaveFocus();
 
-      for (let i = 0; i < 5; i += 1) {
+      for (let i = 0; i < 4; i += 1) {
         await answerGuidedPrompt(true);
         await vi.advanceTimersByTimeAsync(900);
       }
+      // Ending during the final prompt's feedback finishes the session
+      // instead of discarding a passed test-out.
+      await answerGuidedPrompt(true);
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'End guided session' }),
+      );
 
       expect(
         screen.getByRole('heading', { name: 'Chapter unlocked!' }),
-      ).toBeInTheDocument();
+      ).toHaveFocus();
       expect(screen.getByText('Passed')).toBeInTheDocument();
-      expect(
-        screen.getByRole('button', { name: 'Next: A String (5th)' }),
-      ).toBeInTheDocument();
 
       const stored = JSON.parse(
         window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
@@ -663,14 +718,20 @@ describe('App', () => {
       expect(stored.testedOutChapterIds).toContain('string-6-naturals');
       expect(stored.totalSessionsCompleted).toBe(1);
 
+      // "Next" routes into the unseen Chapter 3 micro-lesson.
       await fireEvent.click(
-        screen.getByRole('button', { name: 'Back to Learn' }),
+        screen.getByRole('button', { name: 'Next: A String (5th)' }),
       );
-      const cards = screen
-        .getByRole('region', { name: 'Fretboard path' })
-        .querySelectorAll('li');
-      expect(cards[1]).toHaveTextContent('Familiar');
-      expect(cards[2]).toHaveTextContent('Active');
+      expect(
+        screen.getByRole('region', { name: 'Chapter micro-lesson' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { name: 'A String (5th)' }),
+      ).toHaveFocus();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      expect(chapterStatus(1)).toBe('familiar');
+      expect(chapterStatus(2)).toBe('available');
     } finally {
       randSpy.mockRestore();
       vi.useRealTimers();
@@ -691,15 +752,16 @@ describe('App', () => {
         ch2Card.querySelector('.testout-btn') as HTMLButtonElement,
       );
 
-      // Block 1: 2 wrong-then-right, 3 correct.
+      // Block 1: 1 wrong-then-right, 4 correct.
       for (let i = 0; i < 5; i += 1) {
-        await answerGuidedPrompt(i >= 2);
+        await answerGuidedPrompt(i >= 1);
         await vi.advanceTimersByTimeAsync(900);
       }
 
       await fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
-      // Block 2: 2 skipped, 3 correct -> 6/10 (60%).
+      // Block 2: 2 skipped, 3 correct -> 7/10 (70%) fails. If skips were
+      // dropped from the denominator this would be 7/8 (87.5%) and pass.
       for (let i = 0; i < 5; i += 1) {
         if (i < 2) {
           await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
@@ -713,9 +775,8 @@ describe('App', () => {
         screen.getByRole('heading', { name: 'Not unlocked yet' }),
       ).toBeInTheDocument();
       expect(screen.getByText('Needs 80%')).toBeInTheDocument();
-      expect(
-        screen.getByRole('button', { name: 'Retry test-out' }),
-      ).toBeInTheDocument();
+      expect(screen.getByText('7/10')).toBeInTheDocument();
+      expect(screen.getByText('70%')).toBeInTheDocument();
 
       const stored = JSON.parse(
         window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
@@ -723,6 +784,21 @@ describe('App', () => {
       expect(stored.testedOutChapterIds ?? []).not.toContain(
         'string-6-naturals',
       );
+
+      // Retry starts a fresh test-out of the same chapter.
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Retry test-out' }),
+      );
+      expect(
+        screen.getByRole('heading', { name: 'Test out: Low E String (6th)' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Block 1/2 · Find')).toBeInTheDocument();
+      expect(sessionPill()).toBe('0/10');
+
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'End guided session' }),
+      );
+      expect(chapterStatus(1)).toBe('locked');
     } finally {
       randSpy.mockRestore();
       vi.useRealTimers();
@@ -798,5 +874,119 @@ describe('App', () => {
       perfSpy.mockRestore();
       freqSpy.mockRestore();
     }
+  });
+
+  it('re-shows the micro-lesson when the user backs out without starting', async () => {
+    render(App);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+    await fireEvent.click(
+      chapterCards()[0]!.querySelector('.practice-btn') as HTMLButtonElement,
+    );
+    expect(
+      screen.getByRole('region', { name: 'Chapter micro-lesson' }),
+    ).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(
+      screen.getByRole('heading', { name: 'Fretboard path' }),
+    ).toHaveFocus();
+    const stored = JSON.parse(
+      window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+    );
+    expect(stored.seenLessonChapterIds ?? []).not.toContain('open-landmarks');
+
+    await fireEvent.click(
+      chapterCards()[0]!.querySelector('.practice-btn') as HTMLButtonElement,
+    );
+    expect(
+      screen.getByRole('region', { name: 'Chapter micro-lesson' }),
+    ).toBeInTheDocument();
+  });
+
+  it('pauses guided auto-advance while away, then advances exactly once (Settings, tabs, Skip, End)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    const freqSpy = vi.spyOn(
+      await import('$lib/audio').then((m) => m.AudioPlayer.prototype),
+      'playFrequency',
+    );
+    render(App);
+
+    // Name focus: an unwanted background advance would play prompt audio.
+    await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+    await fireEvent.click(
+      within(
+        screen.getByRole('group', { name: 'Session skill focus' }),
+      ).getByRole('button', { name: 'Name' }),
+    );
+    await fireEvent.click(
+      chapterCards()[0]!.querySelector('.practice-btn') as HTMLButtonElement,
+    );
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Start session' }),
+    );
+    const total = Number(/^0\/(\d+)$/.exec(sessionPill())?.[1]);
+    expect(total).toBeGreaterThan(4);
+
+    // 1) Solve, leave for Free Play before the 850ms advance fires.
+    await answerGuidedPrompt(true);
+    expect(
+      screen.getByRole('region', { name: 'Practice prompt' }),
+    ).toHaveTextContent('Correct!');
+    await fireEvent.click(screen.getByRole('button', { name: 'Free Play' }));
+    freqSpy.mockClear();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Close settings' }),
+    );
+    expect(freqSpy).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+    expect(sessionPill()).toBe(`1/${total}`);
+    expect(
+      screen.getByRole('region', { name: 'Practice prompt' }),
+    ).not.toHaveTextContent('Correct!');
+    expect(freqSpy).toHaveBeenCalledOnce();
+
+    // 2) Solve, open Settings while the advance timer is pending.
+    await answerGuidedPrompt(true);
+    await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(sessionPill()).toBe(`1/${total}`);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Close settings' }),
+    );
+    expect(sessionPill()).toBe(`2/${total}`);
+
+    // 3) Skip during the feedback window advances exactly once.
+    await answerGuidedPrompt(true);
+    await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(sessionPill()).toBe(`3/${total}`);
+
+    // 4) End mid-session: no summary, no completed-session credit, but the
+    // answered cards are kept.
+    await answerGuidedPrompt(true);
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'End guided session' }),
+    );
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(
+      screen.getByRole('heading', { name: 'Fretboard path' }),
+    ).toHaveFocus();
+    expect(
+      screen.queryByRole('region', { name: 'Session summary' }),
+    ).not.toBeInTheDocument();
+    const stored = JSON.parse(
+      window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+    );
+    expect(stored.totalSessionsCompleted ?? 0).toBe(0);
+    const nameCards = Object.values(stored.cards ?? {}).filter(
+      (c) => (c as { mode?: string }).mode === 'name-note',
+    );
+    expect(nameCards.length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Attachment } from 'svelte/attachments';
   import { getChapterCopy } from '$lib/i18n';
   import {
     formatPitchClassBoth,
@@ -6,13 +7,13 @@
     type FretPosition,
     type NotationSystem,
   } from '$lib/music';
-  import type { SessionSummary } from '$lib/progress';
+  import type { SessionSummary, SummaryPrimaryAction } from '$lib/progress';
   import { i18n } from '../state/i18n.svelte';
 
   interface Props {
     summary: SessionSummary;
     chapterTitle: string | null;
-    nextChapterTitle: string | null;
+    primaryAction: SummaryPrimaryAction;
     notation: NotationSystem;
     selectedPosition: FretPosition | null;
     onSelectPosition: (position: FretPosition) => void;
@@ -23,7 +24,7 @@
   let {
     summary,
     chapterTitle,
-    nextChapterTitle,
+    primaryAction,
     notation,
     selectedPosition,
     onSelectPosition,
@@ -43,14 +44,24 @@
     return i18n.messages.learn.summaryCompleteTitle;
   });
 
-  const primaryLabel = $derived.by(() => {
-    if (nextChapterTitle && summary.testOutPassed !== false) {
-      return i18n.messages.learn.summaryNextChapter(nextChapterTitle);
+  const focusOnMount: Attachment<HTMLElement> = (el) => {
+    el.focus();
+  };
+
+  const primaryLabel = $derived.by<string | null>(() => {
+    switch (primaryAction.kind) {
+      case 'next-chapter':
+        return i18n.messages.learn.summaryNextChapter(
+          getChapterCopy(i18n.messages, primaryAction.chapter.id).title,
+        );
+      case 'retry-test-out':
+        return i18n.messages.learn.summaryRetryTestOut;
+      case 'practice-chapter':
+      case 'weak-spots':
+        return i18n.messages.learn.summaryPracticeAgain;
+      case 'none':
+        return null;
     }
-    if (summary.kind === 'test-out' && !summary.testOutPassed) {
-      return i18n.messages.learn.summaryRetryTestOut;
-    }
-    return i18n.messages.learn.summaryPracticeAgain;
   });
 
   const visibleLevelUps = $derived(summary.leveledUp.slice(0, 6));
@@ -75,7 +86,9 @@
 >
   <div class="summary-head">
     <div class="head-titles">
-      <h2>{heading}</h2>
+      <h2 tabindex="-1" data-focus-target {@attach focusOnMount}>
+        {heading}
+      </h2>
       {#if chapterTitle}
         <p class="chapter-sub">{chapterTitle}</p>
       {/if}
@@ -117,7 +130,7 @@
 
   {#if summary.unlockedChapterIds.length > 0}
     <div class="unlocked-banner" role="status">
-      <p class="group-title">{i18n.messages.learn.summaryUnlockedTitle}</p>
+      <h3 class="group-title">{i18n.messages.learn.summaryUnlockedTitle}</h3>
       <p class="unlocked-names">
         {summary.unlockedChapterIds
           .map((id) => getChapterCopy(i18n.messages, id).title)
@@ -128,7 +141,7 @@
 
   {#if visibleLevelUps.length > 0}
     <div class="summary-group">
-      <p class="group-title">{i18n.messages.learn.summaryLevelUpsTitle}</p>
+      <h3 class="group-title">{i18n.messages.learn.summaryLevelUpsTitle}</h3>
       <ul class="levelup-list">
         {#each visibleLevelUps as item (`${item.mode}:${item.position.stringNumber}:${item.position.fret}`)}
           <li class="levelup-row">
@@ -151,12 +164,13 @@
 
   {#if summary.weakestPositions.length > 0}
     <div class="summary-group">
-      <p class="group-title">{i18n.messages.learn.summaryWeakestTitle}</p>
+      <h3 class="group-title">{i18n.messages.learn.summaryWeakestTitle}</h3>
       <div class="weak-chips">
         {#each summary.weakestPositions as pos (`${pos.stringNumber}:${pos.fret}`)}
           <button
             type="button"
             class="weak-chip"
+            aria-label={`${formatPosNote(pos)}, ${i18n.messages.readout.positionDetail(pos.stringNumber, pos.fret)}`}
             aria-pressed={isSelected(pos)}
             onclick={() => onSelectPosition(pos)}
           >
@@ -174,9 +188,11 @@
     <button type="button" class="secondary-btn" onclick={onBackToLearn}>
       {i18n.messages.learn.summaryBackToLearn}
     </button>
-    <button type="button" class="primary-btn" onclick={onPrimaryAction}>
-      {primaryLabel}
-    </button>
+    {#if primaryLabel}
+      <button type="button" class="primary-btn" onclick={onPrimaryAction}>
+        {primaryLabel}
+      </button>
+    {/if}
   </div>
 </section>
 
@@ -371,7 +387,7 @@
 
   .action-row {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     gap: 0.45rem;
     padding-top: 0.1rem;
   }
@@ -403,9 +419,7 @@
     border: 1px solid oklch(from var(--color-accent) l c h / 45%);
     background: var(--color-accent);
     color: var(--color-accent-ink);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-wrap: balance;
 
     &:hover {
       background: var(--color-accent-strong);
