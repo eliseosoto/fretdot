@@ -38,3 +38,9 @@ From GitHub, open **Actions → Update Screenshots → Run workflow** on any bra
 ## Releases
 
 Versioning and changelogs are automated via Conventional Commits and Release Please. Every push to `main` deploys to GitHub Pages.
+
+## License
+
+Fretdot is licensed under the [Apache License 2.0](./LICENSE) (Copyright 2026 Eliseo Soto).
+
+Bundled font assets (`@fontsource/inter` and `@fontsource/jetbrains-mono`) are licensed under the SIL Open Font License 1.1.
