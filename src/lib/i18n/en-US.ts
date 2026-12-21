@@ -119,14 +119,6 @@ export const enUS = {
     streak: (count) => `×${formatInteger(count, 'en-US')}`,
     playTargetLabel: 'Play target note',
     skip: 'Skip',
-    focusChapter: (title) => `Focus: ${title}`,
-    focusWeakSpots: (count) =>
-      selectPlural(count, 'en-US', {
-        one: 'Focus: 1 weak spot',
-        other: `Focus: ${formatInteger(count, 'en-US')} weak spots`,
-      }),
-    clearFocusLabel: 'Clear focus filter',
-    clearFocus: 'Clear',
   },
   picker: {
     groupLabel: 'Choose note name',
@@ -168,6 +160,12 @@ export const enUS = {
       `Drill weak spots (${formatInteger(count, 'en-US')})`,
     noWeakSpotsHint: 'Practice a few notes in Free Play to surface weak spots.',
     chaptersTitle: 'Fretboard path',
+    sessionFocusGroupLabel: 'Session skill focus',
+    sessionFocusLabels: {
+      both: 'Both',
+      'find-fret': 'Find',
+      'name-note': 'Name',
+    },
     chapterOrder: (order) => String(order).padStart(2, '0'),
     chapterStatusLabels: {
       locked: 'Locked',
@@ -180,8 +178,10 @@ export const enUS = {
       `${formatInteger(familiar, 'en-US')}/${formatInteger(total, 'en-US')}`,
     inspectOnMap: 'Map',
     showingOnMap: 'On map',
+    openLesson: 'Lesson',
+    testOut: 'Test out',
     practiceChapter: 'Practice',
-    lockedHint: 'Complete previous chapter to unlock',
+    lockedHint: 'Pass test-out (80%) or finish previous chapter',
     heatmapModeGroupLabel: 'Heatmap skill filter',
     heatmapModeLabels: {
       combined: 'Combined',
@@ -208,42 +208,115 @@ export const enUS = {
         one: '1 review',
         other: `${formatInteger(count, 'en-US')} reviews`,
       }),
+    lessonSectionLabel: 'Chapter micro-lesson',
+    lessonHighlightLegendLabel: 'Highlight roles',
+    lessonRoles: {
+      anchor: 'Anchor',
+      octave: 'Octave',
+      target: 'Target',
+    },
+    lessonInteractiveHint: 'Tap any fret on the neck to hear it',
+    startSession: 'Start session',
+    backToPath: 'Back',
+    sessionSectionLabel: 'Guided session',
+    sessionExit: 'End',
+    sessionExitLabel: 'End guided session',
+    weakSpotsSessionTitle: 'Weak-spot drill',
+    testOutSessionTitle: (chapterTitle) => `Test out: ${chapterTitle}`,
+    testOutThresholdHint: '80% accuracy to unlock',
+    blockLabel: (current, total, modeLabel) =>
+      `Block ${formatInteger(current, 'en-US')}/${formatInteger(total, 'en-US')} · ${modeLabel}`,
+    promptProgress: (completed, total) =>
+      `${formatInteger(completed, 'en-US')}/${formatInteger(total, 'en-US')}`,
+    promptProgressLabel: (completed, total) =>
+      selectPlural(total, 'en-US', {
+        one: `${formatInteger(completed, 'en-US')} of 1 prompt done`,
+        other: `${formatInteger(completed, 'en-US')} of ${formatInteger(total, 'en-US')} prompts done`,
+      }),
+    sweepLabel: (noteLabel) => `Find ${noteLabel} across all 6 strings`,
+    sweepProgressLabel: (done, total) =>
+      selectPlural(total, 'en-US', {
+        one: `${formatInteger(done, 'en-US')} of 1 string done`,
+        other: `${formatInteger(done, 'en-US')} of ${formatInteger(total, 'en-US')} strings done`,
+      }),
+    blockTransitionTitle: (completedBlock) =>
+      `Block ${formatInteger(completedBlock, 'en-US')} complete`,
+    blockTransitionNext: (modeLabel) => `Next up: ${modeLabel}`,
+    blockTransitionCount: (count) =>
+      selectPlural(count, 'en-US', {
+        one: '1 prompt remaining',
+        other: `${formatInteger(count, 'en-US')} prompts remaining`,
+      }),
+    blockTransitionContinue: 'Continue',
+    summarySectionLabel: 'Session summary',
+    summaryCompleteTitle: 'Session complete',
+    summaryWeakSpotsTitle: 'Weak-spot drill complete',
+    summaryTestOutPassedTitle: 'Chapter unlocked!',
+    summaryTestOutFailedTitle: 'Not unlocked yet',
+    summaryTestOutPassedBadge: 'Passed',
+    summaryTestOutFailedBadge: 'Needs 80%',
+    summaryScoreLabel: 'Score',
+    summaryUnlockedTitle: 'Unlocked chapters',
+    summaryLevelUpsTitle: 'Mastery progress',
+    summaryWeakestTitle: 'Review next',
+    summaryNextChapter: (title) => `Next: ${title}`,
+    summaryPracticeAgain: 'Practice again',
+    summaryRetryTestOut: 'Retry test-out',
+    summaryBackToLearn: 'Back to Learn',
     chapters: {
       'open-landmarks': {
         title: 'Open Strings & Landmarks',
         subtitle: 'Natural anchors at frets 0, 5, 7, and 12',
+        takeaway:
+          'Lock in E–A–D–G–B–E open, fret 12 octaves, and the frets 5 & 7 tuning anchors (skipping F# on string 2 fret 7) so every new note sits near a landmark.',
       },
       'string-6-naturals': {
         title: 'Low E String (6th)',
         subtitle: 'Natural notes and E–F / B–C half steps',
+        takeaway:
+          'Most natural notes sit a whole step (2 frets) apart. Only E–F (frets 0–1) and B–C (frets 7–8) are half steps right next to each other.',
       },
       'string-5-naturals': {
         title: 'A String (5th)',
         subtitle: 'Barre-chord roots across frets 0–12',
+        takeaway:
+          'Memorize the B–C half step at frets 2–3 and E–F at frets 7–8 — these anchor your 5th-string barre chords and scale roots up the whole neck.',
       },
       'string-4-octaves': {
         title: 'D String (4th) via Octaves',
         subtitle: '+2 strings, +2 frets from the 6th string',
+        takeaway:
+          'Every note on the 4th string mirrors the 6th string two frets higher. Spot G at 6:3 and drop straight to G at 4:5 without counting frets.',
       },
       'string-3-octaves': {
         title: 'G String (3rd) via Octaves',
         subtitle: '+2 strings, +2 frets from the 5th string',
+        takeaway:
+          'The same +2 strings, +2 frets octave shape maps the 5th string onto the 3rd string. Use C at 5:3 → 3:5 and D at 5:5 → 3:7 as instant bridges.',
       },
       'strings-2-1-naturals': {
         title: 'B & High E Strings (2nd & 1st)',
         subtitle: 'G–B tuning shift and E-string mirror',
+        takeaway:
+          'Octave shapes that cross the G–B pair shift +3 frets instead of +2 (4th → 2nd, 3rd → 1st) because G–B is a major third. String 1 mirrors string 6 fret-for-fret.',
       },
       'full-neck-naturals': {
         title: 'Full-Neck Naturals',
         subtitle: 'One note everywhere across all 6 strings',
+        takeaway:
+          'Find one target letter on every string from 6th down to 1st without lingering on chromatic walks. This builds true cross-string neck vision.',
       },
       'bass-accidentals': {
         title: 'Sharps & Flats (Strings 6–4)',
         subtitle: 'Enharmonic accidentals on the bass strings',
+        takeaway:
+          'Read each fret between naturals from both directions (e.g., G# above G and A♭ below A) so key signatures and chord charts feel equally natural.',
       },
       'full-chromatic': {
         title: 'Full Chromatic Mastery',
         subtitle: 'All 12 pitch classes across frets 0–12',
+        takeaway:
+          'Connect naturals, sharps, and flats across all 78 positions with fast, calm recall in both Find and Name directions.',
       },
     },
   },

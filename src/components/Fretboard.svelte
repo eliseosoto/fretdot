@@ -11,12 +11,17 @@
   import type { CellMastery } from '$lib/progress';
   import { i18n } from '../state/i18n.svelte';
 
-  export type MarkerTone = 'accent' | 'target' | 'correct' | 'wrong';
+  export type MarkerTone =
+    'accent' | 'target' | 'correct' | 'wrong' | 'octave' | 'preview';
 
   export interface FretMarker {
     readonly position: FretPosition;
     readonly label?: string;
     readonly tone: MarkerTone;
+    /** Extra screen-reader context appended to the cell label (e.g. note and role). */
+    readonly ariaLabel?: string;
+    /** Whether the marker represents a pressed/selected state. Defaults to true. */
+    readonly pressed?: boolean;
   }
 
   export interface FretRange {
@@ -322,10 +327,14 @@
         data-dimmed={heatCell
           ? isPositionDimmed(stringNumber, fret)
           : undefined}
-        aria-label={cellLabel(stringNumber, fret, heatCell)}
+        aria-label={marker?.ariaLabel
+          ? `${cellLabel(stringNumber, fret, heatCell)}, ${marker.ariaLabel}`
+          : cellLabel(stringNumber, fret, heatCell)}
         aria-pressed={heatCell
           ? isPositionSelected(stringNumber, fret)
-          : Boolean(marker)}
+          : marker
+            ? (marker.pressed ?? true)
+            : false}
         disabled={!isCellInteractive(stringNumber, fret)}
         tabindex={rovingTarget &&
         rovingTarget.stringNumber === stringNumber &&
@@ -682,6 +691,21 @@
       box-shadow:
         0 0 0 3px oklch(from var(--color-danger) l c h / 28%),
         0 3px 10px oklch(0% 0 0 / 55%);
+    }
+
+    &[data-tone='octave'] {
+      background: var(--color-tier-fluent);
+      color: oklch(16% 0.02 215);
+      box-shadow:
+        0 0 0 3px oklch(from var(--color-tier-fluent) l c h / 26%),
+        0 3px 10px oklch(0% 0 0 / 55%);
+    }
+
+    &[data-tone='preview'] {
+      background: var(--color-surface-elevated);
+      color: var(--color-text);
+      border: 1.5px solid var(--color-accent);
+      box-shadow: 0 3px 10px oklch(0% 0 0 / 55%);
     }
   }
 

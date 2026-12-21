@@ -189,11 +189,14 @@ test('displays Learn path and mastery heatmap, scopes chapters, drills weak spot
 
   await expect(page).toHaveScreenshot('learn-heatmap.png', { fullPage: true });
 
-  await page.getByRole('button', { name: 'Name', exact: true }).click();
+  const heatmapFilterGroup = page.getByRole('group', {
+    name: 'Heatmap skill filter',
+  });
+  await heatmapFilterGroup.getByRole('button', { name: 'Name' }).click();
   await expect(
     page.getByRole('button', { name: 'String 6, fret 3, Unseen' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Combined', exact: true }).click();
+  await heatmapFilterGroup.getByRole('button', { name: 'Combined' }).click();
 
   if (isMobile) {
     await page.getByRole('button', { name: 'Path' }).click();
@@ -217,34 +220,76 @@ test('displays Learn path and mastery heatmap, scopes chapters, drills weak spot
     await page.getByRole('button', { name: 'Path' }).click();
   }
 
-  // Launching Practice on Chapter 01 sets an ephemeral focus banner without overwriting prefs.
+  // First Practice click on Chapter 01 opens Micro-Lesson without mutating prefs.
   const prefsBefore = await page.evaluate(() =>
     window.localStorage.getItem('fretdot:prefs:v1'),
   );
   await firstChapter
     .getByRole('button', { name: 'Practice', exact: true })
     .click();
-  await expect(page.getByText('Focus: Open Strings & Landmarks')).toBeVisible();
-  const prefsAfterChapter = await page.evaluate(() =>
-    window.localStorage.getItem('fretdot:prefs:v1'),
+  await expect(
+    page.getByRole('region', { name: 'Chapter micro-lesson' }),
+  ).toBeVisible();
+
+  const lessonOverflowX = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth >
+      document.documentElement.clientWidth,
   );
-  expect(prefsAfterChapter).toBe(prefsBefore);
-  await page.getByRole('button', { name: 'Clear focus filter' }).click();
+  expect(lessonOverflowX).toBe(false);
+  expect(
+    await page.evaluate(() => window.localStorage.getItem('fretdot:prefs:v1')),
+  ).toBe(prefsBefore);
 
-  await page.getByRole('button', { name: 'Learn' }).click();
-  if (isMobile) {
-    await page.getByRole('button', { name: 'Path' }).click();
-  }
+  await expect(page).toHaveScreenshot('learn-lesson.png', { fullPage: true });
 
-  // Drill weak spots transitions back to Free Play Find mode.
-  await page.getByRole('button', { name: /Drill weak spots/ }).click();
-  await expect(page.getByRole('button', { name: 'Free Play' })).toHaveAttribute(
+  // Interactive preview board updates preview chip.
+  await page.getByRole('button', { name: 'String 6, fret 5' }).click();
+  const lessonRegion = page.getByRole('region', {
+    name: 'Chapter micro-lesson',
+  });
+  await expect(lessonRegion).toContainText('A');
+  await expect(lessonRegion).toContainText('6th string · Fret 5');
+
+  // Start guided session inside Learn tab without mutating prefs.
+  await page.getByRole('button', { name: 'Start session' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Guided session' }),
+  ).toBeVisible();
+  await expect(page.getByText('Block 1/2 · Find')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Learn' })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
+  expect(
+    await page.evaluate(() => window.localStorage.getItem('fretdot:prefs:v1')),
+  ).toBe(prefsBefore);
+
+  const sessionOverflow = await page.evaluate(() => ({
+    x:
+      document.documentElement.scrollWidth >
+      document.documentElement.clientWidth,
+    y: document.documentElement.scrollHeight > window.innerHeight,
+  }));
+  expect(sessionOverflow).toEqual({ x: false, y: false });
+
+  await expect(page).toHaveScreenshot('learn-session.png', { fullPage: true });
+
+  await page.getByRole('button', { name: 'End guided session' }).click();
   await expect(
-    page.getByRole('region', { name: 'Practice prompt' }),
+    page.getByRole('region', { name: 'Fretboard path' }),
   ).toBeVisible();
+
+  // Drill weak spots starts a guided weak-spot session inside Learn.
+  await page.getByRole('button', { name: /Drill weak spots/ }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Weak-spot drill' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Learn' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: 'End guided session' }).click();
 
   // Two-step Reset progress clears stored history across reload.
   await page.getByRole('button', { name: 'Settings' }).click();
@@ -262,6 +307,170 @@ test('displays Learn path and mastery heatmap, scopes chapters, drills weak spot
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
+});
+
+test('passes Chapter 2 Test-Out, shows summary card, and persists unlocked chapters across reload', async ({
+  page,
+}) => {
+  const string6NaturalFrets: Record<string, number> = {
+    E: 0,
+    F: 1,
+    G: 3,
+    A: 5,
+    B: 7,
+    C: 8,
+    D: 10,
+  };
+  const string6NoteByFret: Record<number, string> = {
+    0: 'E',
+    1: 'F',
+    3: 'G',
+    5: 'A',
+    7: 'B',
+    8: 'C',
+    10: 'D',
+    12: 'E',
+  };
+
+  await page.addInitScript(() => {
+    Math.random = () => 0.15;
+  });
+
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.evaluate(() => document.fonts.ready);
+
+  await page.getByRole('button', { name: 'Learn' }).click();
+  await page.evaluate(() => {
+    let t = 1000;
+    (
+      window as unknown as { __advancePerf: (ms: number) => void }
+    ).__advancePerf = (ms: number) => {
+      t += ms;
+    };
+    performance.now = () => t;
+  });
+
+  const chapters = page
+    .getByRole('region', { name: 'Fretboard path' })
+    .getByRole('listitem');
+  await chapters.nth(1).getByRole('button', { name: 'Test out' }).click();
+
+  const banner = page.getByRole('region', { name: 'Guided session' });
+  const promptRegion = page.getByRole('region', { name: 'Practice prompt' });
+  await expect(banner).toContainText('Block 1/2 · Find');
+
+  const advancePerf = async (ms: number) => {
+    await page.evaluate((delta) => {
+      (
+        window as unknown as { __advancePerf: (value: number) => void }
+      ).__advancePerf(delta);
+    }, ms);
+  };
+
+  const answerFindPrompt = async (deliberateMiss: boolean) => {
+    const text = (await promptRegion.textContent()) ?? '';
+    const match = /Find ([A-G]) on the 6th string/.exec(text);
+    if (!match) {
+      throw new Error(`Unexpected Find prompt: ${text}`);
+    }
+    const targetFret = string6NaturalFrets[match[1]!]!;
+    const buttonName =
+      targetFret === 0 ? 'String 6, open' : `String 6, fret ${targetFret}`;
+    await advancePerf(1200);
+    if (deliberateMiss) {
+      const wrongFret = targetFret === 1 ? 2 : 1;
+      await page
+        .getByRole('button', {
+          name: `String 6, fret ${wrongFret}`,
+          exact: true,
+        })
+        .click();
+    }
+    await page.getByRole('button', { name: buttonName, exact: true }).click();
+  };
+
+  const answerNamePrompt = async () => {
+    const text = (await promptRegion.textContent()) ?? '';
+    const match = /Name note: 6th string · (Open|Fret (\d+))/.exec(text);
+    if (!match) {
+      throw new Error(`Unexpected Name prompt: ${text}`);
+    }
+    const fret = match[2] ? Number(match[2]) : 0;
+    const noteLabel = string6NoteByFret[fret]!;
+    await advancePerf(1200);
+    await page.getByRole('button', { name: noteLabel, exact: true }).click();
+  };
+
+  for (let i = 0; i < 5; i += 1) {
+    await answerFindPrompt(i === 0);
+    await expect(
+      banner.getByText(`${i + 1}/10`, { exact: true }),
+    ).toBeVisible();
+  }
+
+  const continueBtn = page.getByRole('button', { name: 'Continue' });
+  await expect(continueBtn).toBeVisible();
+  await expect(continueBtn).toBeFocused();
+  await continueBtn.click();
+  await expect(continueBtn).toBeHidden();
+  await expect(banner).toContainText('Block 2/2 · Name');
+  await expect(
+    page.getByRole('region', { name: 'Practice prompt' }),
+  ).toContainText('Name note');
+
+  const nameSessionOverflow = await page.evaluate(() => ({
+    x:
+      document.documentElement.scrollWidth >
+      document.documentElement.clientWidth,
+    y: document.documentElement.scrollHeight > window.innerHeight,
+  }));
+  expect(nameSessionOverflow).toEqual({ x: false, y: false });
+
+  for (let i = 0; i < 5; i += 1) {
+    await answerNamePrompt();
+    if (i < 4) {
+      await expect(
+        banner.getByText(`${i + 6}/10`, { exact: true }),
+      ).toBeVisible();
+    }
+  }
+
+  const summary = page.getByRole('region', { name: 'Session summary' });
+  await expect(
+    summary.getByRole('heading', { name: 'Chapter unlocked!' }),
+  ).toBeVisible();
+  await expect(summary).toContainText('Passed');
+  await expect(summary).toContainText('9/10');
+  await expect(summary).toContainText('90%');
+  await expect(summary).toContainText('1.2 s');
+  await expect(
+    summary.getByRole('button', { name: 'Next: A String (5th)' }),
+  ).toBeVisible();
+
+  const summaryOverflowX = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth >
+      document.documentElement.clientWidth,
+  );
+  expect(summaryOverflowX).toBe(false);
+
+  await expect(page).toHaveScreenshot('learn-summary.png', { fullPage: true });
+
+  await summary.getByRole('button', { name: 'Back to Learn' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Fretboard path' }),
+  ).toBeFocused();
+  const statusOf = (index: number) =>
+    chapters.nth(index).locator('.status-badge');
+  await expect(statusOf(1)).toHaveAttribute('data-status', 'familiar');
+  await expect(statusOf(2)).toHaveAttribute('data-status', 'available');
+
+  await page.reload();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.getByRole('button', { name: 'Learn' }).click();
+  await expect(statusOf(1)).toHaveAttribute('data-status', 'familiar');
+  await expect(statusOf(2)).toHaveAttribute('data-status', 'available');
 });
 
 test('keeps Learn heatmap sticky and viewport-capped on short desktop screens', async ({
@@ -292,9 +501,13 @@ test('keeps Learn heatmap sticky and viewport-capped on short desktop screens', 
 test.describe('Learn es-MX layout', () => {
   test.use({ locale: 'es-MX' });
 
-  test('renders Aprender and Mapa cleanly without horizontal overflow', async ({
+  test('renders Aprender, Mapa, Lección, and Sesión guiada cleanly without overflow', async ({
     page,
   }, testInfo) => {
+    // Deterministic prompts so the overflow check sees the same copy each run.
+    await page.addInitScript(() => {
+      Math.random = () => 0.05;
+    });
     await page.goto('/');
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.evaluate(() => document.fonts.ready);
@@ -311,7 +524,8 @@ test.describe('Learn es-MX layout', () => {
     );
     expect(pathOverflowX).toBe(false);
 
-    if (testInfo.project.name === 'mobile-portrait') {
+    const isMobile = testInfo.project.name === 'mobile-portrait';
+    if (isMobile) {
       await page
         .getByRole('button', { name: 'Mapa', exact: true })
         .first()
@@ -324,5 +538,40 @@ test.describe('Learn es-MX layout', () => {
         document.documentElement.clientWidth,
     );
     expect(mapOverflowX).toBe(false);
+
+    if (isMobile) {
+      await page.getByRole('button', { name: 'Camino' }).click();
+    }
+
+    const firstChapter = page
+      .getByRole('region', { name: 'Ruta del diapasón' })
+      .getByRole('listitem')
+      .first();
+    await firstChapter
+      .getByRole('button', { name: 'Lección', exact: true })
+      .click();
+    await expect(
+      page.getByRole('region', { name: 'Microlección del capítulo' }),
+    ).toBeVisible();
+
+    const lessonOverflowX = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+    );
+    expect(lessonOverflowX).toBe(false);
+
+    await page.getByRole('button', { name: 'Empezar práctica' }).click();
+    await expect(
+      page.getByRole('region', { name: 'Sesión guiada' }),
+    ).toBeVisible();
+
+    const sessionOverflow = await page.evaluate(() => ({
+      x:
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+      y: document.documentElement.scrollHeight > window.innerHeight,
+    }));
+    expect(sessionOverflow).toEqual({ x: false, y: false });
   });
 });

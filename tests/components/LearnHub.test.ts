@@ -28,7 +28,11 @@ describe('LearnHub', () => {
       chapters,
       weakSpotCount: 0,
       selectedChapterId: null,
+      sessionFocus: 'both',
+      onChangeSessionFocus: vi.fn(),
       onSelectChapterMap: vi.fn(),
+      onOpenLesson: vi.fn(),
+      onTestOutChapter: vi.fn(),
       onPracticeChapter: vi.fn(),
       onDrillWeakSpots: vi.fn(),
     });
@@ -40,6 +44,19 @@ describe('LearnHub', () => {
       screen.getByRole('button', { name: 'Drill weak spots' }),
     ).toBeDisabled();
 
+    const focusGroup = screen.getByRole('group', {
+      name: 'Session skill focus',
+    });
+    expect(
+      within(focusGroup).getByRole('button', { name: 'Both' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      within(focusGroup).getByRole('button', { name: 'Find' }),
+    ).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      within(focusGroup).getByRole('button', { name: 'Name' }),
+    ).toHaveAttribute('aria-pressed', 'false');
+
     const list = screen.getByRole('list');
     expect(within(list).getAllByRole('listitem')).toHaveLength(9);
     expect(
@@ -50,8 +67,11 @@ describe('LearnHub', () => {
     ).toBeInTheDocument();
   });
 
-  it('wires Map toggle, Practice chapter, and Drill weak spots callbacks', async () => {
+  it('wires session focus, Lesson, Test out, Map toggle, Practice, and Drill weak spots callbacks', async () => {
+    const onChangeSessionFocus = vi.fn();
     const onSelectChapterMap = vi.fn();
+    const onOpenLesson = vi.fn();
+    const onTestOutChapter = vi.fn();
     const onPracticeChapter = vi.fn();
     const onDrillWeakSpots = vi.fn();
     const chapters = getTrackProgress(createEmptyProgressState(), 0);
@@ -70,7 +90,11 @@ describe('LearnHub', () => {
       chapters,
       weakSpotCount: 4,
       selectedChapterId: null,
+      sessionFocus: 'both',
+      onChangeSessionFocus,
       onSelectChapterMap,
+      onOpenLesson,
+      onTestOutChapter,
       onPracticeChapter,
       onDrillWeakSpots,
     });
@@ -78,6 +102,14 @@ describe('LearnHub', () => {
     expect(screen.getByText('6/78 frets')).toBeInTheDocument();
     expect(screen.getByText('75%')).toBeInTheDocument();
     expect(screen.getByText('2.1 s')).toBeInTheDocument();
+
+    const focusGroup = screen.getByRole('group', {
+      name: 'Session skill focus',
+    });
+    await fireEvent.click(
+      within(focusGroup).getByRole('button', { name: 'Find' }),
+    );
+    expect(onChangeSessionFocus).toHaveBeenCalledWith('find-fret');
 
     await fireEvent.click(
       screen.getByRole('button', { name: 'Drill weak spots (4)' }),
@@ -93,17 +125,32 @@ describe('LearnHub', () => {
     );
 
     await fireEvent.click(
+      within(firstCard).getByRole('button', { name: 'Lesson' }),
+    );
+    expect(onOpenLesson).toHaveBeenCalledWith(
+      DEFAULT_CURRICULUM_TRACK.chapters[0],
+    );
+
+    await fireEvent.click(
       within(firstCard).getByRole('button', { name: 'Practice' }),
     );
     expect(onPracticeChapter).toHaveBeenCalledWith(
       DEFAULT_CURRICULUM_TRACK.chapters[0],
     );
 
-    // Second chapter is locked initially.
+    // Second chapter is locked initially and offers an enabled Test out button.
     const secondCard = screen.getAllByRole('listitem')[1]!;
     expect(
-      within(secondCard).getByRole('button', { name: 'Practice' }),
-    ).toBeDisabled();
+      within(secondCard).queryByRole('button', { name: 'Practice' }),
+    ).not.toBeInTheDocument();
+    const testOutBtn = within(secondCard).getByRole('button', {
+      name: 'Test out',
+    });
+    expect(testOutBtn).toBeEnabled();
+    await fireEvent.click(testOutBtn);
+    expect(onTestOutChapter).toHaveBeenCalledWith(
+      DEFAULT_CURRICULUM_TRACK.chapters[1],
+    );
 
     // Selecting first chapter toggles its Map button to "On map" and clears on click.
     await rerender({

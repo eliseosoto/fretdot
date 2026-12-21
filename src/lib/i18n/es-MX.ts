@@ -112,14 +112,6 @@ export const esMX = {
     streak: (count) => `×${formatInteger(count, 'es-MX')}`,
     playTargetLabel: 'Escuchar nota objetivo',
     skip: 'Saltar',
-    focusChapter: (title) => `Enfoque: ${title}`,
-    focusWeakSpots: (count) =>
-      selectPlural(count, 'es-MX', {
-        one: 'Enfoque: 1 punto débil',
-        other: `Enfoque: ${formatInteger(count, 'es-MX')} puntos débiles`,
-      }),
-    clearFocusLabel: 'Quitar filtro de enfoque',
-    clearFocus: 'Quitar',
   },
   picker: {
     groupLabel: 'Elige el nombre de la nota',
@@ -162,6 +154,12 @@ export const esMX = {
     noWeakSpotsHint:
       'Practica algunas notas en Práctica libre para detectar puntos débiles.',
     chaptersTitle: 'Ruta del diapasón',
+    sessionFocusGroupLabel: 'Enfoque de la sesión',
+    sessionFocusLabels: {
+      both: 'Ambos',
+      'find-fret': 'Buscar',
+      'name-note': 'Nombrar',
+    },
     chapterOrder: (order) => String(order).padStart(2, '0'),
     chapterStatusLabels: {
       locked: 'Bloqueado',
@@ -174,8 +172,10 @@ export const esMX = {
       `${formatInteger(familiar, 'es-MX')}/${formatInteger(total, 'es-MX')}`,
     inspectOnMap: 'Mapa',
     showingOnMap: 'En mapa',
+    openLesson: 'Lección',
+    testOut: 'Evaluar',
     practiceChapter: 'Practicar',
-    lockedHint: 'Completa el capítulo anterior para desbloquear',
+    lockedHint: 'Aprueba la evaluación (80%) o completa el capítulo anterior',
     heatmapModeGroupLabel: 'Filtro de habilidad del mapa',
     heatmapModeLabels: {
       combined: 'Combinado',
@@ -202,42 +202,115 @@ export const esMX = {
         one: '1 repaso',
         other: `${formatInteger(count, 'es-MX')} repasos`,
       }),
+    lessonSectionLabel: 'Microlección del capítulo',
+    lessonHighlightLegendLabel: 'Tipos de referencia',
+    lessonRoles: {
+      anchor: 'Ancla',
+      octave: 'Octava',
+      target: 'Objetivo',
+    },
+    lessonInteractiveHint: 'Toca cualquier traste del diapasón para escucharlo',
+    startSession: 'Empezar práctica',
+    backToPath: 'Volver',
+    sessionSectionLabel: 'Sesión guiada',
+    sessionExit: 'Salir',
+    sessionExitLabel: 'Salir de la sesión guiada',
+    weakSpotsSessionTitle: 'Práctica de puntos débiles',
+    testOutSessionTitle: (chapterTitle) => `Evaluación: ${chapterTitle}`,
+    testOutThresholdHint: '80% de precisión para desbloquear',
+    blockLabel: (current, total, modeLabel) =>
+      `Bloque ${formatInteger(current, 'es-MX')}/${formatInteger(total, 'es-MX')} · ${modeLabel}`,
+    promptProgress: (completed, total) =>
+      `${formatInteger(completed, 'es-MX')}/${formatInteger(total, 'es-MX')}`,
+    promptProgressLabel: (completed, total) =>
+      selectPlural(total, 'es-MX', {
+        one: `${formatInteger(completed, 'es-MX')} de 1 pregunta completada`,
+        other: `${formatInteger(completed, 'es-MX')} de ${formatInteger(total, 'es-MX')} preguntas completadas`,
+      }),
+    sweepLabel: (noteLabel) => `Encuentra ${noteLabel} en las 6 cuerdas`,
+    sweepProgressLabel: (done, total) =>
+      selectPlural(total, 'es-MX', {
+        one: `${formatInteger(done, 'es-MX')} de 1 cuerda lista`,
+        other: `${formatInteger(done, 'es-MX')} de ${formatInteger(total, 'es-MX')} cuerdas listas`,
+      }),
+    blockTransitionTitle: (completedBlock) =>
+      `Bloque ${formatInteger(completedBlock, 'es-MX')} completado`,
+    blockTransitionNext: (modeLabel) => `Siguiente: ${modeLabel}`,
+    blockTransitionCount: (count) =>
+      selectPlural(count, 'es-MX', {
+        one: '1 pregunta restante',
+        other: `${formatInteger(count, 'es-MX')} preguntas restantes`,
+      }),
+    blockTransitionContinue: 'Continuar',
+    summarySectionLabel: 'Resumen de la sesión',
+    summaryCompleteTitle: 'Sesión completada',
+    summaryWeakSpotsTitle: 'Práctica de puntos débiles completada',
+    summaryTestOutPassedTitle: '¡Capítulo desbloqueado!',
+    summaryTestOutFailedTitle: 'Aún sin desbloquear',
+    summaryTestOutPassedBadge: 'Aprobado',
+    summaryTestOutFailedBadge: 'Requiere 80%',
+    summaryScoreLabel: 'Puntaje',
+    summaryUnlockedTitle: 'Capítulos desbloqueados',
+    summaryLevelUpsTitle: 'Avance de dominio',
+    summaryWeakestTitle: 'Para repasar',
+    summaryNextChapter: (title) => `Siguiente: ${title}`,
+    summaryPracticeAgain: 'Practicar de nuevo',
+    summaryRetryTestOut: 'Reintentar evaluación',
+    summaryBackToLearn: 'Regresar a Aprender',
     chapters: {
       'open-landmarks': {
         title: 'Al aire y referencias',
         subtitle: 'Anclas naturales en los trastes 0, 5, 7 y 12',
+        takeaway:
+          'Fija E–A–D–G–B–E al aire, las octavas del traste 12 y las anclas de los trastes 5 y 7 (sin F# en la cuerda 2, traste 7) para ubicar cada nota cerca de una referencia.',
       },
       'string-6-naturals': {
         title: 'Cuerda 6 (E grave)',
         subtitle: 'Notas naturales y medios tonos E–F / B–C',
+        takeaway:
+          'La mayoría de las notas naturales están a un tono (2 trastes). Solo E–F (trastes 0–1) y B–C (trastes 7–8) están a medio tono, en trastes contiguos.',
       },
       'string-5-naturals': {
         title: 'Cuerda 5 (A)',
         subtitle: 'Raíces de cejilla en los trastes 0–12',
+        takeaway:
+          'Memoriza los medios tonos B–C (trastes 2–3) y E–F (trastes 7–8): guían tus acordes con cejilla y raíces de escalas en la cuerda 5.',
       },
       'string-4-octaves': {
         title: 'Cuerda 4 (D) con octavas',
         subtitle: '+2 cuerdas, +2 trastes desde la cuerda 6',
+        takeaway:
+          'Cada nota de la cuerda 4 refleja a la cuerda 6 dos trastes más arriba. Ubica G en 6:3 y salta directo a G en 4:5 sin contar trastes.',
       },
       'string-3-octaves': {
         title: 'Cuerda 3 (G) con octavas',
         subtitle: '+2 cuerdas, +2 trastes desde la cuerda 5',
+        takeaway:
+          'La misma forma (+2 cuerdas, +2 trastes) lleva de la cuerda 5 a la cuerda 3. Usa C en 5:3 → 3:5 y D en 5:5 → 3:7 como puentes rápidos.',
       },
       'strings-2-1-naturals': {
         title: 'Cuerdas 2 y 1 (B y E)',
         subtitle: 'Salto de afinación G–B y espejo de la cuerda 6',
+        takeaway:
+          'Las octavas que cruzan el par G–B suben +3 trastes en vez de +2 (cuerda 4 → 2, cuerda 3 → 1) porque G–B es una tercera mayor. La cuerda 1 repite exactamente la cuerda 6.',
       },
       'full-neck-naturals': {
         title: 'Naturales en todo el diapasón',
         subtitle: 'Una nota en las 6 cuerdas',
+        takeaway:
+          'Encuentra una sola nota en cada cuerda de la 6 a la 1 sin recorrer trastes cromáticamente para desarrollar visión real del diapasón.',
       },
       'bass-accidentals': {
         title: 'Sostenidos y bemoles (6–4)',
         subtitle: 'Alteraciones enarmónicas en cuerdas graves',
+        takeaway:
+          'Lee cada traste alterado desde ambos lados (p. ej., G# sobre G y A♭ bajo A) para reconocer armaduras y cifrados sin dudar.',
       },
       'full-chromatic': {
         title: 'Dominio cromático completo',
         subtitle: 'Las 12 notas en los trastes 0–12',
+        takeaway:
+          'Conecta naturales, sostenidos y bemoles en las 78 posiciones con respuesta rápida y segura tanto en Buscar como en Nombrar.',
       },
     },
   },
