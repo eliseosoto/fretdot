@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.3.0...fretdot-v0.4.0) (2026-12-21)
+
+
+### Features
+
+* **ui:** obsidian tactile fretboard with wound strings, shadows, and progressive frets ([#10](https://github.com/eliseosoto/fretdot/issues/10)) ([2f349ea](https://github.com/eliseosoto/fretdot/commit/2f349eaaaec5af2ca92b2158affc72dc013aeef4))
+
 ## [0.3.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.2.0...fretdot-v0.3.0) (2026-12-21)
 
 
