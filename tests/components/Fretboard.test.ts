@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import Fretboard from '../../src/components/Fretboard.svelte';
+import { getFretRowWeights } from '$lib/music';
 
 describe('Fretboard', () => {
   it('renders 78 interactive buttons for 6 strings across frets 0-12', () => {
@@ -159,16 +160,44 @@ describe('Fretboard', () => {
     expect(onSelect).toHaveBeenCalledWith({ stringNumber: 5, fret: 2 });
   });
 
-  it('applies progressive fret-row track weights and renders 12 fret wires', () => {
-    const { container } = render(Fretboard);
-    const fretboard = screen.getByRole('group', { name: 'Guitar fretboard' });
-    const rawTracks = fretboard.style.getPropertyValue('--fret-tracks').trim();
-    const weights = [...rawTracks.matchAll(/minmax\(0,\s*([\d.]+)fr\)/g)].map(
-      (match) => Number(match[1]),
-    );
+  it.each([1, 5, 12, 15, 12.5])(
+    'emits one decreasing fr track per rendered fret row (maxFret=%s)',
+    (maxFret) => {
+      const { container } = render(Fretboard, { maxFret });
+      const expectedRows = Number.isInteger(maxFret) ? maxFret : 12;
+      const fretboard = screen.getByRole('group', { name: 'Guitar fretboard' });
+      const rawTracks = fretboard.style
+        .getPropertyValue('--fret-tracks')
+        .trim();
+      const weights = [
+        ...rawTracks.matchAll(
+          /minmax\(var\(--fret-min-track\),\s*([\d.]+)fr\)/g,
+        ),
+      ].map((match) => Number(match[1]));
 
-    expect(weights).toHaveLength(12);
-    expect(weights[0]).toBeGreaterThan(weights[11] ?? Infinity);
-    expect(container.querySelectorAll('.fret-wire')).toHaveLength(12);
+      expect(weights).toEqual([...getFretRowWeights(expectedRows)]);
+      expect(container.querySelectorAll('.fret-row')).toHaveLength(
+        expectedRows,
+      );
+      expect(container.querySelectorAll('.fret-wire')).toHaveLength(
+        expectedRows,
+      );
+      expect(container.querySelectorAll('.rail .fret-num')).toHaveLength(
+        expectedRows + 1,
+      );
+      expect(container.querySelectorAll('.side-rail .side-slot')).toHaveLength(
+        expectedRows,
+      );
+      weights.slice(1).forEach((weight, index) => {
+        expect(weight).toBeLessThan(weights[index] ?? 0);
+      });
+    },
+  );
+
+  it('renders side-rail ticks matching the inlay frets', () => {
+    const { container } = render(Fretboard);
+    // 4 single inlays (3, 5, 7, 9) + a double at 12.
+    expect(container.querySelectorAll('.side-tick')).toHaveLength(6);
+    expect(container.querySelectorAll('.inlay')).toHaveLength(6);
   });
 });

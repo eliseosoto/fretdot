@@ -90,11 +90,17 @@ test('keeps fretboard usable on landscape mobile viewports in Name mode', async 
   await page.evaluate(() => document.fonts.ready);
   await page.getByRole('button', { name: 'Name' }).click();
 
-  const rowHeight = await page
+  // Frets taper toward the body, so guard the smallest (highest) fret, and
+  // check that the taper is monotonic.
+  const rowHeights = await page
     .locator('.fret-row')
-    .first()
-    .evaluate((el) => el.getBoundingClientRect().height);
-  expect(rowHeight).toBeGreaterThanOrEqual(28);
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+  expect(rowHeights).toHaveLength(12);
+  expect(Math.min(...rowHeights)).toBeGreaterThanOrEqual(24);
+  for (let i = 1; i < rowHeights.length; i += 1) {
+    expect(rowHeights[i]).toBeLessThanOrEqual((rowHeights[i - 1] ?? 0) + 0.5);
+  }
+  expect(rowHeights[0]).toBeGreaterThanOrEqual(28);
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
