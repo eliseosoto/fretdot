@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.2.0...fretdot-v0.3.0) (2026-12-21)
+
+
+### Features
+
+* **learn:** Milestone 7C — Guided sessions, micro-lessons, Test-Out, and summary ([#8](https://github.com/eliseosoto/fretdot/issues/8)) ([6ed97f0](https://github.com/eliseosoto/fretdot/commit/6ed97f075e7b1a6fa63db9468641e8db07bd5558))
+
 ## [0.2.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.1.0...fretdot-v0.2.0) (2026-12-20)
 
 
