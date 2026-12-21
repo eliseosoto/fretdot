@@ -1,6 +1,71 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { formatVersion } from '$lib/meta';
+import { getNoteAt, type GuitarStringNumber } from '$lib/music';
 import App from '../../src/App.svelte';
+
+const NATURAL_LABELS: Record<number, string> = {
+  0: 'C',
+  2: 'D',
+  4: 'E',
+  5: 'F',
+  7: 'G',
+  9: 'A',
+  11: 'B',
+};
+
+function findFretButtonName(targetLabel: string, stringNumber: number): string {
+  const s = stringNumber as GuitarStringNumber;
+  for (let fret = 0; fret <= 12; fret += 1) {
+    if (NATURAL_LABELS[getNoteAt(s, fret).pitchClass] === targetLabel) {
+      return fret === 0 ? `String ${s}, open` : `String ${s}, fret ${fret}`;
+    }
+  }
+  throw new Error(`No fret found for ${targetLabel} on string ${s}`);
+}
+
+async function answerGuidedPrompt(correct: boolean): Promise<void> {
+  const region = screen.getByRole('region', { name: 'Practice prompt' });
+  const text = region.textContent ?? '';
+  const findMatch = /Find ([A-G]) on the (\d)(?:st|nd|rd|th) string/.exec(text);
+  if (findMatch) {
+    const [, label, strRaw] = findMatch;
+    const s = Number(strRaw) as GuitarStringNumber;
+    if (correct) {
+      await fireEvent.click(
+        screen.getByRole('button', { name: findFretButtonName(label!, s) }),
+      );
+      return;
+    }
+    const wrongFret =
+      NATURAL_LABELS[getNoteAt(s, 1).pitchClass] === label ? 2 : 1;
+    await fireEvent.click(
+      screen.getByRole('button', { name: `String ${s}, fret ${wrongFret}` }),
+    );
+    await fireEvent.click(
+      screen.getByRole('button', { name: findFretButtonName(label!, s) }),
+    );
+    return;
+  }
+
+  const nameMatch =
+    /Name note: (\d)(?:st|nd|rd|th) string · (Open|Fret (\d+))/.exec(text);
+  if (nameMatch) {
+    const [, strRaw, , fretRaw] = nameMatch;
+    const s = Number(strRaw) as GuitarStringNumber;
+    const fret = fretRaw ? Number(fretRaw) : 0;
+    const targetLabel = NATURAL_LABELS[getNoteAt(s, fret).pitchClass]!;
+    if (correct) {
+      await fireEvent.click(screen.getByRole('button', { name: targetLabel }));
+      return;
+    }
+    const wrongLabel = targetLabel === 'C' ? 'D' : 'C';
+    await fireEvent.click(screen.getByRole('button', { name: wrongLabel }));
+    await fireEvent.click(screen.getByRole('button', { name: targetLabel }));
+    return;
+  }
+
+  throw new Error(`Unexpected prompt text: ${text}`);
+}
 
 describe('App', () => {
   it('renders Fretdot header, mode switcher, audio controls, and fretboard', () => {
@@ -351,7 +416,11 @@ describe('App', () => {
       ).toHaveTextContent('6th string · Fret 3');
 
       // Switching heatmap skill filter to Name shows this cell as Unseen (only Find practiced).
-      await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+      await fireEvent.click(
+        within(
+          screen.getByRole('group', { name: 'Heatmap skill filter' }),
+        ).getByRole('button', { name: 'Name' }),
+      );
       expect(
         screen.getByRole('button', { name: 'String 6, fret 3, Unseen' }),
       ).toBeInTheDocument();
@@ -433,7 +502,11 @@ describe('App', () => {
       );
 
       await fireEvent.click(learnTab);
-      await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+      await fireEvent.click(
+        within(
+          screen.getByRole('group', { name: 'Heatmap skill filter' }),
+        ).getByRole('button', { name: 'Name' }),
+      );
       // Summary card stays combined even when heatmap filter switches to Name.
       expect(
         screen.getByRole('region', { name: 'Fretboard mastery' }),
@@ -473,12 +546,12 @@ describe('App', () => {
     }
   });
 
-  it('keeps saved DrillConfig intact when launching Practice or Drill weak spots and clears focus cleanly', async () => {
+  it('opens micro-lesson on first Practice visit, persists seenLessonChapterIds, and runs guided session inside Learn without mutating prefs', async () => {
     const spy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
     try {
       render(App);
 
-      // Save custom preference: string 5, frets 2-6, sharp.
+      // Save custom preference: string 5, frets 2-6.
       await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
       for (const s of ['6', '4', '3', '2', '1']) {
         await fireEvent.click(
@@ -496,7 +569,6 @@ describe('App', () => {
       );
       const savedBefore = window.localStorage.getItem('fretdot:prefs:v1');
 
-      // Launch Chapter 1 Practice focus without mutating saved preferences.
       await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
       const ch1Card = screen
         .getByRole('region', { name: 'Fretboard path' })
@@ -505,28 +577,226 @@ describe('App', () => {
         ch1Card.querySelector('.practice-btn') as HTMLButtonElement,
       );
 
+      // First visit opens micro-lesson before starting the session.
       expect(
-        screen.getByText('Focus: Open Strings & Landmarks'),
+        screen.getByRole('region', { name: 'Chapter micro-lesson' }),
       ).toBeInTheDocument();
       expect(window.localStorage.getItem('fretdot:prefs:v1')).toBe(savedBefore);
-      // 17 deduplicated find-fret keys in Chapter 1 (0 and 12 merged): floor(0.05 * 17) = 0 -> 6th string open E.
-      expect(
-        screen.getByRole('region', { name: 'Practice prompt' }),
-      ).toHaveTextContent('Find E on the 6th string');
 
-      // Clear focus restores normal Free Play with saved custom string-5 frets 2-6.
       await fireEvent.click(
-        screen.getByRole('button', { name: 'Clear focus filter' }),
+        screen.getByRole('button', { name: 'Start session' }),
       );
       expect(
-        screen.queryByText('Focus: Open Strings & Landmarks'),
-      ).not.toBeInTheDocument();
+        screen.getByRole('region', { name: 'Guided session' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Block 1/2 · Find')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Learn' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
       expect(window.localStorage.getItem('fretdot:prefs:v1')).toBe(savedBefore);
+
+      const stored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(stored.seenLessonChapterIds).toContain('open-landmarks');
+
+      // Ending returns cleanly to Learn hub; Free Play keeps user's saved string-5 config.
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'End guided session' }),
+      );
+      expect(
+        screen.getByRole('region', { name: 'Fretboard path' }),
+      ).toBeInTheDocument();
+      await fireEvent.click(screen.getByRole('button', { name: 'Free Play' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
       expect(
         screen.getByRole('region', { name: 'Practice prompt' }),
       ).toHaveTextContent('5th string');
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it('completes a 2-block Chapter 2 Test-Out pass, unlocks Ch 2 and Ch 3, and updates progress', async () => {
+    vi.useFakeTimers();
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.15);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      const ch2Card = screen
+        .getByRole('region', { name: 'Fretboard path' })
+        .querySelectorAll('li')[1]!;
+      await fireEvent.click(
+        ch2Card.querySelector('.testout-btn') as HTMLButtonElement,
+      );
+
+      expect(screen.getByText('Block 1/2 · Find')).toBeInTheDocument();
+      for (let i = 0; i < 5; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+
+      // Block transition card pauses before Block 2 and auto-focuses Continue.
+      const continueBtn = screen.getByRole('button', { name: 'Continue' });
+      expect(continueBtn).toHaveFocus();
+      await fireEvent.click(continueBtn);
+      expect(screen.getByText('Block 2/2 · Name')).toBeInTheDocument();
+
+      for (let i = 0; i < 5; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+
+      expect(
+        screen.getByRole('heading', { name: 'Chapter unlocked!' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Passed')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Next: A String (5th)' }),
+      ).toBeInTheDocument();
+
+      const stored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(stored.testedOutChapterIds).toContain('string-6-naturals');
+      expect(stored.totalSessionsCompleted).toBe(1);
+
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Back to Learn' }),
+      );
+      const cards = screen
+        .getByRole('region', { name: 'Fretboard path' })
+        .querySelectorAll('li');
+      expect(cards[1]).toHaveTextContent('Familiar');
+      expect(cards[2]).toHaveTextContent('Active');
+    } finally {
+      randSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps chapter locked on failed Test-Out (< 80%) and counts skips against the threshold', async () => {
+    vi.useFakeTimers();
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.2);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      const ch2Card = screen
+        .getByRole('region', { name: 'Fretboard path' })
+        .querySelectorAll('li')[1]!;
+      await fireEvent.click(
+        ch2Card.querySelector('.testout-btn') as HTMLButtonElement,
+      );
+
+      // Block 1: 2 wrong-then-right, 3 correct.
+      for (let i = 0; i < 5; i += 1) {
+        await answerGuidedPrompt(i >= 2);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+      // Block 2: 2 skipped, 3 correct -> 6/10 (60%).
+      for (let i = 0; i < 5; i += 1) {
+        if (i < 2) {
+          await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+        } else {
+          await answerGuidedPrompt(true);
+          await vi.advanceTimersByTimeAsync(900);
+        }
+      }
+
+      expect(
+        screen.getByRole('heading', { name: 'Not unlocked yet' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Needs 80%')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Retry test-out' }),
+      ).toBeInTheDocument();
+
+      const stored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(stored.testedOutChapterIds ?? []).not.toContain(
+        'string-6-naturals',
+      );
+    } finally {
+      randSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('guards guided session timer, auto-advance, and background audio across Settings and tab switches', async () => {
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    let now = 1_000;
+    const perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const freqSpy = vi.spyOn(
+      await import('$lib/audio').then((m) => m.AudioPlayer.prototype),
+      'playFrequency',
+    );
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(
+        within(
+          screen.getByRole('group', { name: 'Session skill focus' }),
+        ).getByRole('button', { name: 'Find' }),
+      );
+      const ch1Card = screen
+        .getByRole('region', { name: 'Fretboard path' })
+        .querySelectorAll('li')[0]!;
+      await fireEvent.click(
+        ch1Card.querySelector('.practice-btn') as HTMLButtonElement,
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Start session' }),
+      );
+
+      // Spend 8s in Settings, close, then answer in 500ms -> EWMA records 500ms.
+      now += 200;
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      now += 8_000;
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+      now += 500;
+      await answerGuidedPrompt(true);
+      expect(
+        screen.getByRole('region', { name: 'Practice prompt' }),
+      ).toHaveTextContent('Correct!');
+
+      const stored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      const findCards = Object.values(stored.cards ?? {}).filter(
+        (c) => (c as { mode?: string }).mode === 'find-fret',
+      ) as Array<{ ewmaResponseMs: number }>;
+      expect(findCards.length).toBeGreaterThanOrEqual(1);
+      for (const card of findCards) {
+        expect(card.ewmaResponseMs).toBe(500);
+      }
+
+      // Switching away before auto-advance fires advances the solved prompt on return.
+      await fireEvent.click(screen.getByRole('button', { name: 'Free Play' }));
+      freqSpy.mockClear();
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+      expect(freqSpy).not.toHaveBeenCalled();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      expect(
+        screen.getByRole('region', { name: 'Practice prompt' }),
+      ).not.toHaveTextContent('Correct!');
+    } finally {
+      randSpy.mockRestore();
+      perfSpy.mockRestore();
+      freqSpy.mockRestore();
     }
   });
 });

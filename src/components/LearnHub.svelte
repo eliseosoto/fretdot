@@ -4,6 +4,7 @@
     ChapterDefinition,
     ChapterProgressSummary,
     NeckMasterySummary,
+    SessionFocus,
   } from '$lib/progress';
   import { i18n } from '../state/i18n.svelte';
 
@@ -12,7 +13,11 @@
     chapters: readonly ChapterProgressSummary[];
     weakSpotCount: number;
     selectedChapterId: string | null;
+    sessionFocus: SessionFocus;
+    onChangeSessionFocus: (focus: SessionFocus) => void;
     onSelectChapterMap: (chapterId: string | null) => void;
+    onOpenLesson: (chapter: ChapterDefinition) => void;
+    onTestOutChapter: (chapter: ChapterDefinition) => void;
     onPracticeChapter: (chapter: ChapterDefinition) => void;
     onDrillWeakSpots: () => void;
   }
@@ -22,10 +27,16 @@
     chapters,
     weakSpotCount,
     selectedChapterId,
+    sessionFocus,
+    onChangeSessionFocus,
     onSelectChapterMap,
+    onOpenLesson,
+    onTestOutChapter,
     onPracticeChapter,
     onDrillWeakSpots,
   }: Props = $props();
+
+  const FOCUS_IDS: readonly SessionFocus[] = ['both', 'find-fret', 'name-note'];
 
   function chapterCopy(chapterId: string) {
     return getChapterCopy(i18n.messages, chapterId);
@@ -147,6 +158,22 @@
   >
     <div class="chapters-head">
       <h2>{i18n.messages.learn.chaptersTitle}</h2>
+      <div
+        class="focus-toggle"
+        role="group"
+        aria-label={i18n.messages.learn.sessionFocusGroupLabel}
+      >
+        {#each FOCUS_IDS as focusId (focusId)}
+          <button
+            type="button"
+            class="focus-btn"
+            aria-pressed={sessionFocus === focusId}
+            onclick={() => onChangeSessionFocus(focusId)}
+          >
+            {i18n.messages.learn.sessionFocusLabels[focusId]}
+          </button>
+        {/each}
+      </div>
     </div>
 
     <ol class="chapter-list">
@@ -229,14 +256,30 @@
                   ? i18n.messages.learn.showingOnMap
                   : i18n.messages.learn.inspectOnMap}
               </button>
-              <button
-                type="button"
-                class="action-btn practice-btn"
-                disabled={!item.unlocked}
-                onclick={() => onPracticeChapter(item.chapter)}
-              >
-                {i18n.messages.learn.practiceChapter}
-              </button>
+              {#if item.unlocked}
+                <button
+                  type="button"
+                  class="action-btn lesson-btn"
+                  onclick={() => onOpenLesson(item.chapter)}
+                >
+                  {i18n.messages.learn.openLesson}
+                </button>
+                <button
+                  type="button"
+                  class="action-btn practice-btn"
+                  onclick={() => onPracticeChapter(item.chapter)}
+                >
+                  {i18n.messages.learn.practiceChapter}
+                </button>
+              {:else}
+                <button
+                  type="button"
+                  class="action-btn testout-btn"
+                  onclick={() => onTestOutChapter(item.chapter)}
+                >
+                  {i18n.messages.learn.testOut}
+                </button>
+              {/if}
             </div>
           </div>
         </li>
@@ -266,6 +309,7 @@
   .summary-head,
   .chapters-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
@@ -615,6 +659,28 @@
     }
   }
 
+  .lesson-btn {
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-elevated);
+    color: var(--color-text-muted);
+
+    &:hover {
+      border-color: var(--color-text-muted);
+      color: var(--color-text);
+    }
+  }
+
+  .testout-btn {
+    border: 1px solid oklch(from var(--color-accent) l c h / 45%);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-strong);
+
+    &:hover {
+      border-color: var(--color-accent);
+      background: oklch(from var(--color-accent) l c h / 24%);
+    }
+  }
+
   .practice-btn {
     border: 1px solid oklch(from var(--color-accent) l c h / 45%);
     background: var(--color-accent);
@@ -630,6 +696,40 @@
       border-color: var(--color-border-subtle);
       background: var(--color-surface-elevated);
       color: var(--color-text-subtle);
+    }
+  }
+
+  .focus-toggle {
+    display: inline-flex;
+    padding: 0.12rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+    flex-shrink: 0;
+  }
+
+  .focus-btn {
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: 0.66rem;
+    font-weight: 600;
+    line-height: 1;
+    padding: 0.26rem 0.46rem;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease;
+
+    &[aria-pressed='true'] {
+      background: var(--color-accent);
+      color: var(--color-accent-ink);
+    }
+
+    &:not([aria-pressed='true']):hover {
+      color: var(--color-text);
     }
   }
 </style>

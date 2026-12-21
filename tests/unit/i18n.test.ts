@@ -89,9 +89,6 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
 
   expect(catalog.nav.dueBadgeLabel(1).trim().length).toBeGreaterThan(0);
   expect(catalog.nav.dueBadgeLabel(3).trim().length).toBeGreaterThan(0);
-  expect(catalog.prompt.focusChapter('Ch 1').trim().length).toBeGreaterThan(0);
-  expect(catalog.prompt.focusWeakSpots(1).trim().length).toBeGreaterThan(0);
-  expect(catalog.prompt.focusWeakSpots(4).trim().length).toBeGreaterThan(0);
   expect(
     catalog.fretboard.heatmapCellLabel(6, 0, 'Learning', false).trim().length,
   ).toBeGreaterThan(0);
@@ -109,6 +106,32 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   ).toBeGreaterThan(0);
   expect(catalog.learn.inspectorReps(1).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.inspectorReps(3).trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.learn.testOutSessionTitle('Ch 2').trim().length,
+  ).toBeGreaterThan(0);
+  expect(catalog.learn.blockLabel(1, 2, 'Find').trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(catalog.learn.promptProgress(3, 16).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.sweepLabel('G').trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.learn.blockTransitionNext('Name').trim().length,
+  ).toBeGreaterThan(0);
+  expect(catalog.learn.blockTransitionCount(1).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(catalog.learn.blockTransitionCount(8).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(
+    catalog.learn.summaryNextChapter('Ch 2').trim().length,
+  ).toBeGreaterThan(0);
+  for (const role of Object.values(catalog.learn.lessonRoles)) {
+    expect(role.trim().length).toBeGreaterThan(0);
+  }
+  for (const focusLabel of Object.values(catalog.learn.sessionFocusLabels)) {
+    expect(focusLabel.trim().length).toBeGreaterThan(0);
+  }
   for (const [chapterId, copy] of Object.entries(catalog.learn.chapters)) {
     expect(
       copy.title.trim().length,
@@ -117,6 +140,10 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
     expect(
       copy.subtitle.trim().length,
       `${label}.chapters.${chapterId}.subtitle`,
+    ).toBeGreaterThan(0);
+    expect(
+      copy.takeaway.trim().length,
+      `${label}.chapters.${chapterId}.takeaway`,
     ).toBeGreaterThan(0);
   }
   expect(catalog.settings.progressSummary(6, 78).trim().length).toBeGreaterThan(
@@ -227,10 +254,12 @@ describe('i18n resolveLocale & formatters', () => {
     expect(getChapterCopy(esMX, 'custom-track-chapter')).toEqual({
       title: 'custom-track-chapter',
       subtitle: '',
+      takeaway: '',
     });
     expect(getChapterCopy(esMX, 'toString')).toEqual({
       title: 'toString',
       subtitle: '',
+      takeaway: '',
     });
   });
 });

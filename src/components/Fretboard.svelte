@@ -11,7 +11,7 @@
   import type { CellMastery } from '$lib/progress';
   import { i18n } from '../state/i18n.svelte';
 
-  export type MarkerTone = 'accent' | 'target' | 'correct' | 'wrong';
+  export type MarkerTone = 'accent' | 'target' | 'correct' | 'wrong' | 'octave';
 
   export interface FretMarker {
     readonly position: FretPosition;
@@ -681,6 +681,14 @@
       color: oklch(16% 0.02 25);
       box-shadow:
         0 0 0 3px oklch(from var(--color-danger) l c h / 28%),
+        0 3px 10px oklch(0% 0 0 / 55%);
+    }
+
+    &[data-tone='octave'] {
+      background: var(--color-tier-fluent);
+      color: oklch(16% 0.02 215);
+      box-shadow:
+        0 0 0 3px oklch(from var(--color-tier-fluent) l c h / 26%),
         0 3px 10px oklch(0% 0 0 / 55%);
     }
   }

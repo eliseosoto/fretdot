@@ -6,6 +6,8 @@ import type {
   DefaultChapterId,
   HeatmapModeFilter,
   MasteryTier,
+  MicroLessonHighlight,
+  SessionFocus,
 } from '$lib/progress';
 
 export const SUPPORTED_LOCALES = ['en-US', 'es-MX'] as const;
@@ -43,6 +45,7 @@ export interface AudioEngineMessages {
 export interface ChapterMessages {
   readonly title: string;
   readonly subtitle: string;
+  readonly takeaway: string;
 }
 
 export interface MessageCatalog {
@@ -115,10 +118,6 @@ export interface MessageCatalog {
     readonly streak: (count: number) => string;
     readonly playTargetLabel: string;
     readonly skip: string;
-    readonly focusChapter: (title: string) => string;
-    readonly focusWeakSpots: (count: number) => string;
-    readonly clearFocusLabel: string;
-    readonly clearFocus: string;
   };
   readonly picker: {
     readonly groupLabel: string;
@@ -155,11 +154,15 @@ export interface MessageCatalog {
     readonly drillWeakSpotsCount: (count: number) => string;
     readonly noWeakSpotsHint: string;
     readonly chaptersTitle: string;
+    readonly sessionFocusGroupLabel: string;
+    readonly sessionFocusLabels: Readonly<Record<SessionFocus, string>>;
     readonly chapterOrder: (order: number) => string;
     readonly chapterStatusLabels: Readonly<Record<ChapterStatus, string>>;
     readonly chapterProgressRatio: (familiar: number, total: number) => string;
     readonly inspectOnMap: string;
     readonly showingOnMap: string;
+    readonly openLesson: string;
+    readonly testOut: string;
     readonly practiceChapter: string;
     readonly lockedHint: string;
     readonly heatmapModeGroupLabel: string;
@@ -174,6 +177,47 @@ export interface MessageCatalog {
     readonly inspectorFindLabel: string;
     readonly inspectorNameLabel: string;
     readonly inspectorReps: (count: number) => string;
+    readonly lessonSectionLabel: string;
+    readonly lessonHighlightLegendLabel: string;
+    readonly lessonRoles: Readonly<
+      Record<MicroLessonHighlight['role'], string>
+    >;
+    readonly lessonInteractiveHint: string;
+    readonly startSession: string;
+    readonly backToPath: string;
+    readonly sessionSectionLabel: string;
+    readonly sessionExit: string;
+    readonly sessionExitLabel: string;
+    readonly weakSpotsSessionTitle: string;
+    readonly testOutSessionTitle: (chapterTitle: string) => string;
+    readonly testOutThresholdHint: string;
+    readonly blockLabel: (
+      current: number,
+      total: number,
+      modeLabel: string,
+    ) => string;
+    readonly promptProgress: (completed: number, total: number) => string;
+    readonly sweepBadge: string;
+    readonly sweepLabel: (noteLabel: string) => string;
+    readonly blockTransitionTitle: string;
+    readonly blockTransitionNext: (modeLabel: string) => string;
+    readonly blockTransitionCount: (count: number) => string;
+    readonly blockTransitionContinue: string;
+    readonly summarySectionLabel: string;
+    readonly summaryCompleteTitle: string;
+    readonly summaryWeakSpotsTitle: string;
+    readonly summaryTestOutPassedTitle: string;
+    readonly summaryTestOutFailedTitle: string;
+    readonly summaryTestOutPassedBadge: string;
+    readonly summaryTestOutFailedBadge: string;
+    readonly summaryScoreLabel: string;
+    readonly summaryUnlockedTitle: string;
+    readonly summaryLevelUpsTitle: string;
+    readonly summaryWeakestTitle: string;
+    readonly summaryNextChapter: (title: string) => string;
+    readonly summaryPracticeAgain: string;
+    readonly summaryRetryTestOut: string;
+    readonly summaryBackToLearn: string;
     readonly chapters: Readonly<Record<DefaultChapterId, ChapterMessages>>;
   };
   readonly settings: {

@@ -45,6 +45,7 @@ export function getChapterCopy(
   return {
     title: chapterId,
     subtitle: '',
+    takeaway: '',
   };
 }
 

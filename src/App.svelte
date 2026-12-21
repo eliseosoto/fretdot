@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { AudioPlayer } from '$lib/audio';
-  import type { LocalePreference } from '$lib/i18n';
+  import { getChapterCopy, type LocalePreference } from '$lib/i18n';
   import { APP_NAME, formatVersion } from '$lib/meta';
   import {
     MAX_FRET,
-    STANDARD_TUNING,
     formatPitchClass,
     getNoteAt,
+    positionKey,
     type FretPosition,
     type NotationSystem,
     type PitchClass,
@@ -27,17 +27,28 @@
     type SessionStats,
   } from '$lib/practice';
   import {
+    DEFAULT_CURRICULUM_TRACK,
+    acknowledgeBlockTransition,
+    advanceSessionPrompt,
+    completeGuidedSession,
     createEmptyProgressState,
+    createGuidedSession,
     getAllCellMasteries,
     getCellMastery,
     getChapterById,
     getNeckMasterySummary,
     getTrackProgress,
     getWeakPositions,
+    markLessonSeen,
     recordProgressAttempt,
+    submitSessionAttempt,
     type ChapterDefinition,
+    type GuidedSessionState,
     type HeatmapModeFilter,
     type ProgressState,
+    type SessionFocus,
+    type SessionKind,
+    type SessionSummary,
   } from '$lib/progress';
   import {
     clearPrefs,
@@ -49,27 +60,34 @@
     saveProgress,
   } from '$lib/storage';
   import AudioControls from './components/AudioControls.svelte';
-  import Fretboard, { type FretMarker } from './components/Fretboard.svelte';
+  import Fretboard, {
+    type FretMarker,
+    type MarkerTone,
+  } from './components/Fretboard.svelte';
   import HeatmapInspector from './components/HeatmapInspector.svelte';
   import LearnHub from './components/LearnHub.svelte';
+  import MicroLessonCard from './components/MicroLessonCard.svelte';
   import NotePicker from './components/NotePicker.svelte';
   import NoteReadout from './components/NoteReadout.svelte';
   import PromptHeader from './components/PromptHeader.svelte';
+  import SessionBanner from './components/SessionBanner.svelte';
+  import SessionSummaryCard from './components/SessionSummaryCard.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import UpdateToast from './components/UpdateToast.svelte';
-  import { getChapterCopy } from '$lib/i18n';
   import { i18n, setLocalePreference } from './state/i18n.svelte';
   import { pwaState } from './state/pwa.svelte';
 
   const AUTO_ADVANCE_MS = 850;
   type WorkspaceTab = 'free-play' | 'learn';
-  interface PracticeFocus {
-    readonly kind: 'chapter' | 'weak-spots';
-    readonly chapterId?: string;
-    readonly positions: readonly FretPosition[];
-    readonly accidentalFilter: DrillConfig['accidentals'];
-  }
-  const ALL_STRINGS = STANDARD_TUNING.map((spec) => spec.stringNumber);
+  type LearnScreen =
+    | { readonly kind: 'hub' }
+    | { readonly kind: 'lesson'; readonly chapter: ChapterDefinition }
+    | { readonly kind: 'session' }
+    | {
+        readonly kind: 'summary';
+        readonly summary: SessionSummary;
+        readonly chapter: ChapterDefinition | null;
+      };
   const MODE_IDS: readonly DrillMode[] = ['explore', 'find-fret', 'name-note'];
 
   const versionLabel = formatVersion(__APP_VERSION__);
@@ -85,11 +103,14 @@
 
   let activeTab = $state<WorkspaceTab>('free-play');
   let learnMobilePane = $state<'path' | 'heatmap'>('path');
+  let learnScreen = $state.raw<LearnScreen>({ kind: 'hub' });
+  let sessionFocus = $state<SessionFocus>('both');
   let heatmapFilter = $state<HeatmapModeFilter>('combined');
   let selectedChapterId = $state<string | null>(null);
   let selectedHeatmapPosition = $state.raw<FretPosition | null>(null);
+  let lessonSelectedPosition = $state.raw<FretPosition | null>(null);
+  let summarySelectedPosition = $state.raw<FretPosition | null>(null);
   let progressClockMs = $state(Date.now());
-  let practiceFocus = $state.raw<PracticeFocus | null>(null);
 
   let mode = $state<DrillMode>('explore');
   let localePreference = $state<LocalePreference>(initialPrefs.locale);
@@ -113,7 +134,20 @@
   let wrongPitchClasses = $state.raw<PitchClass[]>([]);
   let stats = $state.raw<SessionStats>(INITIAL_SESSION_STATS);
 
+  let guidedSession = $state.raw<GuidedSessionState | null>(null);
+  let guidedBeforeProgress = $state.raw<ProgressState | null>(null);
+  let guidedPromptStartedMs = 0;
+  let guidedHadWrongAttempt = $state(false);
+  let guidedPromptSolved = $state(false);
+  let guidedFeedback = $state.raw<DrillFeedback | null>(null);
+  let guidedDrillCorrectPosition = $state.raw<FretPosition | null>(null);
+  let guidedDrillWrongPosition = $state.raw<FretPosition | null>(null);
+  let guidedCorrectPitchClass = $state<PitchClass | null>(null);
+  let guidedWrongPitchClasses = $state.raw<PitchClass[]>([]);
+  let guidedStats = $state.raw<SessionStats>(INITIAL_SESSION_STATS);
+
   let advanceTimer: ReturnType<typeof setTimeout> | null = null;
+  let guidedAdvanceTimer: ReturnType<typeof setTimeout> | null = null;
 
   function persistPrefs(): void {
     savePrefs({
@@ -132,18 +166,41 @@
     }
   }
 
+  function clearGuidedAdvanceTimer(): void {
+    if (guidedAdvanceTimer !== null) {
+      clearTimeout(guidedAdvanceTimer);
+      guidedAdvanceTimer = null;
+    }
+  }
+
+  function clearAllTimers(): void {
+    clearAdvanceTimer();
+    clearGuidedAdvanceTimer();
+  }
+
   function handleVisibilityChange(): void {
-    if (document.visibilityState === 'visible') {
-      progressClockMs = Date.now();
-      if (
-        activeTab === 'free-play' &&
-        mode !== 'explore' &&
-        currentPrompt &&
-        !promptSolved &&
-        !settingsOpen
-      ) {
-        promptStartedMs = performance.now();
-      }
+    if (document.visibilityState !== 'visible') {
+      return;
+    }
+    progressClockMs = Date.now();
+    if (settingsOpen) {
+      return;
+    }
+    if (
+      activeTab === 'free-play' &&
+      mode !== 'explore' &&
+      currentPrompt &&
+      !promptSolved
+    ) {
+      promptStartedMs = performance.now();
+    } else if (
+      activeTab === 'learn' &&
+      learnScreen.kind === 'session' &&
+      guidedSession &&
+      !guidedSession.blockTransitionPending &&
+      !guidedPromptSolved
+    ) {
+      guidedPromptStartedMs = performance.now();
     }
   }
 
@@ -152,23 +209,12 @@
   }
 
   onDestroy(() => {
-    clearAdvanceTimer();
+    clearAllTimers();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     }
     audioPlayer.dispose();
   });
-
-  const effectiveDrillConfig = $derived<DrillConfig>(
-    practiceFocus
-      ? {
-          strings: ALL_STRINGS,
-          minFret: 0,
-          maxFret: MAX_FRET,
-          accidentals: practiceFocus.accidentalFilter,
-        }
-      : drillConfig,
-  );
 
   const selectedNote = $derived(
     selectedPosition
@@ -194,8 +240,8 @@
     mode === 'explore'
       ? null
       : {
-          min: effectiveDrillConfig.minFret,
-          max: effectiveDrillConfig.maxFret,
+          min: drillConfig.minFret,
+          max: drillConfig.maxFret,
         },
   );
 
@@ -281,6 +327,9 @@
   const heatmapCells = $derived(
     getAllCellMasteries(progress, heatmapFilter, progressClockMs),
   );
+  const combinedHeatmapCells = $derived(
+    getAllCellMasteries(progress, 'combined', progressClockMs),
+  );
   const trackProgress = $derived(getTrackProgress(progress, progressClockMs));
   const weakPositions = $derived(
     getWeakPositions(progress, { nowMs: progressClockMs, limit: 12 }),
@@ -310,6 +359,179 @@
       progress.totalSessionsCompleted > 0,
   );
 
+  const activeSessionChapter = $derived(
+    guidedSession?.chapterId
+      ? (getChapterById(guidedSession.chapterId) ?? null)
+      : null,
+  );
+  const activeSessionChapterTitle = $derived(
+    activeSessionChapter
+      ? getChapterCopy(i18n.messages, activeSessionChapter.id).title
+      : null,
+  );
+  const guidedActivePrompt = $derived(
+    guidedSession && !guidedSession.blockTransitionPending
+      ? guidedSession.currentPrompt
+      : null,
+  );
+  const guidedHighlightedString = $derived(
+    guidedActivePrompt?.position.stringNumber ?? null,
+  );
+  const guidedActiveStrings = $derived(
+    guidedActivePrompt?.mode === 'find-fret'
+      ? [guidedActivePrompt.position.stringNumber]
+      : null,
+  );
+  const guidedMarkers = $derived.by<FretMarker[]>(() => {
+    if (!guidedActivePrompt) {
+      return [];
+    }
+    if (guidedActivePrompt.mode === 'find-fret') {
+      const list: FretMarker[] = [];
+      if (guidedDrillWrongPosition) {
+        const wrongNote = getNoteAt(
+          guidedDrillWrongPosition.stringNumber,
+          guidedDrillWrongPosition.fret,
+        );
+        list.push({
+          position: guidedDrillWrongPosition,
+          label: formatPitchClass(
+            wrongNote.pitchClass,
+            notation,
+            guidedActivePrompt.accidental,
+          ),
+          tone: 'wrong',
+        });
+      }
+      if (guidedDrillCorrectPosition) {
+        list.push({
+          position: guidedDrillCorrectPosition,
+          label: formatPitchClass(
+            guidedActivePrompt.note.pitchClass,
+            notation,
+            guidedActivePrompt.accidental,
+          ),
+          tone: 'correct',
+        });
+      }
+      return list;
+    }
+
+    if (guidedPromptSolved) {
+      return [
+        {
+          position: guidedActivePrompt.position,
+          label: formatPitchClass(
+            guidedActivePrompt.note.pitchClass,
+            notation,
+            guidedActivePrompt.accidental,
+          ),
+          tone: 'correct',
+        },
+      ];
+    }
+
+    return [
+      {
+        position: guidedActivePrompt.position,
+        label: '?',
+        tone: 'target',
+      },
+    ];
+  });
+
+  const lessonPreviewNote = $derived(
+    lessonSelectedPosition
+      ? getNoteAt(
+          lessonSelectedPosition.stringNumber,
+          lessonSelectedPosition.fret,
+        )
+      : null,
+  );
+  const lessonMarkers = $derived.by<FretMarker[]>(() => {
+    if (learnScreen.kind !== 'lesson') {
+      return [];
+    }
+    const list: FretMarker[] = [];
+    const seen: string[] = [];
+    for (const highlight of learnScreen.chapter.microLessonHighlights) {
+      const key = positionKey(highlight.position);
+      if (seen.includes(key)) {
+        continue;
+      }
+      seen.push(key);
+      const note = getNoteAt(
+        highlight.position.stringNumber,
+        highlight.position.fret,
+      );
+      const tone: MarkerTone =
+        highlight.role === 'anchor'
+          ? 'accent'
+          : highlight.role === 'octave'
+            ? 'octave'
+            : 'target';
+      list.push({
+        position: highlight.position,
+        label: formatPitchClass(note.pitchClass, notation, 'sharp'),
+        tone,
+      });
+    }
+    if (
+      lessonSelectedPosition &&
+      !seen.includes(positionKey(lessonSelectedPosition))
+    ) {
+      const note = getNoteAt(
+        lessonSelectedPosition.stringNumber,
+        lessonSelectedPosition.fret,
+      );
+      list.push({
+        position: lessonSelectedPosition,
+        label: formatPitchClass(note.pitchClass, notation, 'sharp'),
+        tone: 'accent',
+      });
+    }
+    return list;
+  });
+
+  const summaryChapterTitle = $derived(
+    learnScreen.kind === 'summary' && learnScreen.chapter
+      ? getChapterCopy(i18n.messages, learnScreen.chapter.id).title
+      : null,
+  );
+  const summaryNextChapter = $derived.by<ChapterDefinition | null>(() => {
+    if (learnScreen.kind !== 'summary') {
+      return null;
+    }
+    const { summary, chapter } = learnScreen;
+    if (summary.unlockedChapterIds.length > 0) {
+      const nextUnlockedId = summary.unlockedChapterIds.find(
+        (id) => id !== chapter?.id,
+      );
+      if (nextUnlockedId) {
+        return getChapterById(nextUnlockedId) ?? null;
+      }
+    }
+    if (summary.testOutPassed !== false && chapter) {
+      const candidate = DEFAULT_CURRICULUM_TRACK.chapters.find(
+        (item) => item.order === chapter.order + 1,
+      );
+      if (candidate) {
+        const candidateSummary = trackProgress.find(
+          (item) => item.chapter.id === candidate.id,
+        );
+        if (candidateSummary?.unlocked || summary.testOutPassed) {
+          return candidate;
+        }
+      }
+    }
+    return null;
+  });
+  const summaryNextChapterTitle = $derived(
+    summaryNextChapter
+      ? getChapterCopy(i18n.messages, summaryNextChapter.id).title
+      : null,
+  );
+
   function recordAttempt(event: AttemptEvent): void {
     if (!event.firstAttempt) {
       return;
@@ -317,8 +539,8 @@
     const next = recordProgressAttempt(progress, event, {
       mirrorOpenOctave:
         event.mode === 'find-fret' &&
-        effectiveDrillConfig.minFret === 0 &&
-        effectiveDrillConfig.maxFret >= MAX_FRET,
+        drillConfig.minFret === 0 &&
+        drillConfig.maxFret >= MAX_FRET,
     });
     if (next !== progress) {
       progress = next;
@@ -332,10 +554,9 @@
     options: { previousKey?: string | null; playOnStart?: boolean } = {},
   ): void {
     clearAdvanceTimer();
-    const prompt = generatePrompt(targetMode, effectiveDrillConfig, {
+    const prompt = generatePrompt(targetMode, drillConfig, {
       id: nextPromptId,
       previousKey: options.previousKey ?? null,
-      allowedPositions: practiceFocus?.positions,
     });
     nextPromptId += 1;
     currentPrompt = prompt;
@@ -363,8 +584,105 @@
     }, AUTO_ADVANCE_MS);
   }
 
+  function resetGuidedPromptUi(): void {
+    guidedPromptStartedMs = performance.now();
+    guidedHadWrongAttempt = false;
+    guidedPromptSolved = false;
+    guidedFeedback = null;
+    guidedDrillCorrectPosition = null;
+    guidedDrillWrongPosition = null;
+    guidedCorrectPitchClass = null;
+    guidedWrongPitchClasses = [];
+  }
+
+  function startGuidedSession(options: {
+    kind: SessionKind;
+    chapter?: ChapterDefinition;
+    focus: SessionFocus;
+  }): void {
+    clearAllTimers();
+    const nowMs = Date.now();
+    const session = createGuidedSession({
+      kind: options.kind,
+      chapter: options.chapter,
+      focus: options.focus,
+      progress,
+      nowMs,
+    });
+    guidedBeforeProgress = progress;
+    guidedSession = session;
+    guidedStats = INITIAL_SESSION_STATS;
+    resetGuidedPromptUi();
+    activeTab = 'learn';
+    learnScreen = { kind: 'session' };
+    progressClockMs = nowMs;
+
+    if (session.currentPrompt?.mode === 'name-note') {
+      audioPlayer.playFrequency(session.currentPrompt.note.frequencyHz);
+    }
+  }
+
+  function advanceGuidedSession(): void {
+    clearGuidedAdvanceTimer();
+    if (!guidedSession || guidedSession.completed) {
+      return;
+    }
+    const nowMs = Date.now();
+    const sessionChapter = activeSessionChapter;
+    const before = guidedBeforeProgress ?? progress;
+    const nextSession = advanceSessionPrompt(guidedSession, progress, {
+      nowMs,
+    });
+    resetGuidedPromptUi();
+
+    if (nextSession.completed) {
+      const result = completeGuidedSession(
+        nextSession,
+        before,
+        progress,
+        nowMs,
+      );
+      progress = result.progress;
+      progressClockMs = nowMs;
+      saveProgress(result.progress);
+      guidedSession = null;
+      guidedBeforeProgress = null;
+      summarySelectedPosition = null;
+      learnScreen = {
+        kind: 'summary',
+        summary: result.summary,
+        chapter: sessionChapter,
+      };
+      return;
+    }
+
+    guidedSession = nextSession;
+    if (
+      !nextSession.blockTransitionPending &&
+      nextSession.currentPrompt?.mode === 'name-note'
+    ) {
+      audioPlayer.playFrequency(nextSession.currentPrompt.note.frequencyHz);
+    }
+  }
+
+  function scheduleGuidedAdvance(): void {
+    clearGuidedAdvanceTimer();
+    guidedAdvanceTimer = setTimeout(() => {
+      guidedAdvanceTimer = null;
+      if (
+        activeTab === 'learn' &&
+        learnScreen.kind === 'session' &&
+        guidedSession &&
+        !guidedSession.blockTransitionPending &&
+        !settingsOpen
+      ) {
+        advanceGuidedSession();
+      }
+    }, AUTO_ADVANCE_MS);
+  }
+
   function handleOpenSettings(): void {
-    clearAdvanceTimer();
+    clearAllTimers();
     settingsOpen = true;
   }
 
@@ -379,6 +697,17 @@
       } else {
         promptStartedMs = performance.now();
       }
+    } else if (
+      activeTab === 'learn' &&
+      learnScreen.kind === 'session' &&
+      guidedSession &&
+      !guidedSession.blockTransitionPending
+    ) {
+      if (guidedPromptSolved) {
+        advanceGuidedSession();
+      } else {
+        guidedPromptStartedMs = performance.now();
+      }
     }
   }
 
@@ -389,7 +718,6 @@
     clearAdvanceTimer();
     mode = nextMode;
     if (nextMode === 'explore') {
-      practiceFocus = null;
       currentPrompt = null;
       feedback = null;
       return;
@@ -420,8 +748,8 @@
 
     if (
       position.stringNumber !== currentPrompt.position.stringNumber ||
-      position.fret < effectiveDrillConfig.minFret ||
-      position.fret > effectiveDrillConfig.maxFret
+      position.fret < drillConfig.minFret ||
+      position.fret > drillConfig.maxFret
     ) {
       return;
     }
@@ -433,11 +761,7 @@
       return;
     }
 
-    const result = evaluateFindFret(
-      currentPrompt,
-      position,
-      effectiveDrillConfig,
-    );
+    const result = evaluateFindFret(currentPrompt, position, drillConfig);
     const isFirst = !hadWrongAttempt;
     recordAttempt({
       promptId: currentPrompt.id,
@@ -520,6 +844,175 @@
     }
   }
 
+  function handleGuidedSelectFret(position: FretPosition): void {
+    if (!guidedSession || !guidedActivePrompt) {
+      return;
+    }
+    if (guidedActivePrompt.mode === 'name-note') {
+      audioPlayer.playFrequency(guidedActivePrompt.note.frequencyHz);
+      return;
+    }
+    if (position.stringNumber !== guidedActivePrompt.position.stringNumber) {
+      return;
+    }
+
+    const tappedNote = getNoteAt(position.stringNumber, position.fret);
+    audioPlayer.playFrequency(tappedNote.frequencyHz);
+
+    if (guidedPromptSolved) {
+      return;
+    }
+
+    const result = evaluateFindFret(guidedActivePrompt, position, {
+      minFret: 0,
+      maxFret: MAX_FRET,
+    });
+    const isFirst = !guidedHadWrongAttempt;
+    const nowMs = Date.now();
+    const submitted = submitSessionAttempt(
+      guidedSession,
+      {
+        promptId: guidedActivePrompt.id,
+        mode: 'find-fret',
+        targetPosition: guidedActivePrompt.position,
+        targetPitchClass: guidedActivePrompt.note.pitchClass,
+        correct: result.correct,
+        firstAttempt: isFirst,
+        responseMs: Math.max(
+          0,
+          Math.round(performance.now() - guidedPromptStartedMs),
+        ),
+        timestampMs: nowMs,
+        tappedPosition: position,
+      },
+      progress,
+    );
+    guidedSession = submitted.session;
+    if (submitted.progress !== progress) {
+      progress = submitted.progress;
+      progressClockMs = nowMs;
+      saveProgress(submitted.progress);
+    }
+
+    if (result.correct) {
+      guidedPromptSolved = true;
+      guidedDrillWrongPosition = null;
+      guidedDrillCorrectPosition = position;
+      guidedStats = updateSessionStats(guidedStats, isFirst);
+      guidedFeedback = {
+        kind: 'find-correct',
+        pitchClass: guidedActivePrompt.note.pitchClass,
+        accidental: guidedActivePrompt.accidental,
+        fret: position.fret,
+      };
+      scheduleGuidedAdvance();
+    } else {
+      guidedHadWrongAttempt = true;
+      guidedDrillWrongPosition = position;
+      guidedFeedback = {
+        kind: 'find-wrong',
+        pitchClass: tappedNote.pitchClass,
+        accidental: guidedActivePrompt.accidental,
+      };
+    }
+  }
+
+  function handleGuidedPickNote(pitchClass: PitchClass): void {
+    if (
+      !guidedSession ||
+      !guidedActivePrompt ||
+      guidedActivePrompt.mode !== 'name-note' ||
+      guidedPromptSolved
+    ) {
+      return;
+    }
+
+    const result = evaluateNameNote(guidedActivePrompt, pitchClass);
+    const isFirst = !guidedHadWrongAttempt;
+    const nowMs = Date.now();
+    const submitted = submitSessionAttempt(
+      guidedSession,
+      {
+        promptId: guidedActivePrompt.id,
+        mode: 'name-note',
+        targetPosition: guidedActivePrompt.position,
+        targetPitchClass: guidedActivePrompt.note.pitchClass,
+        correct: result.correct,
+        firstAttempt: isFirst,
+        responseMs: Math.max(
+          0,
+          Math.round(performance.now() - guidedPromptStartedMs),
+        ),
+        timestampMs: nowMs,
+        guessedPitchClass: pitchClass,
+      },
+      progress,
+    );
+    guidedSession = submitted.session;
+    if (submitted.progress !== progress) {
+      progress = submitted.progress;
+      progressClockMs = nowMs;
+      saveProgress(submitted.progress);
+    }
+
+    if (result.correct) {
+      guidedPromptSolved = true;
+      guidedCorrectPitchClass = pitchClass;
+      guidedStats = updateSessionStats(guidedStats, isFirst);
+      audioPlayer.playFrequency(guidedActivePrompt.note.frequencyHz);
+      guidedFeedback = {
+        kind: 'name-correct',
+        pitchClass,
+      };
+      scheduleGuidedAdvance();
+    } else {
+      guidedHadWrongAttempt = true;
+      if (!guidedWrongPitchClasses.includes(pitchClass)) {
+        guidedWrongPitchClasses = [...guidedWrongPitchClasses, pitchClass];
+      }
+      guidedFeedback = {
+        kind: 'name-wrong',
+        pitchClass,
+      };
+    }
+  }
+
+  function handleGuidedReplay(): void {
+    if (guidedActivePrompt) {
+      audioPlayer.playFrequency(guidedActivePrompt.note.frequencyHz);
+    }
+  }
+
+  function handleGuidedSkip(): void {
+    if (
+      !guidedSession ||
+      guidedSession.blockTransitionPending ||
+      guidedSession.completed
+    ) {
+      return;
+    }
+    advanceGuidedSession();
+  }
+
+  function handleContinueBlockTransition(): void {
+    if (!guidedSession || !guidedSession.blockTransitionPending) {
+      return;
+    }
+    guidedSession = acknowledgeBlockTransition(guidedSession);
+    guidedPromptStartedMs = performance.now();
+    if (guidedSession.currentPrompt?.mode === 'name-note') {
+      audioPlayer.playFrequency(guidedSession.currentPrompt.note.frequencyHz);
+    }
+  }
+
+  function handleExitGuidedSession(): void {
+    clearGuidedAdvanceTimer();
+    guidedSession = null;
+    guidedBeforeProgress = null;
+    learnScreen = { kind: 'hub' };
+    progressClockMs = Date.now();
+  }
+
   function handleSkip(): void {
     if (mode === 'explore' || !currentPrompt) {
       return;
@@ -560,7 +1053,6 @@
   }
 
   function handleChangeDrillConfig(nextConfig: DrillConfig): void {
-    practiceFocus = null;
     drillConfig = nextConfig;
     persistPrefs();
     if (mode !== 'explore') {
@@ -578,7 +1070,20 @@
       return;
     }
     if (activeTab === 'learn') {
-      if (selectedHeatmapPosition) {
+      if (learnScreen.kind === 'lesson' && lessonPreviewNote) {
+        audioPlayer.playFrequency(lessonPreviewNote.frequencyHz);
+      } else if (learnScreen.kind === 'summary' && summarySelectedPosition) {
+        const note = getNoteAt(
+          summarySelectedPosition.stringNumber,
+          summarySelectedPosition.fret,
+        );
+        audioPlayer.playFrequency(note.frequencyHz);
+      } else if (
+        learnScreen.kind === 'session' &&
+        guidedActivePrompt?.mode === 'name-note'
+      ) {
+        audioPlayer.playFrequency(guidedActivePrompt.note.frequencyHz);
+      } else if (learnScreen.kind === 'hub' && selectedHeatmapPosition) {
         const note = getNoteAt(
           selectedHeatmapPosition.stringNumber,
           selectedHeatmapPosition.fret,
@@ -602,7 +1107,6 @@
 
   function handleResetDefaults(): void {
     const defaults = createDefaultPrefs(defaultEngineId);
-    practiceFocus = null;
     localePreference = defaults.locale;
     setLocalePreference(defaults.locale);
     notation = defaults.notation;
@@ -623,10 +1127,21 @@
     if (activeTab === nextTab) {
       return;
     }
-    clearAdvanceTimer();
+    clearAllTimers();
     activeTab = nextTab;
     if (nextTab === 'learn') {
       progressClockMs = Date.now();
+      if (
+        learnScreen.kind === 'session' &&
+        guidedSession &&
+        !guidedSession.blockTransitionPending
+      ) {
+        if (guidedPromptSolved) {
+          advanceGuidedSession();
+        } else {
+          guidedPromptStartedMs = performance.now();
+        }
+      }
       return;
     }
     if (mode !== 'explore' && currentPrompt) {
@@ -654,68 +1169,132 @@
     audioPlayer.playFrequency(note.frequencyHz);
   }
 
+  function handleSelectLessonFret(position: FretPosition): void {
+    lessonSelectedPosition = position;
+    const note = getNoteAt(position.stringNumber, position.fret);
+    audioPlayer.playFrequency(note.frequencyHz);
+  }
+
+  function handleSelectSummaryFret(position: FretPosition): void {
+    summarySelectedPosition = position;
+    const note = getNoteAt(position.stringNumber, position.fret);
+    audioPlayer.playFrequency(note.frequencyHz);
+  }
+
+  function handleOpenLesson(chapter: ChapterDefinition): void {
+    clearGuidedAdvanceTimer();
+    lessonSelectedPosition = null;
+    learnScreen = { kind: 'lesson', chapter };
+  }
+
   function handlePracticeChapter(chapter: ChapterDefinition): void {
-    practiceFocus = {
+    if (!progress.seenLessonChapterIds.includes(chapter.id)) {
+      handleOpenLesson(chapter);
+      return;
+    }
+    startGuidedSession({
       kind: 'chapter',
-      chapterId: chapter.id,
-      positions: chapter.positions,
-      accidentalFilter: chapter.accidentalFilter,
-    };
-    clearAdvanceTimer();
-    activeTab = 'free-play';
-    mode = 'find-fret';
-    startPrompt('find-fret', { playOnStart: false });
+      chapter,
+      focus: sessionFocus,
+    });
+  }
+
+  function handleStartFromLesson(chapter: ChapterDefinition): void {
+    const nowMs = Date.now();
+    const updated = markLessonSeen(progress, chapter.id, nowMs);
+    if (updated !== progress) {
+      progress = updated;
+      saveProgress(updated);
+    }
+    startGuidedSession({
+      kind: 'chapter',
+      chapter,
+      focus: sessionFocus,
+    });
+  }
+
+  function handleTestOutChapter(chapter: ChapterDefinition): void {
+    startGuidedSession({
+      kind: 'test-out',
+      chapter,
+      focus: 'both',
+    });
   }
 
   function handleDrillWeakSpots(): void {
     if (weakPositions.length === 0) {
       return;
     }
-    const targetMode: ActiveDrillMode = weakPositions.every(
-      (cell) => cell.findTier === 'mastered' && cell.nameTier !== 'mastered',
-    )
-      ? 'name-note'
-      : 'find-fret';
-    practiceFocus = {
+    startGuidedSession({
       kind: 'weak-spots',
-      positions: weakPositions.map((cell) => cell.position),
-      accidentalFilter: 'all',
-    };
-    clearAdvanceTimer();
-    activeTab = 'free-play';
-    mode = targetMode;
-    startPrompt(targetMode, { playOnStart: targetMode === 'name-note' });
+      focus: sessionFocus,
+    });
   }
 
-  function handleClearPracticeFocus(): void {
-    practiceFocus = null;
-    if (mode !== 'explore') {
-      startPrompt(mode, {
-        playOnStart: activeTab === 'free-play' && mode === 'name-note',
-      });
+  function handleSummaryPrimaryAction(): void {
+    if (learnScreen.kind !== 'summary') {
+      return;
     }
+    const { summary, chapter } = learnScreen;
+    if (summaryNextChapter && summary.testOutPassed !== false) {
+      handlePracticeChapter(summaryNextChapter);
+      return;
+    }
+    if (summary.kind === 'test-out' && !summary.testOutPassed && chapter) {
+      handleTestOutChapter(chapter);
+      return;
+    }
+    if (summary.kind === 'chapter' && chapter) {
+      startGuidedSession({
+        kind: 'chapter',
+        chapter,
+        focus: sessionFocus,
+      });
+      return;
+    }
+    if (weakPositions.length > 0) {
+      startGuidedSession({
+        kind: 'weak-spots',
+        focus: sessionFocus,
+      });
+      return;
+    }
+    learnScreen = { kind: 'hub' };
+    progressClockMs = Date.now();
+  }
+
+  function handleBackToLearnHub(): void {
+    clearGuidedAdvanceTimer();
+    guidedSession = null;
+    guidedBeforeProgress = null;
+    lessonSelectedPosition = null;
+    summarySelectedPosition = null;
+    learnScreen = { kind: 'hub' };
+    progressClockMs = Date.now();
   }
 
   function handleResetProgress(): void {
-    const hadFocus = practiceFocus !== null;
+    clearGuidedAdvanceTimer();
     clearProgress();
     progress = createEmptyProgressState();
     selectedHeatmapPosition = null;
     selectedChapterId = null;
-    practiceFocus = null;
+    lessonSelectedPosition = null;
+    summarySelectedPosition = null;
+    guidedSession = null;
+    guidedBeforeProgress = null;
+    learnScreen = { kind: 'hub' };
     progressClockMs = Date.now();
-    if (hadFocus && mode !== 'explore') {
-      startPrompt(mode, {
-        playOnStart: activeTab === 'free-play' && mode === 'name-note',
-      });
-    }
   }
 </script>
 
 <main
   class="workspace"
   data-view={activeTab}
-  data-mobile-pane={activeTab === 'learn' ? learnMobilePane : undefined}
+  data-mobile-pane={activeTab === 'learn' && learnScreen.kind === 'hub'
+    ? learnMobilePane
+    : undefined}
+  data-learn-screen={activeTab === 'learn' ? learnScreen.kind : undefined}
 >
   <div class="panel">
     <header class="topbar">
@@ -900,8 +1479,8 @@
           {/if}
           <li class="pill">
             {i18n.messages.intro.tuningRange(
-              mode === 'explore' ? 0 : effectiveDrillConfig.minFret,
-              mode === 'explore' ? MAX_FRET : effectiveDrillConfig.maxFret,
+              mode === 'explore' ? 0 : drillConfig.minFret,
+              mode === 'explore' ? MAX_FRET : drillConfig.maxFret,
             )}
           </li>
         </ul>
@@ -943,28 +1522,6 @@
           onClear={selectedNote ? handleClear : undefined}
         />
       {:else if currentPrompt}
-        {#if practiceFocus}
-          <div class="focus-bar">
-            <span class="focus-label">
-              {practiceFocus.kind === 'chapter' && practiceFocus.chapterId
-                ? i18n.messages.prompt.focusChapter(
-                    getChapterCopy(i18n.messages, practiceFocus.chapterId)
-                      .title,
-                  )
-                : i18n.messages.prompt.focusWeakSpots(
-                    practiceFocus.positions.length,
-                  )}
-            </span>
-            <button
-              type="button"
-              class="focus-clear-btn"
-              aria-label={i18n.messages.prompt.clearFocusLabel}
-              onclick={handleClearPracticeFocus}
-            >
-              {i18n.messages.prompt.clearFocus}
-            </button>
-          </div>
-        {/if}
         <PromptHeader
           prompt={currentPrompt}
           {notation}
@@ -984,7 +1541,7 @@
           />
         {/if}
       {/if}
-    {:else}
+    {:else if learnScreen.kind === 'hub'}
       <div
         class="learn-subtabs"
         role="group"
@@ -1014,9 +1571,74 @@
           chapters={trackProgress}
           weakSpotCount={weakPositions.length}
           {selectedChapterId}
+          {sessionFocus}
+          onChangeSessionFocus={(next) => (sessionFocus = next)}
           onSelectChapterMap={handleSelectChapterMap}
+          onOpenLesson={handleOpenLesson}
+          onTestOutChapter={handleTestOutChapter}
           onPracticeChapter={handlePracticeChapter}
           onDrillWeakSpots={handleDrillWeakSpots}
+        />
+      </div>
+    {:else if learnScreen.kind === 'lesson'}
+      <div class="learn-scroll">
+        <MicroLessonCard
+          chapter={learnScreen.chapter}
+          {notation}
+          {sessionFocus}
+          previewNote={lessonPreviewNote}
+          onChangeFocus={(next) => (sessionFocus = next)}
+          onStart={() =>
+            learnScreen.kind === 'lesson' &&
+            handleStartFromLesson(learnScreen.chapter)}
+          onBack={handleBackToLearnHub}
+        />
+      </div>
+    {:else if learnScreen.kind === 'session'}
+      {#if guidedSession}
+        <SessionBanner
+          session={guidedSession}
+          chapterTitle={activeSessionChapterTitle}
+          {notation}
+          {muted}
+          onToggleMute={handleToggleMute}
+          onExit={handleExitGuidedSession}
+          onContinueBlock={handleContinueBlockTransition}
+        />
+        {#if guidedActivePrompt}
+          <PromptHeader
+            prompt={guidedActivePrompt}
+            {notation}
+            stats={guidedStats}
+            feedback={guidedFeedback}
+            {muted}
+            onPlayPrompt={guidedActivePrompt.mode === 'name-note'
+              ? handleGuidedReplay
+              : undefined}
+            onSkip={handleGuidedSkip}
+          />
+          {#if guidedActivePrompt.mode === 'name-note'}
+            <NotePicker
+              {notation}
+              correctPitchClass={guidedCorrectPitchClass}
+              wrongPitchClasses={guidedWrongPitchClasses}
+              disabled={guidedPromptSolved}
+              onPick={handleGuidedPickNote}
+            />
+          {/if}
+        {/if}
+      {/if}
+    {:else if learnScreen.kind === 'summary'}
+      <div class="learn-scroll">
+        <SessionSummaryCard
+          summary={learnScreen.summary}
+          chapterTitle={summaryChapterTitle}
+          nextChapterTitle={summaryNextChapterTitle}
+          {notation}
+          selectedPosition={summarySelectedPosition}
+          onSelectPosition={handleSelectSummaryFret}
+          onPrimaryAction={handleSummaryPrimaryAction}
+          onBackToLearn={handleBackToLearnHub}
         />
       </div>
     {/if}
@@ -1034,7 +1656,7 @@
         {activeFretRange}
         onSelect={handleSelectFret}
       />
-    {:else}
+    {:else if learnScreen.kind === 'hub'}
       <HeatmapInspector
         filter={heatmapFilter}
         selectedCell={selectedHeatmapCell}
@@ -1048,6 +1670,23 @@
         highlightedPositions={selectedChapter?.positions ?? null}
         selectedPosition={selectedHeatmapPosition}
         onSelect={handleSelectHeatmapFret}
+      />
+    {:else if learnScreen.kind === 'lesson'}
+      <Fretboard markers={lessonMarkers} onSelect={handleSelectLessonFret} />
+    {:else if learnScreen.kind === 'session'}
+      <Fretboard
+        markers={guidedMarkers}
+        highlightedString={guidedHighlightedString}
+        activeStrings={guidedActiveStrings}
+        interactive={guidedActivePrompt !== null}
+        onSelect={handleGuidedSelectFret}
+      />
+    {:else if learnScreen.kind === 'summary'}
+      <Fretboard
+        heatmapCells={combinedHeatmapCells}
+        highlightedPositions={learnScreen.chapter?.positions ?? null}
+        selectedPosition={summarySelectedPosition}
+        onSelect={handleSelectSummaryFret}
       />
     {/if}
   </section>
@@ -1252,47 +1891,6 @@
     border: 0;
   }
 
-  .focus-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.3rem 0.58rem;
-    border-radius: var(--radius-sm);
-    background: var(--color-accent-soft);
-    border: 1px solid oklch(from var(--color-accent) l c h / 38%);
-    min-width: 0;
-  }
-
-  .focus-label {
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: var(--color-accent-strong);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-  }
-
-  .focus-clear-btn {
-    flex-shrink: 0;
-    border: 1px solid oklch(from var(--color-accent) l c h / 45%);
-    border-radius: var(--radius-pill);
-    background: var(--color-surface);
-    color: var(--color-text);
-    font-size: 0.68rem;
-    font-weight: 600;
-    line-height: 1;
-    padding: 0.24rem 0.52rem;
-    cursor: pointer;
-    touch-action: manipulation;
-
-    &:hover {
-      border-color: var(--color-accent);
-      color: var(--color-accent-strong);
-    }
-  }
-
   .learn-scroll {
     flex: 1;
     min-height: 0;
@@ -1370,6 +1968,27 @@
 
   .workspace[data-view='learn'][data-mobile-pane='heatmap'] .learn-scroll {
     display: none;
+  }
+
+  @media (max-width: 51.999rem) {
+    .workspace[data-view='learn'][data-learn-screen='lesson'],
+    .workspace[data-view='learn'][data-learn-screen='summary'] {
+      height: auto;
+      max-height: none;
+      min-height: 100dvh;
+      overflow: visible;
+    }
+
+    .workspace[data-view='learn'][data-learn-screen='lesson'] .learn-scroll,
+    .workspace[data-view='learn'][data-learn-screen='summary'] .learn-scroll {
+      flex: none;
+      overflow: visible;
+    }
+
+    .workspace[data-view='learn'][data-learn-screen='lesson'] .board-stage,
+    .workspace[data-view='learn'][data-learn-screen='summary'] .board-stage {
+      min-height: 28rem;
+    }
   }
 
   @media (max-height: 43rem) {
