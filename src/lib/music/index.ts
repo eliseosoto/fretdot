@@ -23,11 +23,14 @@ export {
 
 export {
   DOUBLE_INLAY_FRETS,
+  HARD_MAX_FRET,
   MAX_FRET,
   SINGLE_INLAY_FRETS,
   STANDARD_TUNING,
+  getFretRowWeights,
   getNoteAt,
   getPositionsForPitchClass,
+  normalizeFretCount,
   positionKey,
   type FretPosition,
   type GuitarStringNumber,

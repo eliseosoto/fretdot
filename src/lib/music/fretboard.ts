@@ -11,6 +11,8 @@ export interface GuitarStringSpec {
   readonly stringNumber: GuitarStringNumber;
   readonly openMidi: number;
   readonly gaugePx: number;
+  /** Whether the string is wound (rendered with a winding texture). */
+  readonly wound: boolean;
 }
 
 export interface FretPosition {
@@ -34,17 +36,50 @@ export interface PositionsFilter {
 }
 
 export const MAX_FRET = 12;
-const HARD_MAX_FRET = 24;
+export const HARD_MAX_FRET = 24;
 
 /** Ordered left-to-right for the vertical chord-diagram fretboard (low E to high E). */
 export const STANDARD_TUNING: readonly GuitarStringSpec[] = [
-  { stringNumber: 6, openMidi: 40, gaugePx: 3.2 }, // E2
-  { stringNumber: 5, openMidi: 45, gaugePx: 2.7 }, // A2
-  { stringNumber: 4, openMidi: 50, gaugePx: 2.3 }, // D3
-  { stringNumber: 3, openMidi: 55, gaugePx: 1.9 }, // G3
-  { stringNumber: 2, openMidi: 59, gaugePx: 1.5 }, // B3
-  { stringNumber: 1, openMidi: 64, gaugePx: 1.2 }, // E4
+  { stringNumber: 6, openMidi: 40, gaugePx: 3.6, wound: true }, // E2
+  { stringNumber: 5, openMidi: 45, gaugePx: 3.0, wound: true }, // A2
+  { stringNumber: 4, openMidi: 50, gaugePx: 2.45, wound: true }, // D3
+  { stringNumber: 3, openMidi: 55, gaugePx: 1.9, wound: false }, // G3
+  { stringNumber: 2, openMidi: 59, gaugePx: 1.45, wound: false }, // B3
+  { stringNumber: 1, openMidi: 64, gaugePx: 1.1, wound: false }, // E4
 ];
+
+const FRET_ROW_TAPER_RATIO = 0.952;
+/** Floor on the raw taper so long necks never collapse rows (only affects >17 frets). */
+const FRET_ROW_MIN_RAW_WEIGHT = 0.45;
+
+/**
+ * Coerces a requested fret count to a renderable integer in 0..HARD_MAX_FRET.
+ * Non-finite or non-integer input falls back to {@link MAX_FRET}.
+ */
+export function normalizeFretCount(maxFret: number): number {
+  if (!Number.isInteger(maxFret)) {
+    return MAX_FRET;
+  }
+  return Math.min(Math.max(maxFret, 0), HARD_MAX_FRET);
+}
+
+/**
+ * Returns CSS grid row weights for frets 1..maxFret using a damped geometric
+ * taper so higher frets sit progressively closer. Weights are normalized to a
+ * mean of ~1 (rounded to 3 decimals, so the mean may drift by <0.001). Visual
+ * taper only; callers must still enforce a minimum track size for tap targets.
+ * Returns [] for non-integers, values < 1, or values > HARD_MAX_FRET.
+ */
+export function getFretRowWeights(maxFret: number): readonly number[] {
+  if (!Number.isInteger(maxFret) || maxFret < 1 || maxFret > HARD_MAX_FRET) {
+    return [];
+  }
+  const raw = Array.from({ length: maxFret }, (_, index) =>
+    Math.max(Math.pow(FRET_ROW_TAPER_RATIO, index), FRET_ROW_MIN_RAW_WEIGHT),
+  );
+  const mean = raw.reduce((sum, value) => sum + value, 0) / maxFret;
+  return raw.map((value) => Number((value / mean).toFixed(3)));
+}
 
 export const SINGLE_INLAY_FRETS: ReadonlySet<number> = new Set<number>([
   3, 5, 7, 9,

@@ -4,6 +4,8 @@
     MAX_FRET,
     SINGLE_INLAY_FRETS,
     STANDARD_TUNING,
+    getFretRowWeights,
+    normalizeFretCount,
     positionKey,
     type FretPosition,
     type GuitarStringNumber,
@@ -50,10 +52,13 @@
     heatmapCells = null,
     highlightedPositions = null,
     selectedPosition = null,
-    maxFret = MAX_FRET,
+    maxFret: requestedMaxFret = MAX_FRET,
     interactive = true,
     onSelect,
   }: Props = $props();
+
+  /** Single source of truth for rendered rows and grid tracks. */
+  const maxFret = $derived(normalizeFretCount(requestedMaxFret));
 
   const activeStringSet = $derived(
     activeStrings ? new Set(activeStrings) : null,
@@ -94,6 +99,28 @@
 
   const frets = $derived(
     Array.from({ length: maxFret }, (_, index) => index + 1),
+  );
+
+  // The fr weights give the visual taper; the 1.5rem floor keeps every fret a
+  // >=24px tap target (WCAG 2.5.8) even on short viewports.
+  const fretTracks = $derived(
+    getFretRowWeights(maxFret)
+      .map((weight) => `minmax(var(--fret-min-track), ${weight}fr)`)
+      .join(' '),
+  );
+
+  // Nut slots derived from the tuning so positions/gauges never drift from the strings.
+  const nutSlots = $derived(
+    `linear-gradient(90deg, ${STANDARD_TUNING.map((spec, index) => {
+      const center = `${(((index + 0.5) / STANDARD_TUNING.length) * 100).toFixed(3)}%`;
+      const half = `${(spec.gaugePx / 2).toFixed(2)}px`;
+      return [
+        `transparent calc(${center} - ${half})`,
+        `var(--nut-slot-color) calc(${center} - ${half})`,
+        `var(--nut-slot-color) calc(${center} + ${half})`,
+        `transparent calc(${center} + ${half})`,
+      ].join(', ');
+    }).join(', ')})`,
   );
 
   const markerMap = $derived(
@@ -262,11 +289,10 @@
 <div
   class="fretboard"
   data-heatmap={heatmapCells !== null}
-  style:--fret-count={maxFret}
+  style:--fret-tracks={fretTracks}
   role="group"
   aria-label={i18n.messages.fretboard.groupLabel}
 >
-  <div class="header-spacer" aria-hidden="true"></div>
   <div class="string-headers" aria-hidden="true">
     {#each STANDARD_TUNING as spec (spec.stringNumber)}
       <span
@@ -278,11 +304,13 @@
     {/each}
   </div>
 
+  <div class="headstock-cap" aria-hidden="true"></div>
+
   <div class="rail" aria-hidden="true">
     <span class="fret-num open-num" data-out-of-range={isFretOutOfRange(0)}>
       0
     </span>
-    <span class="rail-nut-gap"></span>
+    <span class="track-spacer"></span>
     {#each frets as fret (fret)}
       <span
         class="fret-num"
@@ -299,7 +327,7 @@
       {#each STANDARD_TUNING as spec, index (spec.stringNumber)}
         <span
           class="string-line"
-          data-wound={spec.stringNumber >= 4}
+          data-wound={spec.wound}
           data-highlighted={highlightedString === spec.stringNumber}
           data-inactive={activeStringSet !== null &&
             !activeStringSet.has(spec.stringNumber)}
@@ -376,7 +404,7 @@
       {/each}
     </div>
 
-    <div class="nut" aria-hidden="true"></div>
+    <div class="nut" style:--nut-slots={nutSlots} aria-hidden="true"></div>
 
     {#each frets as fret (fret)}
       <div class="fret-row" data-out-of-range={isFretOutOfRange(fret)}>
@@ -395,31 +423,61 @@
             getHeatmapCell(spec.stringNumber, fret),
           )}
         {/each}
+
+        <span class="fret-wire" aria-hidden="true"></span>
       </div>
     {/each}
   </div>
+
+  <div class="side-rail" aria-hidden="true">
+    <!-- Track spacers for the open row and nut, keeping ticks aligned with fret rows. -->
+    <span class="track-spacer"></span>
+    <span class="track-spacer"></span>
+    {#each frets as fret (fret)}
+      <span class="side-slot" data-out-of-range={isFretOutOfRange(fret)}>
+        {#if SINGLE_INLAY_FRETS.has(fret)}
+          <span class="side-tick"></span>
+        {:else if DOUBLE_INLAY_FRETS.has(fret)}
+          <span class="side-tick"></span>
+          <span class="side-tick"></span>
+        {/if}
+      </span>
+    {/each}
+  </div>
+
+  <div class="body-edge" aria-hidden="true"></div>
 </div>
 
 <style>
   .fretboard {
-    --nut-height: 6px;
-    --fret-rows: minmax(0, 0.88fr) var(--nut-height)
-      repeat(var(--fret-count), minmax(0, 1fr));
+    --nut-height: 7px;
+    --nut-slot-color: oklch(28% 0.02 50 / 85%);
+    --neck-max-width: 17.5rem;
+    /* Minimum fret-row height: 1.5rem keeps every cell a >=24px target. */
+    --fret-min-track: 1.5rem;
+    /* Open row is intentionally a bit shorter than the (normalized ~1fr) frets. */
+    --fret-rows: minmax(var(--fret-min-track), 0.92fr) var(--nut-height)
+      var(--fret-tracks);
+    flex: 1;
     width: 100%;
     height: 100%;
     min-height: 0;
     display: grid;
-    grid-template-columns: 1.5rem minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    column-gap: 0.35rem;
-    row-gap: 0.25rem;
+    grid-template-columns: 1.5rem minmax(0, var(--neck-max-width)) 0.85rem;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    justify-content: center;
+    column-gap: 0.3rem;
+    row-gap: 0;
   }
 
   .string-headers {
+    grid-column: 2;
+    grid-row: 1;
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     align-items: center;
-    padding-inline: 1px;
+    padding-inline: 2px;
+    padding-bottom: 0.22rem;
   }
 
   .string-header {
@@ -436,11 +494,81 @@
     }
   }
 
+  .headstock-cap {
+    grid-column: 2;
+    grid-row: 2;
+    height: 1.05rem;
+    background: linear-gradient(
+      180deg,
+      oklch(14% 0.012 65) 0%,
+      oklch(17% 0.014 65) 100%
+    );
+    border-inline: 2px solid var(--color-fretboard-edge);
+    border-top: 1px solid oklch(52% 0.02 75 / 45%);
+    border-radius: 0.65rem 0.65rem 0 0;
+    pointer-events: none;
+  }
+
   .rail {
+    grid-column: 1;
+    grid-row: 3;
     display: grid;
     grid-template-rows: var(--fret-rows);
-    border-block: 1px solid transparent;
     min-height: 0;
+  }
+
+  .side-rail {
+    grid-column: 3;
+    grid-row: 3;
+    display: grid;
+    grid-template-rows: var(--fret-rows);
+    min-height: 0;
+    pointer-events: none;
+  }
+
+  .side-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.24rem;
+
+    &[data-out-of-range='true'] {
+      opacity: 0.25;
+    }
+  }
+
+  .side-tick {
+    width: 0.42rem;
+    height: 0.16rem;
+    border-radius: var(--radius-pill);
+    background: oklch(78% 0.02 78 / 68%);
+  }
+
+  .body-edge {
+    grid-column: 2;
+    grid-row: 4;
+    margin-inline: -0.4rem;
+    height: 0.9rem;
+    overflow: hidden;
+    position: relative;
+    pointer-events: none;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      top: 0;
+      height: 2.3rem;
+      border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+      border-top: 1px solid oklch(54% 0.02 75 / 42%);
+      background: radial-gradient(
+        ellipse 62% 85% at 50% 100%,
+        oklch(12% 0.012 60 / 95%) 0%,
+        oklch(20% 0.015 68 / 84%) 68%,
+        transparent 100%
+      );
+    }
   }
 
   .fret-num {
@@ -468,23 +596,34 @@
   }
 
   .neck {
+    grid-column: 2;
+    grid-row: 3;
     position: relative;
+    isolation: isolate;
     container-type: inline-size;
     display: grid;
     grid-template-rows: var(--fret-rows);
     min-height: 0;
-    border-radius: 0.75rem;
-    background: linear-gradient(
-      90deg,
-      oklch(22% 0.015 255) 0%,
-      var(--color-fretboard-bg) 18%,
-      var(--color-fretboard-bg) 82%,
-      oklch(19% 0.014 255) 100%
-    );
-    border: 1px solid var(--color-fretboard-edge);
+    border-inline: 2px solid var(--color-fretboard-edge);
+    border-radius: 0 0 0.45rem 0.45rem;
+    background:
+      linear-gradient(
+        90deg,
+        oklch(12% 0.012 60 / 60%) 0%,
+        oklch(24% 0.018 70 / 95%) 34%,
+        oklch(27% 0.02 72 / 98%) 50%,
+        oklch(23% 0.018 70 / 95%) 66%,
+        oklch(11% 0.012 60 / 68%) 100%
+      ),
+      linear-gradient(
+        180deg,
+        var(--color-fretboard-bg) 0%,
+        oklch(17% 0.014 62) 100%
+      );
     box-shadow:
-      0 16px 36px -24px oklch(0% 0 0 / 85%),
-      0 1px 0 oklch(100% 0 0 / 4%) inset;
+      0 18px 34px -18px oklch(0% 0 0 / 88%),
+      -1px 0 0 oklch(100% 0 0 / 12%) inset,
+      1px 0 0 oklch(100% 0 0 / 8%) inset;
     overflow: hidden;
   }
 
@@ -492,61 +631,96 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
-    z-index: 1;
+    z-index: 2;
   }
 
   .string-line {
+    --wound-tex: repeating-linear-gradient(
+      12deg,
+      oklch(100% 0.03 75 / 34%) 0px,
+      oklch(100% 0.03 75 / 34%) 1px,
+      oklch(18% 0.03 45 / 38%) 1px,
+      oklch(18% 0.03 45 / 38%) 2.5px
+    );
+    --accent-cylinder: linear-gradient(
+      90deg,
+      oklch(from var(--color-accent) calc(l + 0.14) c h) 0%,
+      var(--color-accent) 42%,
+      oklch(from var(--color-accent) calc(l - 0.3) c h) 100%
+    );
+    --wound-accent: var(--wound-tex), var(--accent-cylinder);
     position: absolute;
     inset-block: 0;
     transform: translateX(-50%);
     background: linear-gradient(
       90deg,
-      oklch(100% 0 0 / 28%),
-      var(--color-string-plain) 45%,
-      oklch(0% 0 0 / 35%)
+      oklch(97% 0.01 250 / 92%) 0%,
+      var(--color-string-plain) 38%,
+      oklch(42% 0.015 250) 100%
     );
-    opacity: 0.78;
+    box-shadow:
+      2px 0 3px oklch(0% 0 0 / 55%),
+      3px 0 7px oklch(0% 0 0 / 30%);
+    opacity: 0.92;
 
     &[data-wound='true'] {
-      background: linear-gradient(
-        90deg,
-        oklch(92% 0.04 75 / 45%),
-        var(--color-string-wound) 48%,
-        oklch(0% 0 0 / 40%)
-      );
-      opacity: 0.85;
+      background:
+        var(--wound-tex),
+        linear-gradient(
+          90deg,
+          oklch(92% 0.05 76) 0%,
+          var(--color-string-wound) 46%,
+          oklch(34% 0.04 52) 100%
+        );
+      opacity: 0.95;
     }
 
     &[data-highlighted='true'] {
-      background: var(--color-accent);
-      opacity: 0.95;
-      box-shadow: 0 0 8px oklch(from var(--color-accent) l c h / 65%);
+      background: var(--accent-cylinder);
+      opacity: 1;
+      box-shadow:
+        0 0 9px oklch(from var(--color-accent) l c h / 78%),
+        2px 0 4px oklch(0% 0 0 / 48%);
+    }
+
+    &[data-wound='true'][data-highlighted='true'] {
+      background: var(--wound-accent);
     }
 
     &[data-inactive='true'] {
       opacity: 0.28;
+      box-shadow: 1px 0 2px oklch(0% 0 0 / 28%);
     }
   }
 
   .open-row {
     position: relative;
-    z-index: 3;
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     min-height: 0;
-    background: oklch(17% 0.014 260 / 80%);
+    background: linear-gradient(
+      180deg,
+      oklch(13% 0.012 65 / 90%) 0%,
+      oklch(16% 0.014 65 / 96%) 100%
+    );
   }
 
   .nut {
     position: relative;
-    z-index: 2;
-    background: linear-gradient(
-      180deg,
-      oklch(92% 0.02 85) 0%,
-      var(--color-nut) 55%,
-      oklch(68% 0.02 80) 100%
-    );
-    box-shadow: 0 2px 4px oklch(0% 0 0 / 55%);
+    z-index: 1;
+    border-radius: 2px;
+    background:
+      var(--nut-slots, none),
+      linear-gradient(
+        180deg,
+        oklch(96% 0.024 88) 0%,
+        var(--color-nut) 52%,
+        oklch(68% 0.03 75) 100%
+      );
+    box-shadow:
+      0 4px 7px -1px oklch(0% 0 0 / 72%),
+      0 -2px 5px oklch(0% 0 0 / 55%),
+      0 1px 0 oklch(100% 0 0 / 45%) inset;
   }
 
   .open-row[data-out-of-range='true']::after,
@@ -554,7 +728,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: oklch(12% 0.012 260 / 50%);
+    background: oklch(10% 0.012 60 / 55%);
     pointer-events: none;
     z-index: 4;
   }
@@ -564,27 +738,51 @@
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     min-height: 0;
-    border-bottom: 2px solid var(--color-fret-wire);
+  }
 
-    &:last-child {
-      border-bottom: 0;
-    }
+  /* Sits fully inside its row (at the bottom edge) so out-of-range dimming
+     never splits a wire, and the last wire closes the neck. */
+  .fret-wire {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3.5px;
+    pointer-events: none;
+    z-index: 1;
+    background: linear-gradient(
+      180deg,
+      oklch(44% 0.012 70) 0%,
+      oklch(92% 0.01 80) 35%,
+      var(--color-fret-wire) 65%,
+      oklch(26% 0.012 65) 100%
+    );
+    box-shadow:
+      0 3px 4px -1px oklch(0% 0 0 / 68%),
+      0 -1px 1px oklch(0% 0 0 / 32%);
   }
 
   .inlay {
     position: absolute;
     top: 50%;
-    width: clamp(0.6rem, 3.1cqi, 0.85rem);
+    width: clamp(0.58rem, 3.2cqi, 0.8rem);
     aspect-ratio: 1;
     border-radius: 50%;
     transform: translate(-50%, -50%);
     background: radial-gradient(
-      circle at 35% 35%,
-      oklch(92% 0.01 85 / 35%),
-      var(--color-inlay)
+      circle at 32% 28%,
+      oklch(90% 0.01 82 / 62%) 0%,
+      var(--color-inlay) 62%,
+      oklch(46% 0.015 70 / 42%) 100%
     );
+    box-shadow: 0 0 0 1px oklch(0% 0 0 / 52%);
     pointer-events: none;
     z-index: 0;
+  }
+
+  /* Decorative inlays must not compete with heat-map data dots. */
+  .fretboard[data-heatmap='true'] .inlay {
+    opacity: 0.4;
   }
 
   .cell {
@@ -609,22 +807,25 @@
     &:focus-visible {
       outline-offset: -3px;
       border-radius: 0.35rem;
+      /* Dark halo either side of the inset ring so it stays distinct from
+         bright fret wires and strings. */
+      box-shadow: inset 0 0 0 5px oklch(0% 0 0 / 60%);
     }
 
     &:not(:disabled):hover::before {
       content: '';
       position: absolute;
-      width: clamp(1.6rem, 8.5cqi, 2.2rem);
+      width: clamp(1.5rem, 8.2cqi, 2.1rem);
       aspect-ratio: 1;
       border-radius: 50%;
-      background: oklch(100% 0 0 / 8%);
+      background: oklch(100% 0 0 / 14%);
       pointer-events: none;
     }
 
     &:not(:disabled):active::before {
       content: '';
       position: absolute;
-      width: clamp(1.6rem, 8.5cqi, 2.2rem);
+      width: clamp(1.5rem, 8.2cqi, 2.1rem);
       aspect-ratio: 1;
       border-radius: 50%;
       background: oklch(from var(--color-accent) l c h / 20%);
@@ -633,11 +834,11 @@
   }
 
   .open-ring {
-    width: clamp(1.05rem, 5.2cqi, 1.35rem);
+    width: clamp(1rem, 5cqi, 1.3rem);
     aspect-ratio: 1;
     border-radius: 50%;
-    border: 1.75px solid oklch(78% 0.015 250 / 55%);
-    background: oklch(18% 0.014 260 / 85%);
+    border: 1.6px solid oklch(86% 0.02 80 / 62%);
+    background: oklch(14% 0.014 65 / 84%);
   }
 
   .cell[data-inactive='true'] .open-ring {
@@ -649,12 +850,12 @@
     z-index: 1;
     display: grid;
     place-items: center;
-    min-width: clamp(1.7rem, 9.2cqi, 2.15rem);
-    height: clamp(1.7rem, 9.2cqi, 2.15rem);
-    padding-inline: 0.28rem;
+    min-width: clamp(1.5rem, 8.8cqi, 2.05rem);
+    height: clamp(1.5rem, 8.8cqi, 2.05rem);
+    padding-inline: 0.26rem;
     border-radius: var(--radius-pill);
     font-family: var(--font-sans);
-    font-size: clamp(0.68rem, 3.2cqi, 0.82rem);
+    font-size: clamp(0.66rem, 3.1cqi, 0.8rem);
     font-weight: 700;
     line-height: 1;
     white-space: nowrap;
@@ -712,7 +913,7 @@
   .heat-dot {
     position: relative;
     z-index: 1;
-    width: clamp(1rem, 5.2cqi, 1.42rem);
+    width: clamp(0.92rem, 5cqi, 1.35rem);
     aspect-ratio: 1;
     border-radius: 50%;
     transition:
@@ -720,15 +921,15 @@
       opacity 120ms ease;
 
     &[data-tier='unseen'] {
-      width: clamp(0.72rem, 3.6cqi, 0.96rem);
-      background: oklch(26% 0.014 260 / 88%);
-      border: 1.5px solid oklch(48% 0.016 260 / 58%);
+      width: clamp(0.66rem, 3.4cqi, 0.9rem);
+      background: oklch(22% 0.012 65 / 88%);
+      border: 1.5px solid oklch(66% 0.018 75 / 85%);
     }
 
     &[data-tier='unseen'][data-open='true'] {
-      width: clamp(0.95rem, 4.6cqi, 1.24rem);
-      background: oklch(18% 0.014 260 / 88%);
-      border: 1.75px solid oklch(72% 0.015 250 / 52%);
+      width: clamp(0.9rem, 4.4cqi, 1.18rem);
+      background: oklch(16% 0.012 65 / 88%);
+      border: 1.75px solid oklch(74% 0.016 78 / 70%);
     }
 
     &[data-tier='learning'] {
@@ -762,18 +963,60 @@
   }
 
   .cell[data-dimmed='true'] .heat-dot {
-    opacity: 0.22;
+    opacity: 0.45;
   }
 
   .cell[data-selected='true'] .heat-dot {
     opacity: 1;
     transform: scale(1.16);
     box-shadow:
-      0 0 0 2px var(--color-bg),
+      0 0 0 2px oklch(12% 0.012 60),
       0 0 0 4px var(--color-text);
   }
 
   .cell[data-selected='true'] .heat-dot[data-due='true'] {
-    outline-offset: 5px;
+    outline-offset: 3px;
+  }
+
+  @media (min-width: 52rem) {
+    .fretboard {
+      --neck-max-width: 21rem;
+    }
+
+    .headstock-cap {
+      height: 1.3rem;
+    }
+  }
+
+  /* Short viewports: give the height back to the fret rows. */
+  @media (max-height: 43rem) {
+    .headstock-cap {
+      height: 0.55rem;
+    }
+
+    .body-edge {
+      height: 0.5rem;
+    }
+  }
+
+  /* Windows High Contrast etc.: gradients and shadows are dropped, so redraw
+     the essential structure with system colors. */
+  @media (forced-colors: active) {
+    .string-line,
+    .fret-wire,
+    .nut {
+      background: CanvasText;
+      box-shadow: none;
+    }
+
+    .string-line[data-highlighted='true'],
+    .string-line[data-wound='true'][data-highlighted='true'] {
+      background: Highlight;
+    }
+
+    .inlay,
+    .side-tick {
+      background: GrayText;
+    }
   }
 </style>

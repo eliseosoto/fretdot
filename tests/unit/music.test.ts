@@ -7,6 +7,9 @@ import {
   formatPitchClassBoth,
   formatStringOrdinal,
   frequencyToMidi,
+  STANDARD_TUNING,
+  getFretRowWeights,
+  normalizeFretCount,
   getNoteAt,
   getPositionsForPitchClass,
   isAccidental,
@@ -182,6 +185,83 @@ describe('music/fretboard', () => {
       '2:5',
       '1:0',
       '1:12',
+    ]);
+  });
+
+  it('computes normalized progressively decreasing fret row weights', () => {
+    const weights = getFretRowWeights(12);
+    expect(weights).toHaveLength(12);
+    const mean =
+      weights.reduce((sum, weight) => sum + weight, 0) / weights.length;
+    expect(mean).toBeCloseTo(1, 2);
+
+    for (let i = 1; i < weights.length; i += 1) {
+      const prev = weights[i - 1] ?? 0;
+      const curr = weights[i] ?? 0;
+      expect(curr).toBeGreaterThan(0);
+      expect(prev).toBeGreaterThan(curr);
+    }
+
+    expect(weights[0]).toBeCloseTo(1.292, 3);
+    expect(weights[11]).toBeCloseTo(0.752, 3);
+    for (const weight of weights) {
+      expect(Number.isFinite(weight)).toBe(true);
+      // Interpolated straight into CSS: must never serialize as e.g. 1e-7.
+      expect(String(weight)).toMatch(/^\d+(\.\d{1,3})?$/);
+    }
+
+    expect(getFretRowWeights(1)).toEqual([1]);
+  });
+
+  it.each([NaN, Infinity, -Infinity, 0, -1, 1.5, 25])(
+    'returns no fret row weights for invalid maxFret %s',
+    (maxFret) => {
+      expect(getFretRowWeights(maxFret)).toEqual([]);
+    },
+  );
+
+  it('keeps a bounded, non-increasing taper at 24 frets', () => {
+    const weights = getFretRowWeights(24);
+    expect(weights).toHaveLength(24);
+    for (let i = 1; i < weights.length; i += 1) {
+      expect(weights[i] ?? 0).toBeLessThanOrEqual(weights[i - 1] ?? 0);
+    }
+    const min = Math.min(...weights);
+    const max = Math.max(...weights);
+    expect(min).toBeGreaterThan(0);
+    expect(min / max).toBeGreaterThanOrEqual(0.4);
+  });
+
+  it.each([
+    [12, 12],
+    [0, 0],
+    [24, 24],
+    [30, 24],
+    [-3, 0],
+    [12.5, 12],
+    [NaN, 12],
+    [Infinity, 12],
+  ])('normalizes fret count %s to %s', (input, expected) => {
+    expect(normalizeFretCount(input)).toBe(expected);
+  });
+
+  it('orders STANDARD_TUNING string gauges strictly thicker to thinner from 6th to 1st', () => {
+    expect(STANDARD_TUNING).toHaveLength(6);
+    for (let i = 1; i < STANDARD_TUNING.length; i += 1) {
+      const prev = STANDARD_TUNING[i - 1]?.gaugePx ?? 0;
+      const curr = STANDARD_TUNING[i]?.gaugePx ?? 0;
+      expect(prev).toBeGreaterThan(curr);
+    }
+    // Keep strings visible on DPR-1 screens without becoming bars.
+    expect(STANDARD_TUNING[0]?.gaugePx).toBeLessThanOrEqual(4);
+    expect(STANDARD_TUNING[5]?.gaugePx).toBeGreaterThanOrEqual(1);
+    expect(STANDARD_TUNING.map((spec) => spec.wound)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
     ]);
   });
 });

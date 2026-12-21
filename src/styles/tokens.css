@@ -41,14 +41,14 @@
       from var(--color-tier-mastered) l c h / 24%
     );
 
-    /* Fretboard instrument palette */
-    --color-fretboard-bg: oklch(20% 0.015 255);
-    --color-fretboard-edge: oklch(30% 0.018 255);
-    --color-nut: oklch(86% 0.02 85);
-    --color-fret-wire: oklch(44% 0.015 255);
-    --color-string-wound: oklch(68% 0.03 75);
-    --color-string-plain: oklch(78% 0.01 250);
-    --color-inlay: oklch(78% 0.014 85 / 26%);
+    /* Fretboard instrument palette (Modern Obsidian Tactile) */
+    --color-fretboard-bg: oklch(19% 0.016 65);
+    --color-fretboard-edge: oklch(48% 0.018 75 / 72%);
+    --color-nut: oklch(88% 0.032 82);
+    --color-fret-wire: oklch(68% 0.012 70);
+    --color-string-wound: oklch(72% 0.055 68);
+    --color-string-plain: oklch(82% 0.015 250);
+    --color-inlay: oklch(76% 0.015 80 / 56%);
 
     /* Typography */
     --font-sans: 'Inter', system-ui, -apple-system, sans-serif;

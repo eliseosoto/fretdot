@@ -2005,7 +2005,7 @@
     .workspace[data-view='learn'][data-learn-screen='lesson'] .board-stage,
     .workspace[data-view='learn'][data-learn-screen='summary'] .board-stage {
       flex: none;
-      height: 28rem;
+      height: 32rem;
     }
   }
 
