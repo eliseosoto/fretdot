@@ -38,13 +38,30 @@ const HARD_MAX_FRET = 24;
 
 /** Ordered left-to-right for the vertical chord-diagram fretboard (low E to high E). */
 export const STANDARD_TUNING: readonly GuitarStringSpec[] = [
-  { stringNumber: 6, openMidi: 40, gaugePx: 3.2 }, // E2
-  { stringNumber: 5, openMidi: 45, gaugePx: 2.7 }, // A2
-  { stringNumber: 4, openMidi: 50, gaugePx: 2.3 }, // D3
+  { stringNumber: 6, openMidi: 40, gaugePx: 3.6 }, // E2
+  { stringNumber: 5, openMidi: 45, gaugePx: 3.0 }, // A2
+  { stringNumber: 4, openMidi: 50, gaugePx: 2.45 }, // D3
   { stringNumber: 3, openMidi: 55, gaugePx: 1.9 }, // G3
-  { stringNumber: 2, openMidi: 59, gaugePx: 1.5 }, // B3
-  { stringNumber: 1, openMidi: 64, gaugePx: 1.2 }, // E4
+  { stringNumber: 2, openMidi: 59, gaugePx: 1.45 }, // B3
+  { stringNumber: 1, openMidi: 64, gaugePx: 1.1 }, // E4
 ];
+
+const FRET_ROW_TAPER_RATIO = 0.952;
+
+/**
+ * Returns normalized CSS grid row weights for frets 1..maxFret using a damped
+ * geometric taper so higher frets sit progressively closer while staying tappable.
+ */
+export function getFretRowWeights(maxFret: number): readonly number[] {
+  if (!Number.isInteger(maxFret) || maxFret < 1) {
+    return [];
+  }
+  const raw = Array.from({ length: maxFret }, (_, index) =>
+    Math.pow(FRET_ROW_TAPER_RATIO, index),
+  );
+  const mean = raw.reduce((sum, value) => sum + value, 0) / maxFret;
+  return raw.map((value) => Number((value / mean).toFixed(3)));
+}
 
 export const SINGLE_INLAY_FRETS: ReadonlySet<number> = new Set<number>([
   3, 5, 7, 9,

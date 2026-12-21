@@ -158,4 +158,17 @@ describe('Fretboard', () => {
     await fireEvent.click(learning);
     expect(onSelect).toHaveBeenCalledWith({ stringNumber: 5, fret: 2 });
   });
+
+  it('applies progressive fret-row track weights and renders 12 fret wires', () => {
+    const { container } = render(Fretboard);
+    const fretboard = screen.getByRole('group', { name: 'Guitar fretboard' });
+    const rawTracks = fretboard.style.getPropertyValue('--fret-tracks').trim();
+    const weights = [...rawTracks.matchAll(/minmax\(0,\s*([\d.]+)fr\)/g)].map(
+      (match) => Number(match[1]),
+    );
+
+    expect(weights).toHaveLength(12);
+    expect(weights[0]).toBeGreaterThan(weights[11] ?? Infinity);
+    expect(container.querySelectorAll('.fret-wire')).toHaveLength(12);
+  });
 });

@@ -7,6 +7,8 @@ import {
   formatPitchClassBoth,
   formatStringOrdinal,
   frequencyToMidi,
+  STANDARD_TUNING,
+  getFretRowWeights,
   getNoteAt,
   getPositionsForPitchClass,
   isAccidental,
@@ -183,5 +185,37 @@ describe('music/fretboard', () => {
       '1:0',
       '1:12',
     ]);
+  });
+
+  it('computes normalized progressively decreasing fret row weights', () => {
+    const weights = getFretRowWeights(12);
+    expect(weights).toHaveLength(12);
+    const mean =
+      weights.reduce((sum, weight) => sum + weight, 0) / weights.length;
+    expect(mean).toBeCloseTo(1, 2);
+
+    for (let i = 1; i < weights.length; i += 1) {
+      const prev = weights[i - 1] ?? 0;
+      const curr = weights[i] ?? 0;
+      expect(curr).toBeGreaterThan(0);
+      expect(prev).toBeGreaterThan(curr);
+    }
+
+    const ratio = (weights[0] ?? 0) / (weights[11] ?? 1);
+    expect(ratio).toBeCloseTo(1.72, 1);
+
+    expect(getFretRowWeights(1)).toEqual([1]);
+    expect(getFretRowWeights(0)).toEqual([]);
+    expect(getFretRowWeights(-1)).toEqual([]);
+    expect(getFretRowWeights(1.5)).toEqual([]);
+  });
+
+  it('orders STANDARD_TUNING string gauges strictly thicker to thinner from 6th to 1st', () => {
+    expect(STANDARD_TUNING).toHaveLength(6);
+    for (let i = 1; i < STANDARD_TUNING.length; i += 1) {
+      const prev = STANDARD_TUNING[i - 1]?.gaugePx ?? 0;
+      const curr = STANDARD_TUNING[i]?.gaugePx ?? 0;
+      expect(prev).toBeGreaterThan(curr);
+    }
   });
 });

@@ -26,6 +26,7 @@ export {
   MAX_FRET,
   SINGLE_INLAY_FRETS,
   STANDARD_TUNING,
+  getFretRowWeights,
   getNoteAt,
   getPositionsForPitchClass,
   positionKey,
