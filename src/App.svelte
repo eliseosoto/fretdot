@@ -36,9 +36,11 @@
     acknowledgeBlockTransition,
     advanceSessionPrompt,
     buildRecallSpeedCue,
+    buildRollingRhythm,
     completeGuidedSession,
     createEmptyProgressState,
     createGuidedSession,
+    evaluateCraftMilestones,
     getAllCellMasteries,
     getCardFromState,
     getCellMastery,
@@ -47,6 +49,7 @@
     getTrackProgress,
     getWeakPositions,
     markLessonSeen,
+    planDailyTuneUp,
     recordProgressAttempt,
     resolveDefaultSweepConfig,
     resolveSummaryPrimaryAction,
@@ -56,6 +59,7 @@
     type ChapterDefinition,
     type GuidedSessionState,
     type HeatmapModeFilter,
+    type HeatmapViewMode,
     type ProgressState,
     type SessionFocus,
     type SessionKind,
@@ -125,7 +129,7 @@
   let sessionOrder = $state<SessionOrderPreference>('auto');
   let sweepPatternOverride = $state<SweepPattern | null>(null);
   let sweepDirectionOverride = $state<SweepDirection | null>(null);
-  let heatmapFilter = $state<HeatmapModeFilter>('combined');
+  let heatmapFilter = $state<HeatmapViewMode>('combined');
   let selectedChapterId = $state<string | null>(null);
   let selectedHeatmapPosition = $state.raw<FretPosition | null>(null);
   let lessonSelectedPosition = $state.raw<FretPosition | null>(null);
@@ -538,16 +542,24 @@
     return list;
   });
 
+  const heatmapMasteryFilter = $derived<HeatmapModeFilter>(
+    heatmapFilter === 'speed' ? 'combined' : heatmapFilter,
+  );
   const combinedNeckSummary = $derived(
     getNeckMasterySummary(progress, 'combined', progressClockMs),
   );
   const heatmapCells = $derived(
-    getAllCellMasteries(progress, heatmapFilter, progressClockMs),
+    getAllCellMasteries(progress, heatmapMasteryFilter, progressClockMs),
   );
   const combinedHeatmapCells = $derived(
     getAllCellMasteries(progress, 'combined', progressClockMs),
   );
   const trackProgress = $derived(getTrackProgress(progress, progressClockMs));
+  const tuneUpPlan = $derived(planDailyTuneUp(progress, progressClockMs));
+  const rollingRhythm = $derived(buildRollingRhythm(progress, progressClockMs));
+  const craftMilestones = $derived(
+    evaluateCraftMilestones(progress, progressClockMs),
+  );
   const weakPositions = $derived(
     getWeakPositions(progress, { nowMs: progressClockMs, limit: 12 }),
   );
@@ -564,7 +576,7 @@
       ? getCellMastery(
           progress,
           selectedHeatmapPosition,
-          heatmapFilter,
+          heatmapMasteryFilter,
           progressClockMs,
         )
       : null,
@@ -574,7 +586,8 @@
       progress.unlockedChapterIds.length > 0 ||
       progress.testedOutChapterIds.length > 0 ||
       progress.seenLessonChapterIds.length > 0 ||
-      progress.totalSessionsCompleted > 0,
+      progress.totalSessionsCompleted > 0 ||
+      Object.keys(progress.dailyPractice ?? {}).length > 0,
   );
 
   const activeSessionChapter = $derived(
@@ -873,6 +886,34 @@
         })
       : { kind: 'none' },
   );
+  const summaryMarkers = $derived.by<FretMarker[]>(() => {
+    if (learnScreen.kind !== 'summary') {
+      return [];
+    }
+    const list: FretMarker[] = [];
+    const seen: string[] = [];
+    for (const item of learnScreen.summary.leveledUp) {
+      const key = positionKey(item.position);
+      if (seen.includes(key)) {
+        continue;
+      }
+      seen.push(key);
+      const note = getNoteAt(item.position.stringNumber, item.position.fret);
+      const label = formatPitchClass(note.pitchClass, notation, 'sharp');
+      const selected =
+        summarySelectedPosition !== null &&
+        positionKey(summarySelectedPosition) === key;
+      list.push({
+        position: item.position,
+        label,
+        tone: 'correct',
+        ariaLabel: `${label}, ${i18n.messages.learn.summaryLeveledUpMarkerRole}`,
+        pressed: selected,
+        pulse: true,
+      });
+    }
+    return list;
+  });
 
   function recordAttempt(event: AttemptEvent): void {
     if (!event.firstAttempt) {
@@ -1015,6 +1056,8 @@
     const previousMode = guidedSession.currentPrompt?.mode ?? null;
     const previousString =
       guidedSession.currentPrompt?.position.stringNumber ?? null;
+    const previousSweepRound =
+      guidedSession.activeSweepEntry?.roundIndex ?? null;
     const nextSession = advanceSessionPrompt(guidedSession, progress, {
       nowMs,
     });
@@ -1040,6 +1083,13 @@
         progress,
         nowMs,
       );
+      if (result.summary.unlockedChapterIds.length > 0) {
+        audioPlayer.playChordCue('chapter-unlock');
+      } else if ((result.summary.unlockedMilestoneIds?.length ?? 0) > 0) {
+        audioPlayer.playChordCue('milestone');
+      } else if ((result.summary.cleanSweepRounds ?? 0) > 0) {
+        audioPlayer.playChordCue('clean-sweep');
+      }
       progress = result.progress;
       progressClockMs = nowMs;
       saveProgress(result.progress);
@@ -1061,6 +1111,23 @@
     }
 
     guidedSession = nextSession;
+    const nextSweepRound = nextSession.activeSweepEntry?.roundIndex ?? null;
+    const completedSweepRound =
+      previousSweepRound !== null && nextSweepRound !== previousSweepRound;
+    const nextPromptIsNameNote =
+      !nextSession.blockTransitionPending &&
+      nextSession.currentPrompt?.mode === 'name-note';
+    if (completedSweepRound && !nextPromptIsNameNote) {
+      const roundAttempts = nextSession.attempts.filter(
+        (attempt) => attempt.sweepRoundIndex === previousSweepRound,
+      );
+      if (
+        roundAttempts.length >= 6 &&
+        roundAttempts.every((attempt) => attempt.correct && !attempt.revealed)
+      ) {
+        audioPlayer.playChordCue('clean-sweep');
+      }
+    }
     const modeChanged =
       previousMode !== null &&
       nextSession.currentPrompt !== null &&
@@ -1085,10 +1152,7 @@
       // and screen-reader users anchored on the new prompt.
       guidedFocusPrompt = true;
     }
-    if (
-      !nextSession.blockTransitionPending &&
-      nextSession.currentPrompt?.mode === 'name-note'
-    ) {
+    if (nextPromptIsNameNote && nextSession.currentPrompt) {
       audioPlayer.playFrequency(nextSession.currentPrompt.note.frequencyHz);
     }
   }
@@ -1938,6 +2002,15 @@
     });
   }
 
+  function handleStartTuneUp(): void {
+    sweepPatternOverride = null;
+    sweepDirectionOverride = null;
+    startGuidedSession({
+      kind: 'tune-up',
+      focus: 'both',
+    });
+  }
+
   function handleSummaryPrimaryAction(): void {
     if (learnScreen.kind !== 'summary') {
       return;
@@ -1949,6 +2022,9 @@
         return;
       case 'retry-test-out':
         handleTestOutChapter(action.chapter);
+        return;
+      case 'tune-up':
+        handleStartTuneUp();
         return;
       case 'practice-chapter': {
         const savedPattern = learnScreen.sweepPattern;
@@ -2300,6 +2376,10 @@
           {selectedChapterId}
           {sessionFocus}
           {sessionOrder}
+          {tuneUpPlan}
+          {rollingRhythm}
+          {craftMilestones}
+          onStartTuneUp={handleStartTuneUp}
           onChangeSessionFocus={(next) => (sessionFocus = next)}
           onChangeSessionOrder={(next) => (sessionOrder = next)}
           onSelectChapterMap={handleSelectChapterMap}
@@ -2415,6 +2495,7 @@
       />
       <Fretboard
         {heatmapCells}
+        heatmapView={heatmapFilter}
         highlightedPositions={selectedChapter?.positions ?? null}
         selectedPosition={selectedHeatmapPosition}
         onSelect={handleSelectHeatmapFret}
@@ -2431,6 +2512,7 @@
       />
     {:else if learnScreen.kind === 'summary'}
       <Fretboard
+        markers={summaryMarkers}
         heatmapCells={combinedHeatmapCells}
         highlightedPositions={learnScreen.chapter?.positions ?? null}
         selectedPosition={summarySelectedPosition}

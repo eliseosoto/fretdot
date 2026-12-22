@@ -379,4 +379,104 @@ describe('audio/registry and player', () => {
     expect(close).toHaveBeenCalledTimes(1);
     await Promise.resolve();
   });
+
+  it('schedules startOffsetSec cleanly on both engines and plays all 3 musical cues', async () => {
+    const { KarplusStrongEngine, CleanToneEngine } = await import('$lib/audio');
+    const ks = new KarplusStrongEngine();
+    const ksStart = vi.fn();
+    const ksCtx = {
+      currentTime: 2.0,
+      sampleRate: 44100,
+      createBuffer: vi.fn(() => ({ copyToChannel: vi.fn() })),
+      createBufferSource: vi.fn(() => ({
+        buffer: null,
+        onended: null,
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        start: ksStart,
+      })),
+      createGain: vi.fn(() => ({
+        gain: { value: 1 },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      })),
+    } as unknown as BaseAudioContext;
+    ks.playNote(ksCtx, {} as AudioNode, {
+      frequencyHz: 220,
+      startOffsetSec: 0.25,
+    });
+    expect(ksStart).toHaveBeenCalledWith(2.25);
+
+    const tone = new CleanToneEngine();
+    const toneStarts: number[] = [];
+    const toneCtx = {
+      currentTime: 1.0,
+      createOscillator: vi.fn(() => ({
+        type: '',
+        frequency: { setValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        start: (t: number) => toneStarts.push(t),
+        stop: vi.fn(),
+        onended: null,
+      })),
+      createGain: vi.fn(() => ({
+        gain: {
+          setValueAtTime: vi.fn(),
+          linearRampToValueAtTime: vi.fn(),
+          exponentialRampToValueAtTime: vi.fn(),
+        },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      })),
+      createBiquadFilter: vi.fn(() => ({
+        type: '',
+        frequency: { setValueAtTime: vi.fn() },
+        Q: { setValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      })),
+    } as unknown as BaseAudioContext;
+    tone.playNote(toneCtx, {} as AudioNode, {
+      frequencyHz: 440,
+      startOffsetSec: 0.15,
+    });
+    expect(toneStarts).toEqual([1.15, 1.15]);
+
+    const playSpy = vi.fn();
+    const registry = new AudioEngineRegistry();
+    registry.register({
+      id: KARPLUS_STRONG_ID,
+      label: 'Pluck',
+      shortLabel: 'Pluck',
+      description: 'Pluck',
+      playNote: playSpy,
+    });
+    const { ctx } = createMockContext('running');
+    const player = new AudioPlayer({ registry, createContext: () => ctx });
+
+    expect(player.playChordCue('chapter-unlock')).toBe(true);
+    expect(playSpy).toHaveBeenCalledTimes(4);
+    expect(
+      playSpy.mock.calls.map(
+        (c) => (c[2] as { startOffsetSec: number }).startOffsetSec,
+      ),
+    ).toEqual([0, 0.085, 0.17, 0.26]);
+
+    playSpy.mockClear();
+    expect(player.playChordCue('clean-sweep')).toBe(true);
+    expect(playSpy).toHaveBeenCalledTimes(2);
+
+    playSpy.mockClear();
+    expect(player.playChordCue('milestone')).toBe(true);
+    expect(playSpy).toHaveBeenCalledTimes(3);
+
+    player.setMuted(true);
+    playSpy.mockClear();
+    expect(player.playChordCue('chapter-unlock')).toBe(false);
+    expect(playSpy).not.toHaveBeenCalled();
+
+    const noCtxPlayer = new AudioPlayer({ createContext: () => null });
+    expect(noCtxPlayer.playChordCue('milestone')).toBe(false);
+  });
 });

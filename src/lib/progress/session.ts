@@ -33,13 +33,16 @@ import {
   getSpeedBudget,
   normalizeResponseMs,
 } from './fsrs';
+import { evaluateCraftMilestones } from './gamification';
 import {
   MASTERY_TIER_RANK,
   computeMedian,
+  getAllCellMasteries,
   getCardFromState,
   getCardMasteryTier,
   getCellMastery,
   getLaggingDirection,
+  getNeckMasterySummary,
   getWeakPositions,
   isCardDue,
 } from './mastery';
@@ -71,6 +74,7 @@ import {
   type SweepDirection,
   type SweepPattern,
   type SweepQueueEntry,
+  type TuneUpPlan,
 } from './types';
 
 export const DEFAULT_REVIEW_RATIO = 0.18;
@@ -981,6 +985,99 @@ function resolveWeakSpotPositions(
   return { positions: combined, weakPositions: weak };
 }
 
+export function planDailyTuneUp(
+  progress: ProgressState,
+  nowMs = Date.now(),
+  track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
+): TuneUpPlan {
+  const trackProgress = getTrackProgress(progress, nowMs, track);
+  const neckSummary = getNeckMasterySummary(progress, 'combined', nowMs);
+
+  const dueSet = new Set(
+    getAllCellMasteries(progress, 'combined', nowMs)
+      .filter((cell) => cell.isDue)
+      .map((cell) => positionKey(cell.position)),
+  );
+  const duePositions = getWeakPositions(progress, {
+    filter: 'combined',
+    nowMs,
+    limit: 78,
+  })
+    .filter((cell) => dueSet.has(positionKey(cell.position)))
+    .slice(0, 12)
+    .map((cell) => cell.position);
+
+  const activeEntry =
+    trackProgress.find(
+      (item) => item.unlocked && item.status === 'available',
+    ) ??
+    trackProgress.find((item) => item.unlocked && item.status !== 'mastered') ??
+    null;
+  const pathComplete = activeEntry === null;
+  const activeChapter = activeEntry?.chapter ?? null;
+
+  const unlockedCount = trackProgress.filter((item) => item.unlocked).length;
+  const includeSweep =
+    pathComplete || unlockedCount >= 3 || neckSummary.practicedCount >= 6;
+
+  if (!includeSweep) {
+    const totalPrompts = 12;
+    const dueCount = Math.min(duePositions.length, 4);
+    const defaultSweep = resolveDefaultSweepConfig('available');
+    return {
+      totalPrompts,
+      dueCount,
+      chapterCount: totalPrompts - dueCount,
+      sweepCount: 0,
+      activeChapter,
+      duePositions,
+      sweepAccidentalFilter: 'natural',
+      sweepPattern: defaultSweep.pattern,
+      sweepDirection: defaultSweep.direction,
+      pathComplete: false,
+    };
+  }
+
+  if (pathComplete) {
+    const totalPrompts = 16;
+    const sweepCount = 6;
+    const dueCount = Math.min(duePositions.length, 6);
+    return {
+      totalPrompts,
+      dueCount,
+      chapterCount: totalPrompts - sweepCount - dueCount,
+      sweepCount,
+      activeChapter: null,
+      duePositions,
+      sweepAccidentalFilter: 'all',
+      sweepPattern: 'anti-pattern',
+      sweepDirection: 'shuffled',
+      pathComplete: true,
+    };
+  }
+
+  const totalPrompts = 16;
+  const sweepCount = 6;
+  const dueCount = Math.min(duePositions.length, 5);
+  const ch9Status =
+    trackProgress.find((item) => item.chapter.id === 'full-neck-naturals')
+      ?.status ?? 'available';
+  const sweepCfg = resolveDefaultSweepConfig(ch9Status);
+  return {
+    totalPrompts,
+    dueCount,
+    chapterCount: totalPrompts - sweepCount - dueCount,
+    sweepCount,
+    activeChapter,
+    duePositions,
+    sweepAccidentalFilter:
+      activeChapter?.accidentalFilter === 'all' ? 'all' : 'natural',
+    sweepPattern: sweepCfg.pattern,
+    sweepDirection: sweepCfg.direction,
+    pathComplete: false,
+  };
+}
+
 export function createGuidedSession(
   options: CreateGuidedSessionOptions,
 ): GuidedSessionState {
@@ -1007,6 +1104,7 @@ export function createGuidedSession(
   let chapterId: string | null = null;
   let chapterStatus: ChapterStatus | undefined;
   let trackId = track.id;
+  let tuneUpPlan: TuneUpPlan | null = null;
 
   if (kind === 'chapter' || kind === 'test-out') {
     if (!chapter) {
@@ -1032,6 +1130,37 @@ export function createGuidedSession(
         track,
       );
     }
+  } else if (kind === 'tune-up') {
+    tuneUpPlan = planDailyTuneUp(progress, nowMs, track);
+    chapterId = tuneUpPlan.activeChapter?.id ?? null;
+    trackId = track.id;
+    const fallbackPositions = resolveWeakSpotPositions(
+      progress,
+      nowMs,
+      track,
+    ).positions;
+    candidatePositions =
+      tuneUpPlan.activeChapter?.positions ??
+      (fallbackPositions.length > 0
+        ? fallbackPositions
+        : (track.chapters[0]?.positions ?? []));
+    accidentalFilter = tuneUpPlan.activeChapter?.accidentalFilter ?? 'all';
+    totalTargetPrompts = tuneUpPlan.totalPrompts;
+    reviewPositions = tuneUpPlan.duePositions;
+    chapterStatus = tuneUpPlan.activeChapter
+      ? getChapterProgress(progress, tuneUpPlan.activeChapter, nowMs, track)
+          .status
+      : 'available';
+    const includeSweep = tuneUpPlan.sweepCount > 0 && focus === 'both';
+    drillKind = includeSweep ? 'one-note-sweep' : 'standard';
+    const nonSweepCount = Math.max(
+      1,
+      totalTargetPrompts - (includeSweep ? tuneUpPlan.sweepCount : 0),
+    );
+    reviewRatio =
+      tuneUpPlan.dueCount > 0
+        ? Math.min(0.5, tuneUpPlan.dueCount / nonSweepCount)
+        : 0;
   } else {
     const resolvedWeak = resolveWeakSpotPositions(progress, nowMs, track);
     candidatePositions = resolvedWeak.positions;
@@ -1041,6 +1170,26 @@ export function createGuidedSession(
   }
 
   let blocks = buildBlocks(focus, totalTargetPrompts, drillKind);
+  if (
+    kind === 'tune-up' &&
+    drillKind === 'one-note-sweep' &&
+    focus === 'both'
+  ) {
+    const findTarget = Math.max(tuneUpPlan?.sweepCount ?? 6, 10);
+    const nameTarget = Math.max(0, totalTargetPrompts - findTarget);
+    blocks = [
+      { mode: 'find-fret', targetCount: findTarget, completedCount: 0 },
+      ...(nameTarget > 0
+        ? [
+            {
+              mode: 'name-note' as const,
+              targetCount: nameTarget,
+              completedCount: 0,
+            },
+          ]
+        : []),
+    ];
+  }
   if (
     kind === 'weak-spots' &&
     focus === 'both' &&
@@ -1126,7 +1275,12 @@ export function createGuidedSession(
     throw new Error('Session produced no blocks.');
   }
 
-  const defaultSweep = resolveDefaultSweepConfig(chapterStatus ?? 'available');
+  const defaultSweep = tuneUpPlan
+    ? {
+        direction: tuneUpPlan.sweepDirection,
+        pattern: tuneUpPlan.sweepPattern,
+      }
+    : resolveDefaultSweepConfig(chapterStatus ?? 'available');
   const resolvedSweepDirection = sweepDirection ?? defaultSweep.direction;
   const resolvedSweepPattern = sweepPattern ?? defaultSweep.pattern;
 
@@ -1136,14 +1290,19 @@ export function createGuidedSession(
   let missedQueue: MissedQueueEntry[] = [];
 
   if (drillKind === 'one-note-sweep' && firstBlock.mode === 'find-fret') {
+    const tuneUpSweep =
+      kind === 'tune-up' && tuneUpPlan !== null ? tuneUpPlan : null;
+    const sweepAccidental = tuneUpSweep
+      ? tuneUpSweep.sweepAccidentalFilter
+      : accidentalFilter;
     sweepQueue = createOneNoteSweepPrompts({
       progress,
-      count: firstBlock.targetCount,
+      count: tuneUpSweep ? tuneUpSweep.sweepCount : firstBlock.targetCount,
       nowMs,
-      candidatePositions,
+      ...(tuneUpSweep ? {} : { candidatePositions }),
       direction: resolvedSweepDirection,
       pattern: resolvedSweepPattern,
-      accidentalFilter,
+      accidentalFilter: sweepAccidental,
       random,
     });
     const [firstEntry, ...rest] = sweepQueue;
@@ -1157,7 +1316,7 @@ export function createGuidedSession(
       currentPrompt = buildPrompt(
         'find-fret',
         { note, key: firstEntry.key },
-        accidentalFilter,
+        sweepAccidental,
         1,
         random,
         {
@@ -1343,6 +1502,11 @@ export function submitSessionAttempt(
     responseMs: event.responseMs,
     inputSource: event.inputSource ?? 'touch',
     ...(event.revealed ? { revealed: true } : {}),
+    ...(session.drillKind === 'one-note-sweep' &&
+    !session.currentPromptIsReask &&
+    session.activeSweepEntry != null
+      ? { sweepRoundIndex: session.activeSweepEntry.roundIndex }
+      : {}),
   };
 
   let nextLapsedCardKeys = session.lapsedCardKeys;
@@ -1806,6 +1970,64 @@ export function summarizeSession(
     }
   }
 
+  const priorSamples: number[] = [];
+  const seenPriorKeys = new Set<string>();
+  for (const attempt of session.attempts) {
+    const key = `${attempt.mode}:${positionKey(attempt.position)}`;
+    if (seenPriorKeys.has(key)) {
+      continue;
+    }
+    seenPriorKeys.add(key);
+    const priorCard = getCardFromState(
+      beforeProgress,
+      attempt.mode,
+      attempt.position,
+    );
+    if (priorCard && priorCard.ewmaResponseMs !== null) {
+      priorSamples.push(priorCard.ewmaResponseMs);
+    }
+  }
+  const baselineMedianMs = computeMedian(priorSamples);
+  const medianSpeedDeltaMs =
+    medianResponseMs !== null && baselineMedianMs !== null
+      ? medianResponseMs - baselineMedianMs
+      : null;
+
+  const beforeMilestones = evaluateCraftMilestones(
+    beforeProgress,
+    nowMs,
+    track,
+  );
+  const afterMilestones = evaluateCraftMilestones(afterProgress, nowMs, track);
+  const unlockedMilestoneIds = afterMilestones
+    .filter(
+      (after, idx) => after.earned && !(beforeMilestones[idx]?.earned ?? false),
+    )
+    .map((item) => item.id);
+
+  let cleanSweepRounds = 0;
+  if (session.drillKind === 'one-note-sweep') {
+    const byRound = new Map<number, { count: number; allCorrect: boolean }>();
+    for (const attempt of session.attempts) {
+      if (attempt.sweepRoundIndex === undefined) {
+        continue;
+      }
+      const entry = byRound.get(attempt.sweepRoundIndex) ?? {
+        count: 0,
+        allCorrect: true,
+      };
+      byRound.set(attempt.sweepRoundIndex, {
+        count: entry.count + 1,
+        allCorrect: entry.allCorrect && attempt.correct,
+      });
+    }
+    for (const entry of byRound.values()) {
+      if (entry.count >= 6 && entry.allCorrect) {
+        cleanSweepRounds += 1;
+      }
+    }
+  }
+
   return {
     kind: session.kind,
     chapterId: session.chapterId,
@@ -1813,10 +2035,13 @@ export function summarizeSession(
     firstTryCorrect,
     accuracy,
     medianResponseMs,
+    medianSpeedDeltaMs,
     leveledUp,
     weakestPositions,
     testOutPassed,
     unlockedChapterIds,
+    ...(unlockedMilestoneIds.length > 0 ? { unlockedMilestoneIds } : {}),
+    ...(cleanSweepRounds > 0 ? { cleanSweepRounds } : {}),
   };
 }
 

@@ -10,7 +10,12 @@
     type FretPosition,
     type GuitarStringNumber,
   } from '$lib/music';
-  import type { CellMastery } from '$lib/progress';
+  import {
+    getSpeedBand,
+    type CellMastery,
+    type HeatmapViewMode,
+    type SpeedBand,
+  } from '$lib/progress';
   import { i18n } from '../state/i18n.svelte';
 
   export type MarkerTone =
@@ -41,6 +46,7 @@
     activeStrings?: readonly GuitarStringNumber[] | null;
     activeFretRange?: FretRange | null;
     heatmapCells?: readonly CellMastery[] | null;
+    heatmapView?: HeatmapViewMode;
     highlightedPositions?: readonly FretPosition[] | null;
     selectedPosition?: FretPosition | null;
     maxFret?: number;
@@ -54,6 +60,7 @@
     activeStrings = null,
     activeFretRange = null,
     heatmapCells = null,
+    heatmapView = 'combined',
     highlightedPositions = null,
     selectedPosition = null,
     maxFret: requestedMaxFret = MAX_FRET,
@@ -170,12 +177,34 @@
     return SINGLE_INLAY_FRETS.has(fret) || DOUBLE_INLAY_FRETS.has(fret);
   }
 
+  function cellSpeedBand(heatCell: CellMastery | undefined): SpeedBand {
+    if (!heatCell || heatmapView !== 'speed') {
+      return 'none';
+    }
+    return getSpeedBand(heatCell.ewmaResponseMs);
+  }
+
   function cellLabel(
     stringNumber: GuitarStringNumber,
     fret: number,
     heatCell: CellMastery | undefined,
   ): string {
     if (heatCell) {
+      if (heatmapView === 'speed') {
+        const band = getSpeedBand(heatCell.ewmaResponseMs);
+        const speedLabel = i18n.messages.learn.speedBandLabels[band];
+        const secondsLabel =
+          heatCell.ewmaResponseMs !== null
+            ? i18n.messages.learn.seconds(heatCell.ewmaResponseMs)
+            : null;
+        return i18n.messages.fretboard.speedCellLabel(
+          stringNumber,
+          fret,
+          speedLabel,
+          secondsLabel,
+          heatCell.isDue,
+        );
+      }
       const tierLabel = i18n.messages.learn.tierLabels[heatCell.tier];
       return i18n.messages.fretboard.heatmapCellLabel(
         stringNumber,
@@ -352,6 +381,9 @@
         class={fret === 0 ? 'cell open-cell' : 'cell'}
         data-pos={`${stringNumber}:${fret}`}
         data-tier={heatCell?.tier}
+        data-speed={heatmapView === 'speed' && heatCell
+          ? cellSpeedBand(heatCell)
+          : undefined}
         data-due={heatCell ? heatCell.isDue : undefined}
         data-selected={heatCell
           ? isPositionSelected(stringNumber, fret)
@@ -393,6 +425,9 @@
           <span
             class="heat-dot"
             data-tier={heatCell.tier}
+            data-speed={heatmapView === 'speed'
+              ? cellSpeedBand(heatCell)
+              : undefined}
             data-due={heatCell.isDue}
             data-open={fret === 0}
             aria-hidden="true"
@@ -985,6 +1020,47 @@
       box-shadow: 0 2px 8px oklch(0% 0 0 / 48%);
     }
 
+    &[data-speed='none'] {
+      width: clamp(0.66rem, 3.4cqi, 0.9rem);
+      background: oklch(22% 0.012 65 / 88%);
+      border: 1.5px solid oklch(66% 0.018 75 / 85%);
+      box-shadow: none;
+    }
+
+    &[data-speed='none'][data-open='true'] {
+      width: clamp(0.9rem, 4.4cqi, 1.18rem);
+      background: oklch(16% 0.012 65 / 88%);
+      border: 1.75px solid oklch(74% 0.016 78 / 70%);
+    }
+
+    &[data-speed='crisp'] {
+      width: clamp(0.92rem, 5cqi, 1.35rem);
+      background: var(--color-speed-crisp);
+      border: 1.5px solid oklch(94% 0.06 160 / 82%);
+      box-shadow: 0 2px 8px oklch(0% 0 0 / 48%);
+    }
+
+    &[data-speed='steady'] {
+      width: clamp(0.92rem, 5cqi, 1.35rem);
+      background: var(--color-speed-steady);
+      border: 1.5px solid oklch(92% 0.06 215 / 78%);
+      box-shadow: 0 2px 8px oklch(0% 0 0 / 48%);
+    }
+
+    &[data-speed='hesitant'] {
+      width: clamp(0.92rem, 5cqi, 1.35rem);
+      background: var(--color-speed-hesitant);
+      border: 1.5px solid oklch(92% 0.07 80 / 78%);
+      box-shadow: 0 2px 8px oklch(0% 0 0 / 48%);
+    }
+
+    &[data-speed='slow'] {
+      width: clamp(0.92rem, 5cqi, 1.35rem);
+      background: var(--color-speed-slow);
+      border: 1.5px solid oklch(86% 0.08 28 / 78%);
+      box-shadow: 0 2px 8px oklch(0% 0 0 / 48%);
+    }
+
     &[data-due='true'] {
       outline: 2px dashed var(--color-accent-strong);
       outline-offset: 2px;
@@ -1005,6 +1081,13 @@
 
   .cell[data-selected='true'] .heat-dot[data-due='true'] {
     outline-offset: 3px;
+  }
+
+  .cell[data-selected='true'] .marker {
+    box-shadow:
+      0 0 0 2px oklch(12% 0.012 60),
+      0 0 0 4px var(--color-text),
+      0 3px 10px oklch(0% 0 0 / 55%);
   }
 
   @media (min-width: 52rem) {
@@ -1059,12 +1142,59 @@
       outline: 1px solid Highlight;
     }
 
+    .marker[data-tone='correct'] {
+      background: Highlight;
+      color: HighlightText;
+      border: 2px solid Highlight;
+    }
+
     .marker[data-tone='octave'] {
       border: 2px dotted Highlight;
     }
 
     .marker[data-tone='preview'] {
       border-style: dashed;
+    }
+
+    .cell[data-selected='true'] .marker {
+      outline: 2.5px solid Highlight;
+      outline-offset: 2px;
+    }
+
+    .heat-dot {
+      background: Canvas;
+      border: 1.5px solid CanvasText;
+      box-shadow: none;
+
+      &[data-tier='mastered'],
+      &[data-speed='crisp'] {
+        background: Highlight;
+        border-color: Highlight;
+      }
+
+      &[data-tier='fluent'],
+      &[data-speed='steady'] {
+        border-style: double;
+      }
+
+      &[data-tier='familiar'],
+      &[data-speed='hesitant'] {
+        border-style: dashed;
+      }
+
+      &[data-tier='learning'],
+      &[data-speed='slow'] {
+        border-style: dotted;
+      }
+
+      &[data-due='true'] {
+        outline: 2px dashed Highlight;
+      }
+    }
+
+    .cell[data-selected='true'] .heat-dot {
+      outline: 2.5px solid Highlight;
+      outline-offset: 2px;
     }
   }
 </style>

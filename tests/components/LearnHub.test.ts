@@ -64,7 +64,8 @@ describe('LearnHub', () => {
       within(orderGroup).getByRole('button', { name: 'Auto' }),
     ).toHaveAttribute('aria-pressed', 'true');
 
-    const list = screen.getByRole('list');
+    const pathRegion = screen.getByRole('region', { name: 'Fretboard path' });
+    const list = within(pathRegion).getByRole('list');
     expect(within(list).getAllByRole('listitem')).toHaveLength(11);
     expect(
       screen.getByRole('heading', { name: 'Open Strings & 12th Fret' }),
@@ -138,7 +139,8 @@ describe('LearnHub', () => {
     );
     expect(onDrillWeakSpots).toHaveBeenCalledOnce();
 
-    const firstCard = screen.getAllByRole('listitem')[0]!;
+    const pathRegion = screen.getByRole('region', { name: 'Fretboard path' });
+    const firstCard = within(pathRegion).getAllByRole('listitem')[0]!;
     await fireEvent.click(
       within(firstCard).getByRole('button', { name: 'Map' }),
     );
@@ -161,7 +163,7 @@ describe('LearnHub', () => {
     );
 
     // Second chapter is locked initially and offers an enabled Test out button.
-    const secondCard = screen.getAllByRole('listitem')[1]!;
+    const secondCard = within(pathRegion).getAllByRole('listitem')[1]!;
     expect(
       within(secondCard).queryByRole('button', { name: 'Practice' }),
     ).not.toBeInTheDocument();
@@ -182,5 +184,86 @@ describe('LearnHub', () => {
       within(firstCard).getByRole('button', { name: 'On map' }),
     );
     expect(onSelectChapterMap).toHaveBeenLastCalledWith(null);
+  });
+
+  it('renders Today Tune-Up, 28-day rolling rhythm grid, and 6 craft milestones', async () => {
+    const onStartTuneUp = vi.fn();
+    const chapters = getTrackProgress(createEmptyProgressState(), 0);
+    const days = Array.from({ length: 28 }, (_, idx) => ({
+      dateKey: `2026-12-${String(idx + 1).padStart(2, '0')}`,
+      count: idx === 27 ? 12 : idx % 5 === 0 ? 4 : 0,
+      level: (idx === 27 ? 2 : idx % 5 === 0 ? 1 : 0) as 0 | 1 | 2 | 3,
+      isToday: idx === 27,
+    }));
+
+    const { container } = render(LearnHub, {
+      neckSummary: EMPTY_SUMMARY,
+      chapters,
+      weakSpotCount: 0,
+      selectedChapterId: null,
+      sessionFocus: 'both',
+      tuneUpPlan: {
+        totalPrompts: 16,
+        dueCount: 4,
+        chapterCount: 6,
+        sweepCount: 6,
+        activeChapter: DEFAULT_CURRICULUM_TRACK.chapters[0]!,
+        duePositions: [],
+        sweepAccidentalFilter: 'natural',
+        sweepPattern: 'one-note',
+        sweepDirection: 'ascending',
+        pathComplete: false,
+      },
+      rollingRhythm: {
+        days,
+        activeDaysLast7: 2,
+        activeDaysLast28: 6,
+        practicedToday: true,
+      },
+      craftMilestones: [
+        { id: 'open-anchors', earned: true, current: 24, total: 24 },
+        { id: 'bass-sub-1500', earned: false, current: 3, total: 23 },
+        { id: 'b-string-fluent', earned: false, current: 0, total: 8 },
+        { id: 'enharmonic-bilingual', earned: false, current: 0, total: 15 },
+        { id: 'full-neck-naturals', earned: false, current: 0, total: 46 },
+        { id: 'full-neck-sub-2s', earned: false, current: 0, total: 78 },
+      ],
+      onStartTuneUp,
+      onChangeSessionFocus: vi.fn(),
+      onSelectChapterMap: vi.fn(),
+      onOpenLesson: vi.fn(),
+      onTestOutChapter: vi.fn(),
+      onPracticeChapter: vi.fn(),
+      onDrillWeakSpots: vi.fn(),
+    });
+
+    const tuneUp = screen.getByRole('region', { name: "Today's Tune-Up" });
+    expect(tuneUp).toHaveTextContent('~3 min');
+    expect(tuneUp).toHaveTextContent('16 prompts');
+    expect(tuneUp).toHaveTextContent('4 due · 6-string sweep');
+    await fireEvent.click(
+      within(tuneUp).getByRole('button', { name: 'Start tune-up' }),
+    );
+    expect(onStartTuneUp).toHaveBeenCalledOnce();
+
+    const rhythm = screen.getByRole('region', { name: 'Practice rhythm' });
+    expect(rhythm).toHaveTextContent('2 days in the last 7');
+    expect(rhythm).toHaveTextContent('6 days in 28');
+    expect(
+      within(rhythm).getByRole('img', {
+        name: '4-week practice rhythm: 6 of 28 days active',
+      }),
+    ).toBeInTheDocument();
+    expect(container.querySelectorAll('.rhythm-dot')).toHaveLength(28);
+
+    const milestones = screen.getByRole('region', { name: 'Craft milestones' });
+    expect(milestones).toHaveTextContent('1/6');
+    expect(within(milestones).getAllByRole('listitem')).toHaveLength(6);
+    expect(milestones).toHaveTextContent('Open anchors');
+    expect(
+      within(
+        screen.getByRole('region', { name: 'Fretboard path' }),
+      ).getAllByRole('listitem'),
+    ).toHaveLength(11);
   });
 });

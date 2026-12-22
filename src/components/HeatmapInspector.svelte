@@ -6,18 +6,20 @@
   } from '$lib/music';
   import {
     getLaggingDirection,
+    getSpeedBand,
     type CellMastery,
-    type HeatmapModeFilter,
+    type HeatmapViewMode,
     type MasteryTier,
+    type SpeedBand,
   } from '$lib/progress';
   import { i18n } from '../state/i18n.svelte';
 
   interface Props {
-    filter: HeatmapModeFilter;
+    filter: HeatmapViewMode;
     selectedCell: CellMastery | null;
     notation: NotationSystem;
     scopedChapterTitle: string | null;
-    onChangeFilter: (filter: HeatmapModeFilter) => void;
+    onChangeFilter: (filter: HeatmapViewMode) => void;
     onClearChapterScope: () => void;
   }
 
@@ -30,10 +32,11 @@
     onClearChapterScope,
   }: Props = $props();
 
-  const FILTER_IDS: readonly HeatmapModeFilter[] = [
+  const FILTER_IDS: readonly HeatmapViewMode[] = [
     'combined',
     'find-fret',
     'name-note',
+    'speed',
   ];
   const TIER_ORDER: readonly MasteryTier[] = [
     'unseen',
@@ -41,6 +44,13 @@
     'familiar',
     'fluent',
     'mastered',
+  ];
+  const SPEED_ORDER: readonly SpeedBand[] = [
+    'none',
+    'crisp',
+    'steady',
+    'hesitant',
+    'slow',
   ];
 
   const selectedNote = $derived(
@@ -50,6 +60,9 @@
           selectedCell.position.fret,
         )
       : null,
+  );
+  const selectedSpeedBand = $derived(
+    selectedCell ? getSpeedBand(selectedCell.ewmaResponseMs) : 'none',
   );
   const laggingDirection = $derived(
     filter === 'combined' && selectedCell
@@ -90,18 +103,29 @@
     {/if}
   </div>
 
-  <ul class="legend" aria-label={i18n.messages.learn.legendLabel}>
-    {#each TIER_ORDER as tier (tier)}
+  {#if filter === 'speed'}
+    <ul class="legend" aria-label={i18n.messages.learn.speedLegendLabel}>
+      {#each SPEED_ORDER as band (band)}
+        <li class="legend-item">
+          <span class="swatch" data-speed={band} aria-hidden="true"></span>
+          <span>{i18n.messages.learn.speedBandShortLabels[band]}</span>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <ul class="legend" aria-label={i18n.messages.learn.legendLabel}>
+      {#each TIER_ORDER as tier (tier)}
+        <li class="legend-item">
+          <span class="swatch" data-tier={tier} aria-hidden="true"></span>
+          <span>{i18n.messages.learn.tierLabels[tier]}</span>
+        </li>
+      {/each}
       <li class="legend-item">
-        <span class="swatch" data-tier={tier} aria-hidden="true"></span>
-        <span>{i18n.messages.learn.tierLabels[tier]}</span>
+        <span class="swatch swatch-due" aria-hidden="true"></span>
+        <span>{i18n.messages.learn.dueBadge}</span>
       </li>
-    {/each}
-    <li class="legend-item">
-      <span class="swatch swatch-due" aria-hidden="true"></span>
-      <span>{i18n.messages.learn.dueBadge}</span>
-    </li>
-  </ul>
+    </ul>
+  {/if}
 
   <section
     class="detail-card"
@@ -122,6 +146,11 @@
         </div>
 
         <div class="detail-badges">
+          {#if filter === 'speed'}
+            <span class="speed-pill" data-speed={selectedSpeedBand}>
+              {i18n.messages.learn.speedBandShortLabels[selectedSpeedBand]}
+            </span>
+          {/if}
           <span class="tier-pill" data-tier={selectedCell.tier}>
             {i18n.messages.learn.tierLabels[selectedCell.tier]}
           </span>
@@ -198,6 +227,7 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border-subtle);
     flex-shrink: 0;
+    max-width: 100%;
   }
 
   .filter-btn {
@@ -205,12 +235,13 @@
     border-radius: var(--radius-pill);
     background: transparent;
     color: var(--color-text-muted);
-    font-size: 0.72rem;
+    font-size: 0.68rem;
     font-weight: 600;
-    line-height: 1;
-    padding: 0.34rem 0.56rem;
+    line-height: 1.1;
+    padding: 0.32rem 0.48rem;
     cursor: pointer;
     touch-action: manipulation;
+    white-space: nowrap;
     transition:
       background-color 140ms ease,
       color 140ms ease;
@@ -222,6 +253,13 @@
 
     &:not([aria-pressed='true']):hover {
       color: var(--color-text);
+    }
+  }
+
+  @media (min-width: 30rem) {
+    .filter-btn {
+      font-size: 0.72rem;
+      padding: 0.34rem 0.56rem;
     }
   }
 
@@ -277,7 +315,8 @@
     border-radius: 50%;
     flex-shrink: 0;
 
-    &[data-tier='unseen'] {
+    &[data-tier='unseen'],
+    &[data-speed='none'] {
       background: oklch(26% 0.014 260);
       border: 1px solid oklch(48% 0.015 260 / 65%);
     }
@@ -296,6 +335,22 @@
 
     &[data-tier='mastered'] {
       background: var(--color-tier-mastered);
+    }
+
+    &[data-speed='crisp'] {
+      background: var(--color-speed-crisp);
+    }
+
+    &[data-speed='steady'] {
+      background: var(--color-speed-steady);
+    }
+
+    &[data-speed='hesitant'] {
+      background: var(--color-speed-hesitant);
+    }
+
+    &[data-speed='slow'] {
+      background: var(--color-speed-slow);
     }
   }
 
@@ -356,6 +411,7 @@
   }
 
   .tier-pill,
+  .speed-pill,
   .due-pill,
   .imbalance-pill {
     font-size: 0.64rem;
@@ -366,11 +422,14 @@
     white-space: nowrap;
   }
 
-  .tier-pill {
+  .tier-pill,
+  .speed-pill {
     background: var(--color-surface-elevated);
     color: var(--color-text-muted);
     border: 1px solid var(--color-border);
+  }
 
+  .tier-pill {
     &[data-tier='learning'] {
       background: var(--color-tier-learning-soft);
       border-color: oklch(from var(--color-tier-learning) l c h / 45%);
@@ -393,6 +452,34 @@
       background: var(--color-tier-mastered-soft);
       border-color: oklch(from var(--color-tier-mastered) l c h / 45%);
       color: var(--color-tier-mastered);
+    }
+  }
+
+  .speed-pill {
+    font-family: var(--font-mono);
+
+    &[data-speed='crisp'] {
+      background: var(--color-speed-crisp-soft);
+      border-color: oklch(from var(--color-speed-crisp) l c h / 45%);
+      color: var(--color-speed-crisp);
+    }
+
+    &[data-speed='steady'] {
+      background: var(--color-speed-steady-soft);
+      border-color: oklch(from var(--color-speed-steady) l c h / 45%);
+      color: var(--color-speed-steady);
+    }
+
+    &[data-speed='hesitant'] {
+      background: var(--color-speed-hesitant-soft);
+      border-color: oklch(from var(--color-speed-hesitant) l c h / 45%);
+      color: var(--color-speed-hesitant);
+    }
+
+    &[data-speed='slow'] {
+      background: var(--color-speed-slow-soft);
+      border-color: oklch(from var(--color-speed-slow) l c h / 45%);
+      color: var(--color-speed-slow);
     }
   }
 
@@ -446,5 +533,50 @@
     font-size: 0.72rem;
     color: var(--color-text-muted);
     line-height: 1.25;
+  }
+
+  @media (forced-colors: active) {
+    .filter-btn[aria-pressed='true'] {
+      background: Highlight;
+      color: HighlightText;
+      outline: 1px solid Highlight;
+    }
+
+    .swatch {
+      background: Canvas;
+      border: 1.5px solid CanvasText;
+
+      &[data-tier='mastered'],
+      &[data-speed='crisp'] {
+        background: Highlight;
+        border-color: Highlight;
+      }
+
+      &[data-tier='fluent'],
+      &[data-speed='steady'] {
+        border-style: double;
+      }
+
+      &[data-tier='familiar'],
+      &[data-speed='hesitant'] {
+        border-style: dashed;
+      }
+
+      &[data-tier='learning'],
+      &[data-speed='slow'] {
+        border-style: dotted;
+      }
+    }
+
+    .swatch-due {
+      border: 1.5px dashed Highlight;
+    }
+
+    .speed-pill,
+    .tier-pill,
+    .due-pill,
+    .imbalance-pill {
+      border: 1px solid CanvasText;
+    }
   }
 </style>

@@ -430,4 +430,35 @@ describe('progress storage persistence', () => {
     ).toBe(false);
     expect(fpSetSpy).not.toHaveBeenCalled();
   });
+
+  it('round-trips dailyPractice counts, clamps extremes, and strips invalid keys', () => {
+    const storage = createMemoryStorage();
+    const state = {
+      ...createEmptyProgressState(100),
+      dailyPractice: { '2026-12-20': 14, '2026-12-21': 6 },
+    };
+    expect(saveProgress(state, storage)).toBe(true);
+    expect(loadProgress({ storage }).dailyPractice).toEqual({
+      '2026-12-20': 14,
+      '2026-12-21': 6,
+    });
+
+    const normalized = normalizeProgress({
+      version: PROGRESS_SCHEMA_VERSION,
+      cards: {},
+      dailyPractice: {
+        '2026-12-22': 50_000,
+        '2026-12-21': 3.9,
+        'not-a-date': 4,
+        '2026-02-30': 2,
+        '2026-12-19': 0,
+        '2026-12-18': -5,
+        '2026-12-17': Number.NaN,
+      },
+    });
+    expect(normalized.dailyPractice).toEqual({
+      '2026-12-22': 10_000,
+      '2026-12-21': 3,
+    });
+  });
 });

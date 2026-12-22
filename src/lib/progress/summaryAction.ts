@@ -15,6 +15,7 @@ export type SummaryPrimaryAction =
   | { readonly kind: 'retry-test-out'; readonly chapter: ChapterDefinition }
   | { readonly kind: 'practice-chapter'; readonly chapter: ChapterDefinition }
   | { readonly kind: 'weak-spots' }
+  | { readonly kind: 'tune-up' }
   | { readonly kind: 'none' };
 
 export interface ResolveSummaryActionOptions {
@@ -74,6 +75,16 @@ export function resolveSummaryPrimaryAction(
 
   if (summary.kind === 'test-out' && summary.testOutPassed === false) {
     return chapter ? { kind: 'retry-test-out', chapter } : { kind: 'none' };
+  }
+
+  if (summary.kind === 'tune-up') {
+    if (summary.unlockedChapterIds.length > 0) {
+      const nextChapter = resolveSummaryNextChapter(options);
+      if (nextChapter) {
+        return { kind: 'next-chapter', chapter: nextChapter };
+      }
+    }
+    return { kind: 'tune-up' };
   }
 
   const nextChapter = resolveSummaryNextChapter(options);

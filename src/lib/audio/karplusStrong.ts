@@ -196,7 +196,7 @@ export class KarplusStrongEngine implements AudioEngine {
       source.disconnect();
       gainNode.disconnect();
     };
-    source.start(ctx.currentTime);
+    source.start(ctx.currentTime + Math.max(0, options.startOffsetSec ?? 0));
   }
 
   dispose(): void {

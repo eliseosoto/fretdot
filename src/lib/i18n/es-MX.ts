@@ -166,6 +166,16 @@ export const esMX = {
         ? `${base}, ${tierLabel}, por repasar`
         : `${base}, ${tierLabel}`;
     },
+    speedCellLabel: (stringNumber, fret, speedLabel, secondsLabel, isDue) => {
+      const base =
+        fret === 0
+          ? `Cuerda ${formatInteger(stringNumber, 'es-MX')}, al aire`
+          : `Cuerda ${formatInteger(stringNumber, 'es-MX')}, traste ${formatInteger(fret, 'es-MX')}`;
+      const withSpeed = secondsLabel
+        ? `${base}, ${speedLabel}, ${secondsLabel}`
+        : `${base}, ${speedLabel}`;
+      return isDue ? `${withSpeed}, por repasar` : withSpeed;
+    },
   },
   learn: {
     subnavLabel: 'Vista de aprendizaje',
@@ -182,6 +192,77 @@ export const esMX = {
     percent: (ratio) => formatPercent(ratio, 'es-MX'),
     seconds: (ms) => formatSeconds(ms, 'es-MX'),
     integer: (value) => formatInteger(value, 'es-MX'),
+    tuneUpTitle: 'Afinación de hoy',
+    tuneUpDurationBadge: '~3 min',
+    tuneUpStart: 'Iniciar afinación',
+    tuneUpSessionTitle: 'Afinación de hoy',
+    tuneUpSummaryTitle: 'Afinación completada',
+    tuneUpAgain: 'Hacer otra afinación',
+    tuneUpDuePart: (count) =>
+      selectPlural(count, 'es-MX', {
+        one: '1 pendiente',
+        other: `${formatInteger(count, 'es-MX')} pendientes`,
+      }),
+    tuneUpSweepPart: (count) =>
+      `barrido de ${formatInteger(count, 'es-MX')} cuerdas`,
+    tuneUpChapterPart: (count, title) =>
+      `${formatInteger(count, 'es-MX')} de ${title}`,
+    tuneUpMaintenancePart: (count) =>
+      `${formatInteger(count, 'es-MX')} de repaso general`,
+    tuneUpPromptsCount: (count) =>
+      selectPlural(count, 'es-MX', {
+        one: '1 pregunta',
+        other: `${formatInteger(count, 'es-MX')} preguntas`,
+      }),
+    rhythmTitle: 'Ritmo de práctica',
+    rhythmWeekSummary: (count) =>
+      selectPlural(count, 'es-MX', {
+        one: '1 día en los últimos 7',
+        other: `${formatInteger(count, 'es-MX')} días en los últimos 7`,
+      }),
+    rhythmMonthSummary: (count) =>
+      selectPlural(count, 'es-MX', {
+        one: '1 día de 28',
+        other: `${formatInteger(count, 'es-MX')} días de 28`,
+      }),
+    rhythmGridLabel: (activeDays) =>
+      `Ritmo de práctica de 4 semanas: ${formatInteger(activeDays, 'es-MX')} de 28 días activos`,
+    rhythmDayTitle: (dateKey, count) =>
+      count === 0
+        ? `${dateKey}: día de descanso`
+        : selectPlural(count, 'es-MX', {
+            one: `${dateKey}: 1 intento`,
+            other: `${dateKey}: ${formatInteger(count, 'es-MX')} intentos`,
+          }),
+    milestonesTitle: 'Hitos de oficio',
+    milestonesEarnedRatio: (earned, total) =>
+      `${formatInteger(earned, 'es-MX')}/${formatInteger(total, 'es-MX')}`,
+    milestones: {
+      'open-anchors': {
+        title: 'Anclas al aire',
+        subtitle: 'Al aire, traste 12 y trastes 5 y 7 en Familiar',
+      },
+      'bass-sub-1500': {
+        title: 'Cuerdas graves ágiles',
+        subtitle: 'Naturales en cuerdas 6–4 en Familiar bajo 1.5 s',
+      },
+      'b-string-fluent': {
+        title: 'Fluidez en cuerda 2',
+        subtitle: 'Notas naturales en cuerda 2 en Fluido',
+      },
+      'enharmonic-bilingual': {
+        title: 'Dominio enarmónico',
+        subtitle: 'Alteraciones graves en Familiar (# y ♭)',
+      },
+      'full-neck-naturals': {
+        title: 'Mapa de naturales',
+        subtitle: 'Todas las naturales (trastes 0–12) en Fluido',
+      },
+      'full-neck-sub-2s': {
+        title: 'Diapasón bajo 2 s',
+        subtitle: 'Los 78 trastes en Familiar bajo 2.0 s',
+      },
+    },
     drillWeakSpots: 'Practicar puntos débiles',
     drillWeakSpotsCount: (count) =>
       `Practicar puntos débiles (${formatInteger(count, 'es-MX')})`,
@@ -221,6 +302,7 @@ export const esMX = {
       combined: 'Combinado',
       'find-fret': 'Buscar',
       'name-note': 'Nombrar',
+      speed: 'Velocidad',
     },
     clearChapterFilterLabel: 'Mostrar todos los trastes en el mapa',
     legendLabel: 'Leyenda de dominio',
@@ -230,6 +312,21 @@ export const esMX = {
       familiar: 'Familiar',
       fluent: 'Fluido',
       mastered: 'Dominado',
+    },
+    speedLegendLabel: 'Leyenda de velocidad de respuesta',
+    speedBandLabels: {
+      none: 'Sin tiempo aún',
+      crisp: 'Ágil (< 1.3 s)',
+      steady: 'Constante (1.3–2.0 s)',
+      hesitant: 'Dudoso (2.0–2.5 s)',
+      slow: 'Lento (> 2.5 s)',
+    },
+    speedBandShortLabels: {
+      none: 'Sin datos',
+      crisp: '<1.3s',
+      steady: '1.3–2.0s',
+      hesitant: '2.0–2.5s',
+      slow: '>2.5s',
     },
     dueBadge: 'Repasar',
     inspectorSectionLabel: 'Detalles de dominio del traste',
@@ -311,6 +408,12 @@ export const esMX = {
     summaryTestOutPassedBadge: 'Aprobado',
     summaryTestOutFailedBadge: 'Requiere 80%',
     summaryScoreLabel: 'Puntaje',
+    summarySpeedFaster: (ms) => `${formatSeconds(ms, 'es-MX')} más rápido`,
+    summarySpeedSlower: (ms) => `${formatSeconds(ms, 'es-MX')} más lento`,
+    summaryNeckDiffHint:
+      'Toca un traste mejorado para resaltarlo en el diapasón',
+    summaryLeveledUpMarkerRole: 'Subió de nivel',
+    summaryMilestonesTitle: 'Hitos logrados',
     summaryUnlockedTitle: 'Capítulos desbloqueados',
     summaryLevelUpsTitle: 'Avance de dominio',
     summaryWeakestTitle: 'Para repasar',

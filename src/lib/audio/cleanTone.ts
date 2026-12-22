@@ -18,7 +18,7 @@ export class CleanToneEngine implements AudioEngine {
     destination: AudioNode,
     options: PlayNoteOptions,
   ): void {
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + Math.max(0, options.startOffsetSec ?? 0);
     const durationSec = options.durationSec ?? DEFAULT_DURATION_SEC;
     const peakGain = Math.max(
       MIN_EXPONENTIAL_GAIN * 2,

@@ -160,6 +160,44 @@ describe('Fretboard', () => {
     expect(onSelect).toHaveBeenCalledWith({ stringNumber: 5, fret: 2 });
   });
 
+  it('renders speed heatmap attributes and accessible latency labels when heatmapView is speed', () => {
+    render(Fretboard, {
+      heatmapView: 'speed',
+      heatmapCells: [
+        {
+          position: { stringNumber: 6, fret: 3 },
+          tier: 'mastered',
+          isDue: false,
+          findTier: 'mastered',
+          nameTier: 'mastered',
+          accuracy: 1,
+          ewmaResponseMs: 1_100,
+          reps: 6,
+        },
+        {
+          position: { stringNumber: 5, fret: 2 },
+          tier: 'unseen',
+          isDue: true,
+          findTier: 'unseen',
+          nameTier: 'unseen',
+          accuracy: null,
+          ewmaResponseMs: null,
+          reps: 0,
+        },
+      ],
+    });
+
+    const crisp = screen.getByRole('button', {
+      name: 'String 6, fret 3, Crisp (< 1.3s), 1.1 s',
+    });
+    expect(crisp).toHaveAttribute('data-speed', 'crisp');
+
+    const none = screen.getByRole('button', {
+      name: 'String 5, fret 2, No timing yet, due for review',
+    });
+    expect(none).toHaveAttribute('data-speed', 'none');
+  });
+
   it.each([1, 5, 12, 15, 12.5])(
     'emits one decreasing fr track per rendered fret row (maxFret=%s)',
     (maxFret) => {

@@ -259,6 +259,78 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
       `${label}.chapters.${chapterId}.takeaway`,
     ).toBeGreaterThan(0);
   }
+  expect(
+    catalog.fretboard.speedCellLabel(6, 0, 'Crisp', '1.1 s', false).trim()
+      .length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.fretboard.speedCellLabel(6, 3, 'No timing yet', null, true).trim()
+      .length,
+  ).toBeGreaterThan(0);
+  expect(catalog.learn.tuneUpTitle.trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.tuneUpDurationBadge.trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.tuneUpStart.trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.tuneUpSessionTitle.trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.tuneUpSummaryTitle.trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.tuneUpAgain.trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.tuneUpDuePart(1).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.tuneUpDuePart(4).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.tuneUpSweepPart(6).trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.learn.tuneUpChapterPart(5, 'Ch 1').trim().length,
+  ).toBeGreaterThan(0);
+  expect(catalog.learn.tuneUpMaintenancePart(4).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(catalog.learn.tuneUpPromptsCount(1).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.tuneUpPromptsCount(16).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.rhythmTitle.trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.rhythmWeekSummary(1).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.rhythmWeekSummary(5).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.rhythmMonthSummary(1).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.rhythmMonthSummary(12).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.rhythmGridLabel(12).trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.learn.rhythmDayTitle('2026-12-22', 0).trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.learn.rhythmDayTitle('2026-12-22', 1).trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.learn.rhythmDayTitle('2026-12-22', 8).trim().length,
+  ).toBeGreaterThan(0);
+  expect(catalog.learn.milestonesTitle.trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.learn.milestonesEarnedRatio(2, 6).trim().length,
+  ).toBeGreaterThan(0);
+  for (const [milestoneId, copy] of Object.entries(catalog.learn.milestones)) {
+    expect(
+      copy.title.trim().length,
+      `${label}.milestones.${milestoneId}.title`,
+    ).toBeGreaterThan(0);
+    expect(
+      copy.subtitle.trim().length,
+      `${label}.milestones.${milestoneId}.subtitle`,
+    ).toBeGreaterThan(0);
+  }
+  expect(catalog.learn.speedLegendLabel.trim().length).toBeGreaterThan(0);
+  for (const speedLabel of Object.values(catalog.learn.speedBandLabels)) {
+    expect(speedLabel.trim().length).toBeGreaterThan(0);
+  }
+  for (const shortLabel of Object.values(catalog.learn.speedBandShortLabels)) {
+    expect(shortLabel.trim().length).toBeGreaterThan(0);
+  }
+  expect(catalog.learn.summarySpeedFaster(400).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(catalog.learn.summarySpeedSlower(300).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(catalog.learn.summaryNeckDiffHint.trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.learn.summaryLeveledUpMarkerRole.trim().length,
+  ).toBeGreaterThan(0);
+  expect(catalog.learn.summaryMilestonesTitle.trim().length).toBeGreaterThan(0);
   expect(catalog.settings.progressSummary(6, 78).trim().length).toBeGreaterThan(
     0,
   );

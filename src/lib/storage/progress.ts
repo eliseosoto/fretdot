@@ -8,10 +8,12 @@ import {
 } from '$lib/music';
 import type { ActiveDrillMode } from '$lib/practice';
 import {
+  DAILY_PRACTICE_MAX_COUNT,
   PROGRESS_SCHEMA_VERSION,
   RECENT_WINDOW_SIZE,
   createEmptyProgressState,
   migrateLegacyProgressChapters,
+  parseLocalDateKey,
   progressItemKey,
   type AccidentalExposure,
   type CardProgress,
@@ -209,6 +211,28 @@ function normalizeCard(raw: unknown): CardProgress | null {
   };
 }
 
+function normalizeDailyPractice(
+  raw: unknown,
+): Record<string, number> | undefined {
+  if (!isRecord(raw)) {
+    return undefined;
+  }
+  const result: Record<string, number> = {};
+  let hasEntries = false;
+  for (const key of Object.keys(raw)) {
+    if (!Object.hasOwn(raw, key) || !parseLocalDateKey(key)) {
+      continue;
+    }
+    const value = raw[key];
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 1) {
+      continue;
+    }
+    result[key] = Math.min(DAILY_PRACTICE_MAX_COUNT, Math.trunc(value));
+    hasEntries = true;
+  }
+  return hasEntries ? result : undefined;
+}
+
 function normalizeProgressWithMeta(raw: unknown): {
   state: ProgressState;
   migrated: boolean;
@@ -254,6 +278,10 @@ function normalizeProgressWithMeta(raw: unknown): {
       ? rawUpdatedAtMs
       : 0;
 
+  const dailyPractice = normalizeDailyPractice(
+    ownProperty(raw, 'dailyPractice'),
+  );
+
   const base: ProgressState = {
     version: PROGRESS_SCHEMA_VERSION,
     cards,
@@ -262,6 +290,7 @@ function normalizeProgressWithMeta(raw: unknown): {
     seenLessonChapterIds,
     totalSessionsCompleted,
     updatedAtMs,
+    ...(dailyPractice ? { dailyPractice } : {}),
   };
   const state = migrateLegacyProgressChapters(base);
   return { state, migrated: state !== base };
