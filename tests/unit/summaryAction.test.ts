@@ -2,6 +2,7 @@ import {
   DEFAULT_CURRICULUM_TRACK,
   createEmptyProgressState,
   createGuidedSession,
+  getChapterById,
   getTrackProgress,
   progressItemKey,
   resolveSummaryPrimaryAction,
@@ -139,7 +140,7 @@ describe('guided Find open-octave mirroring', () => {
   it('credits both fret 0 and fret 12 even when only fret 12 is a candidate', () => {
     const base = createGuidedSession({
       kind: 'chapter',
-      chapter: chapters[1]!,
+      chapter: getChapterById('string-6-naturals')!,
       focus: 'find-fret',
       progress: createEmptyProgressState(),
       nowMs: 0,

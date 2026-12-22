@@ -33,6 +33,14 @@ export type ChapterStatus =
 
 export type ChapterDrillKind = 'standard' | 'one-note-sweep';
 
+export type SessionOrder = 'blocked' | 'interleaved';
+
+export type SessionOrderPreference = 'auto' | SessionOrder;
+
+export type SweepDirection = 'ascending' | 'descending' | 'shuffled';
+
+export type SweepPattern = 'one-note' | 'circle-of-fourths' | 'anti-pattern';
+
 export interface AccidentalExposure {
   readonly sharp: number;
   readonly flat: number;
@@ -148,6 +156,8 @@ export interface SweepQueueEntry {
   readonly key: string;
   readonly pitchClass: PitchClass;
   readonly position: FretPosition;
+  readonly roundIndex: number;
+  readonly stringOrder: readonly GuitarStringNumber[];
 }
 
 export interface SessionAttemptRecord {
@@ -167,7 +177,12 @@ export interface GuidedSessionState {
   readonly trackId: string;
   readonly chapterId: string | null;
   readonly focus: SessionFocus;
+  readonly order?: SessionOrder;
+  readonly modeSchedule?: readonly ActiveDrillMode[];
   readonly drillKind: ChapterDrillKind;
+  readonly sweepDirection?: SweepDirection;
+  readonly sweepPattern?: SweepPattern;
+  readonly activeSweepEntry?: SweepQueueEntry | null;
   readonly candidatePositions: readonly FretPosition[];
   readonly reviewPositions: readonly FretPosition[];
   readonly accidentalFilter: AccidentalFilter;

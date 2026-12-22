@@ -35,18 +35,27 @@ export const CHAPTER_FLUENT_RATIO = 0.8;
 export const CHAPTER_MASTERED_RATIO = 0.85;
 
 export const DEFAULT_CHAPTER_IDS = [
-  'open-landmarks',
+  'open-octaves',
+  'fret-landmarks',
   'string-6-naturals',
+  'string-1-mirror',
   'string-5-naturals',
   'string-4-octaves',
   'string-3-octaves',
-  'strings-2-1-naturals',
+  'string-2-naturals',
   'full-neck-naturals',
   'bass-accidentals',
   'full-chromatic',
 ] as const;
 
 export type DefaultChapterId = (typeof DEFAULT_CHAPTER_IDS)[number];
+
+export const LEGACY_CHAPTER_ID_MAP: Readonly<
+  Record<string, readonly DefaultChapterId[]>
+> = {
+  'open-landmarks': ['open-octaves', 'fret-landmarks'],
+  'strings-2-1-naturals': ['string-1-mirror', 'string-2-naturals'],
+};
 
 function positionsForStrings(
   strings: readonly GuitarStringNumber[],
@@ -70,22 +79,40 @@ const ALL_STRINGS: readonly GuitarStringNumber[] = STANDARD_TUNING.map(
   (spec) => spec.stringNumber,
 );
 
-const OPEN_LANDMARKS_POSITIONS = positionsForStrings(
+const OPEN_OCTAVES_POSITIONS = positionsForStrings(
+  ALL_STRINGS,
+  (_stringNumber, fret) => fret === 0 || fret === MAX_FRET,
+);
+
+const OPEN_OCTAVES_HIGHLIGHTS: readonly MicroLessonHighlight[] =
+  ALL_STRINGS.flatMap((stringNumber): MicroLessonHighlight[] => [
+    { position: { stringNumber, fret: 0 }, role: 'anchor' },
+    { position: { stringNumber, fret: MAX_FRET }, role: 'octave' },
+  ]);
+
+const FRET_LANDMARKS_POSITIONS = positionsForStrings(
   ALL_STRINGS,
   (stringNumber, fret) => {
-    if (fret === 0 || fret === 5 || fret === MAX_FRET) {
+    if (fret === 5) {
       return true;
     }
-    // Exclude string 2 fret 7 (F# accidental) so Chapter 1 stays strictly natural.
+    // Exclude string 2 fret 7 (F# accidental) so Chapter 2 stays strictly natural.
     return fret === 7 && stringNumber !== 2;
   },
 );
 
-const OPEN_LANDMARKS_HIGHLIGHTS: readonly MicroLessonHighlight[] =
-  ALL_STRINGS.flatMap((stringNumber): MicroLessonHighlight[] => [
-    { position: { stringNumber, fret: 5 }, role: 'anchor' },
-    { position: { stringNumber, fret: MAX_FRET }, role: 'octave' },
-  ]);
+const FRET_LANDMARKS_HIGHLIGHTS: readonly MicroLessonHighlight[] = [
+  ...ALL_STRINGS.map((stringNumber): MicroLessonHighlight => ({
+    position: { stringNumber, fret: 5 },
+    role: 'anchor',
+  })),
+  ...ALL_STRINGS.filter((stringNumber) => stringNumber !== 2).map(
+    (stringNumber): MicroLessonHighlight => ({
+      position: { stringNumber, fret: 7 },
+      role: 'target',
+    }),
+  ),
+];
 
 const NATURAL_POSITIONS = (
   strings: readonly GuitarStringNumber[],
@@ -96,25 +123,37 @@ const NATURAL_POSITIONS = (
 
 const DEFAULT_CHAPTERS: readonly ChapterDefinition[] = [
   {
-    id: 'open-landmarks',
+    id: 'open-octaves',
     trackId: DEFAULT_TRACK_ID,
     order: 1,
-    positions: OPEN_LANDMARKS_POSITIONS,
+    positions: OPEN_OCTAVES_POSITIONS,
     accidentalFilter: 'natural',
     drillKind: 'standard',
     prerequisites: [],
-    microLessonHighlights: OPEN_LANDMARKS_HIGHLIGHTS,
+    microLessonHighlights: OPEN_OCTAVES_HIGHLIGHTS,
+    defaultSessionLength: 12,
+    testOutLength: 10,
+  },
+  {
+    id: 'fret-landmarks',
+    trackId: DEFAULT_TRACK_ID,
+    order: 2,
+    positions: FRET_LANDMARKS_POSITIONS,
+    accidentalFilter: 'natural',
+    drillKind: 'standard',
+    prerequisites: ['open-octaves'],
+    microLessonHighlights: FRET_LANDMARKS_HIGHLIGHTS,
     defaultSessionLength: 16,
     testOutLength: 10,
   },
   {
     id: 'string-6-naturals',
     trackId: DEFAULT_TRACK_ID,
-    order: 2,
+    order: 3,
     positions: NATURAL_POSITIONS([6]),
     accidentalFilter: 'natural',
     drillKind: 'standard',
-    prerequisites: ['open-landmarks'],
+    prerequisites: ['fret-landmarks'],
     microLessonHighlights: [
       { position: { stringNumber: 6, fret: 0 }, role: 'anchor' },
       { position: { stringNumber: 6, fret: 1 }, role: 'target' },
@@ -125,13 +164,30 @@ const DEFAULT_CHAPTERS: readonly ChapterDefinition[] = [
     testOutLength: 10,
   },
   {
-    id: 'string-5-naturals',
+    id: 'string-1-mirror',
     trackId: DEFAULT_TRACK_ID,
-    order: 3,
-    positions: NATURAL_POSITIONS([5]),
+    order: 4,
+    positions: NATURAL_POSITIONS([1]),
     accidentalFilter: 'natural',
     drillKind: 'standard',
     prerequisites: ['string-6-naturals'],
+    microLessonHighlights: [
+      { position: { stringNumber: 6, fret: 3 }, role: 'anchor' },
+      { position: { stringNumber: 1, fret: 3 }, role: 'octave' },
+      { position: { stringNumber: 6, fret: 5 }, role: 'anchor' },
+      { position: { stringNumber: 1, fret: 5 }, role: 'octave' },
+    ],
+    defaultSessionLength: 12,
+    testOutLength: 10,
+  },
+  {
+    id: 'string-5-naturals',
+    trackId: DEFAULT_TRACK_ID,
+    order: 5,
+    positions: NATURAL_POSITIONS([5]),
+    accidentalFilter: 'natural',
+    drillKind: 'standard',
+    prerequisites: ['string-1-mirror'],
     microLessonHighlights: [
       { position: { stringNumber: 5, fret: 2 }, role: 'anchor' },
       { position: { stringNumber: 5, fret: 3 }, role: 'target' },
@@ -144,7 +200,7 @@ const DEFAULT_CHAPTERS: readonly ChapterDefinition[] = [
   {
     id: 'string-4-octaves',
     trackId: DEFAULT_TRACK_ID,
-    order: 4,
+    order: 6,
     positions: NATURAL_POSITIONS([4]),
     accidentalFilter: 'natural',
     drillKind: 'standard',
@@ -161,7 +217,7 @@ const DEFAULT_CHAPTERS: readonly ChapterDefinition[] = [
   {
     id: 'string-3-octaves',
     trackId: DEFAULT_TRACK_ID,
-    order: 5,
+    order: 7,
     positions: NATURAL_POSITIONS([3]),
     accidentalFilter: 'natural',
     drillKind: 'standard',
@@ -176,18 +232,18 @@ const DEFAULT_CHAPTERS: readonly ChapterDefinition[] = [
     testOutLength: 10,
   },
   {
-    id: 'strings-2-1-naturals',
+    id: 'string-2-naturals',
     trackId: DEFAULT_TRACK_ID,
-    order: 6,
-    positions: NATURAL_POSITIONS([2, 1]),
+    order: 8,
+    positions: NATURAL_POSITIONS([2]),
     accidentalFilter: 'natural',
     drillKind: 'standard',
     prerequisites: ['string-3-octaves'],
     microLessonHighlights: [
+      { position: { stringNumber: 4, fret: 5 }, role: 'anchor' },
+      { position: { stringNumber: 2, fret: 8 }, role: 'octave' },
       { position: { stringNumber: 4, fret: 7 }, role: 'anchor' },
       { position: { stringNumber: 2, fret: 10 }, role: 'octave' },
-      { position: { stringNumber: 6, fret: 3 }, role: 'anchor' },
-      { position: { stringNumber: 1, fret: 3 }, role: 'octave' },
     ],
     defaultSessionLength: 16,
     testOutLength: 10,
@@ -195,11 +251,11 @@ const DEFAULT_CHAPTERS: readonly ChapterDefinition[] = [
   {
     id: 'full-neck-naturals',
     trackId: DEFAULT_TRACK_ID,
-    order: 7,
+    order: 9,
     positions: NATURAL_POSITIONS(ALL_STRINGS),
     accidentalFilter: 'natural',
     drillKind: 'one-note-sweep',
-    prerequisites: ['strings-2-1-naturals'],
+    prerequisites: ['string-2-naturals'],
     microLessonHighlights: [
       { position: { stringNumber: 6, fret: 8 }, role: 'target' },
       { position: { stringNumber: 5, fret: 3 }, role: 'target' },
@@ -208,13 +264,13 @@ const DEFAULT_CHAPTERS: readonly ChapterDefinition[] = [
       { position: { stringNumber: 2, fret: 1 }, role: 'target' },
       { position: { stringNumber: 1, fret: 8 }, role: 'target' },
     ],
-    defaultSessionLength: 12,
+    defaultSessionLength: 18,
     testOutLength: 10,
   },
   {
     id: 'bass-accidentals',
     trackId: DEFAULT_TRACK_ID,
-    order: 8,
+    order: 10,
     positions: positionsForStrings([6, 5, 4], (stringNumber, fret) =>
       isAccidental(getNoteAt(stringNumber, fret).pitchClass),
     ),
@@ -232,7 +288,7 @@ const DEFAULT_CHAPTERS: readonly ChapterDefinition[] = [
   {
     id: 'full-chromatic',
     trackId: DEFAULT_TRACK_ID,
-    order: 9,
+    order: 11,
     positions: positionsForStrings(ALL_STRINGS, () => true),
     accidentalFilter: 'all',
     drillKind: 'standard',
@@ -485,6 +541,98 @@ export function getTrackProgress(
   );
 }
 
+function expandLegacyChapterIds(
+  ids: readonly string[],
+  options: { readonly omitZeroPrereq?: boolean } = {},
+): {
+  readonly ids: readonly string[];
+  readonly changed: boolean;
+  readonly hadLegacyId: boolean;
+} {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  let changed = false;
+  let hadLegacyId = false;
+
+  for (const id of ids) {
+    if (Object.hasOwn(LEGACY_CHAPTER_ID_MAP, id)) {
+      changed = true;
+      hadLegacyId = true;
+      const mapped = LEGACY_CHAPTER_ID_MAP[id]!;
+      for (const nextId of mapped) {
+        if (options.omitZeroPrereq && nextId === 'open-octaves') {
+          continue;
+        }
+        if (!seen.has(nextId)) {
+          seen.add(nextId);
+          result.push(nextId);
+        }
+      }
+    } else if (!seen.has(id)) {
+      seen.add(id);
+      result.push(id);
+    } else {
+      changed = true;
+    }
+  }
+
+  return { ids: changed ? result : ids, changed, hadLegacyId };
+}
+
+/**
+ * Migrates legacy chapter IDs (`open-landmarks`, `strings-2-1-naturals`) and
+ * bridges newly inserted prerequisites for existing saved progress without
+ * dropping any card history or earned unlocks.
+ */
+export function migrateLegacyProgressChapters(
+  state: ProgressState,
+): ProgressState {
+  const tested = expandLegacyChapterIds(state.testedOutChapterIds);
+  const seen = expandLegacyChapterIds(state.seenLessonChapterIds);
+  const unlockedExpanded = expandLegacyChapterIds(state.unlockedChapterIds, {
+    omitZeroPrereq: true,
+  });
+  const hadLegacyId =
+    tested.hadLegacyId || seen.hadLegacyId || unlockedExpanded.hadLegacyId;
+
+  let unlockedIds: readonly string[] = unlockedExpanded.ids;
+  let unlockedChanged = unlockedExpanded.changed;
+
+  const ensureUnlocked = (id: DefaultChapterId): void => {
+    if (!unlockedIds.includes(id)) {
+      unlockedIds = [...unlockedIds, id];
+      unlockedChanged = true;
+    }
+  };
+
+  if (
+    unlockedIds.includes('string-6-naturals') &&
+    !tested.ids.includes('string-6-naturals') &&
+    (hadLegacyId || !unlockedIds.includes('string-1-mirror'))
+  ) {
+    ensureUnlocked('fret-landmarks');
+  }
+  if (
+    unlockedIds.includes('string-5-naturals') &&
+    !tested.ids.includes('string-5-naturals') &&
+    (unlockedIds.includes('string-6-naturals') ||
+      tested.ids.includes('string-6-naturals'))
+  ) {
+    ensureUnlocked('string-1-mirror');
+  }
+
+  if (!tested.changed && !seen.changed && !unlockedChanged) {
+    return state;
+  }
+
+  return {
+    ...state,
+    unlockedChapterIds: unlockedIds,
+    testedOutChapterIds: tested.ids,
+    seenLessonChapterIds: seen.ids,
+  };
+}
+
 /**
  * Persists any newly earned chapter unlocks (with prerequisites) so future
  * FSRS decay or accuracy dips never re-lock a chapter the learner unlocked.
@@ -494,25 +642,29 @@ export function syncStickyUnlocks(
   nowMs: number,
   track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
 ): ProgressState {
-  const summaries = getTrackProgress(state, nowMs, track);
+  const migrated =
+    track.id === DEFAULT_TRACK_ID
+      ? migrateLegacyProgressChapters(state)
+      : state;
+  const summaries = getTrackProgress(migrated, nowMs, track);
   const newlyUnlocked: string[] = [];
   for (const summary of summaries) {
     if (
       summary.unlocked &&
       summary.chapter.prerequisites.length > 0 &&
-      !state.unlockedChapterIds.includes(summary.chapter.id)
+      !migrated.unlockedChapterIds.includes(summary.chapter.id)
     ) {
       newlyUnlocked.push(summary.chapter.id);
     }
   }
   if (newlyUnlocked.length === 0) {
-    return state;
+    return migrated;
   }
   const safeNow = Number.isFinite(nowMs) && nowMs >= 0 ? nowMs : 0;
   return {
-    ...state,
-    unlockedChapterIds: [...state.unlockedChapterIds, ...newlyUnlocked],
-    updatedAtMs: Math.max(state.updatedAtMs, safeNow),
+    ...migrated,
+    unlockedChapterIds: [...migrated.unlockedChapterIds, ...newlyUnlocked],
+    updatedAtMs: Math.max(migrated.updatedAtMs, safeNow),
   };
 }
 

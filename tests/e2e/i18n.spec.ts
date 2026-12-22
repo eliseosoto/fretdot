@@ -116,7 +116,7 @@ test.describe('es-MX browser locale', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('renders es-MX structural error hints and Ver guía nudge without clipping', async ({
+  test('renders es-MX structural error hints and Ver ancla nudge without clipping', async ({
     page,
   }) => {
     await page.addInitScript(() => {

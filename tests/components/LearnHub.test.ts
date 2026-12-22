@@ -21,7 +21,7 @@ const EMPTY_SUMMARY: NeckMasterySummary = {
 };
 
 describe('LearnHub', () => {
-  it('renders empty neck summary, disables Drill weak spots, and lists all 9 chapters', () => {
+  it('renders empty neck summary, disables Drill weak spots, and lists all 11 chapters', () => {
     const chapters = getTrackProgress(createEmptyProgressState(), 0);
     render(LearnHub, {
       neckSummary: EMPTY_SUMMARY,
@@ -29,7 +29,9 @@ describe('LearnHub', () => {
       weakSpotCount: 0,
       selectedChapterId: null,
       sessionFocus: 'both',
+      sessionOrder: 'auto',
       onChangeSessionFocus: vi.fn(),
+      onChangeSessionOrder: vi.fn(),
       onSelectChapterMap: vi.fn(),
       onOpenLesson: vi.fn(),
       onTestOutChapter: vi.fn(),
@@ -57,18 +59,24 @@ describe('LearnHub', () => {
       within(focusGroup).getByRole('button', { name: 'Name' }),
     ).toHaveAttribute('aria-pressed', 'false');
 
-    const list = screen.getByRole('list');
-    expect(within(list).getAllByRole('listitem')).toHaveLength(9);
+    const orderGroup = screen.getByRole('group', { name: 'Session order' });
     expect(
-      screen.getByRole('heading', { name: 'Open Strings & Landmarks' }),
+      within(orderGroup).getByRole('button', { name: 'Auto' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    const list = screen.getByRole('list');
+    expect(within(list).getAllByRole('listitem')).toHaveLength(11);
+    expect(
+      screen.getByRole('heading', { name: 'Open Strings & 12th Fret' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Full Chromatic Mastery' }),
     ).toBeInTheDocument();
   });
 
-  it('wires session focus, Lesson, Test out, Map toggle, Practice, and Drill weak spots callbacks', async () => {
+  it('wires session focus, order, Lesson, Test out, Map toggle, Practice, and Drill weak spots callbacks', async () => {
     const onChangeSessionFocus = vi.fn();
+    const onChangeSessionOrder = vi.fn();
     const onSelectChapterMap = vi.fn();
     const onOpenLesson = vi.fn();
     const onTestOutChapter = vi.fn();
@@ -91,7 +99,9 @@ describe('LearnHub', () => {
       weakSpotCount: 4,
       selectedChapterId: null,
       sessionFocus: 'both',
+      sessionOrder: 'auto',
       onChangeSessionFocus,
+      onChangeSessionOrder,
       onSelectChapterMap,
       onOpenLesson,
       onTestOutChapter,
@@ -103,6 +113,12 @@ describe('LearnHub', () => {
     expect(screen.getByText('75%')).toBeInTheDocument();
     expect(screen.getByText('2.1 s')).toBeInTheDocument();
 
+    const orderGroup = screen.getByRole('group', { name: 'Session order' });
+    await fireEvent.click(
+      within(orderGroup).getByRole('button', { name: 'Mixed' }),
+    );
+    expect(onChangeSessionOrder).toHaveBeenCalledWith('interleaved');
+
     const focusGroup = screen.getByRole('group', {
       name: 'Session skill focus',
     });
@@ -110,6 +126,12 @@ describe('LearnHub', () => {
       within(focusGroup).getByRole('button', { name: 'Find' }),
     );
     expect(onChangeSessionFocus).toHaveBeenCalledWith('find-fret');
+
+    await rerender({ sessionFocus: 'find-fret' });
+    expect(
+      screen.queryByRole('group', { name: 'Session order' }),
+    ).not.toBeInTheDocument();
+    await rerender({ sessionFocus: 'both' });
 
     await fireEvent.click(
       screen.getByRole('button', { name: 'Drill weak spots (4)' }),

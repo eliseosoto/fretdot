@@ -166,8 +166,66 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   expect(catalog.learn.blockLabel(1, 2, 'Find').trim().length).toBeGreaterThan(
     0,
   );
+  expect(catalog.learn.interleavedLabel('Find').trim().length).toBeGreaterThan(
+    0,
+  );
+  if (label === 'en-US') {
+    expect(catalog.learn.sessionOrderLabels.interleaved).toBe('Mixed');
+    expect(catalog.learn.sweepPatternLabels['circle-of-fourths']).toBe('4ths');
+    expect(catalog.learn.sweepLabel('G', '1→6')).toBe(
+      'Find G across all 6 strings (1→6)',
+    );
+    expect(catalog.learn.sweepFourthsLabel('C', '6→1')).toBe(
+      '4ths · Find C (6→1)',
+    );
+    expect(catalog.learn.sweepAntiPatternLabel('1→6')).toBe(
+      'Anti-pattern sweep (1→6)',
+    );
+  } else {
+    expect(catalog.learn.sessionOrderLabels.interleaved).toBe('Mixto');
+    expect(catalog.learn.sweepPatternLabels['circle-of-fourths']).toBe('4tas');
+    expect(catalog.learn.sweepLabel('G', '1→6')).toBe(
+      'Encuentra G en las 6 cuerdas (1→6)',
+    );
+    expect(catalog.learn.sweepFourthsLabel('C', '6→1')).toBe(
+      '4tas · Encuentra C (6→1)',
+    );
+    expect(catalog.learn.sweepAntiPatternLabel('1→6')).toBe(
+      'Barrido sin patrón (1→6)',
+    );
+    expect(catalog.learn.chapters['fret-landmarks'].subtitle).toContain(
+      'diapasón',
+    );
+    expect(catalog.learn.chapters['string-1-mirror'].title).toBe(
+      'Espejo en cuerda 1 (E agudo)',
+    );
+    expect(catalog.learn.chapters['full-neck-naturals'].takeaway).toContain(
+      '—en orden ascendente, descendente, por cuartas o con una nota distinta por cuerda—',
+    );
+  }
   expect(catalog.learn.promptProgress(3, 16).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.sweepLabel('G').trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.sweepLabel('G', '1→6').trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.learn.sweepFourthsLabel('C', '6→1').trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.learn.sweepAntiPatternLabel('1→6').trim().length,
+  ).toBeGreaterThan(0);
+  for (const orderLabel of Object.values(catalog.learn.sessionOrderLabels)) {
+    expect(orderLabel.trim().length).toBeGreaterThan(0);
+  }
+  for (const patternLabel of Object.values(catalog.learn.sweepPatternLabels)) {
+    expect(patternLabel.trim().length).toBeGreaterThan(0);
+  }
+  for (const dirLabel of Object.values(catalog.learn.sweepDirectionLabels)) {
+    expect(dirLabel.trim().length).toBeGreaterThan(0);
+  }
+  expect(catalog.learn.sessionOrderGroupLabel.trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.sweepPatternGroupLabel.trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.sweepDirectionGroupLabel.trim().length).toBeGreaterThan(
+    0,
+  );
   expect(
     catalog.learn.blockTransitionNext('Name').trim().length,
   ).toBeGreaterThan(0);
@@ -186,6 +244,7 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   for (const focusLabel of Object.values(catalog.learn.sessionFocusLabels)) {
     expect(focusLabel.trim().length).toBeGreaterThan(0);
   }
+  expect(Object.keys(catalog.learn.chapters)).toHaveLength(11);
   for (const [chapterId, copy] of Object.entries(catalog.learn.chapters)) {
     expect(
       copy.title.trim().length,

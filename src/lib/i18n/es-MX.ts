@@ -194,6 +194,12 @@ export const esMX = {
       'find-fret': 'Buscar',
       'name-note': 'Nombrar',
     },
+    sessionOrderGroupLabel: 'Orden de la sesión',
+    sessionOrderLabels: {
+      auto: 'Auto',
+      blocked: 'Bloques',
+      interleaved: 'Mixto',
+    },
     chapterOrder: (order) => String(order).padStart(2, '0'),
     chapterStatusLabels: {
       locked: 'Bloqueado',
@@ -255,6 +261,7 @@ export const esMX = {
     testOutThresholdHint: '80% de precisión para desbloquear',
     blockLabel: (current, total, modeLabel) =>
       `Bloque ${formatInteger(current, 'es-MX')}/${formatInteger(total, 'es-MX')} · ${modeLabel}`,
+    interleavedLabel: (modeLabel) => `Mixto · ${modeLabel}`,
     promptProgress: (completed, total) =>
       `${formatInteger(completed, 'es-MX')}/${formatInteger(total, 'es-MX')}`,
     promptProgressLabel: (completed, total) =>
@@ -262,7 +269,26 @@ export const esMX = {
         one: `${formatInteger(completed, 'es-MX')} de 1 pregunta completada`,
         other: `${formatInteger(completed, 'es-MX')} de ${formatInteger(total, 'es-MX')} preguntas completadas`,
       }),
-    sweepLabel: (noteLabel) => `Encuentra ${noteLabel} en las 6 cuerdas`,
+    sweepPatternGroupLabel: 'Patrón de barrido',
+    sweepPatternLabels: {
+      'one-note': 'Una nota',
+      'circle-of-fourths': '4tas',
+      'anti-pattern': 'Sin patrón',
+    },
+    sweepDirectionGroupLabel: 'Dirección de cuerdas',
+    sweepDirectionLabels: {
+      ascending: '6→1',
+      descending: '1→6',
+      shuffled: 'Aleatorio',
+    },
+    sweepLabel: (noteLabel, directionLabel) =>
+      directionLabel
+        ? `Encuentra ${noteLabel} en las 6 cuerdas (${directionLabel})`
+        : `Encuentra ${noteLabel} en las 6 cuerdas`,
+    sweepFourthsLabel: (noteLabel, directionLabel) =>
+      `4tas · Encuentra ${noteLabel} (${directionLabel})`,
+    sweepAntiPatternLabel: (directionLabel) =>
+      `Barrido sin patrón (${directionLabel})`,
     sweepProgressLabel: (done, total) =>
       selectPlural(total, 'es-MX', {
         one: `${formatInteger(done, 'es-MX')} de 1 cuerda lista`,
@@ -293,17 +319,29 @@ export const esMX = {
     summaryRetryTestOut: 'Reintentar evaluación',
     summaryBackToLearn: 'Regresar a Aprender',
     chapters: {
-      'open-landmarks': {
-        title: 'Al aire y referencias',
-        subtitle: 'Anclas naturales en los trastes 0, 5, 7 y 12',
+      'open-octaves': {
+        title: 'Al aire y traste 12',
+        subtitle: 'E–A–D–G–B–E al aire y sus octavas',
         takeaway:
-          'Fija E–A–D–G–B–E al aire, las octavas del traste 12 y las anclas de los trastes 5 y 7 (sin F# en la cuerda 2, traste 7) para ubicar cada nota cerca de una referencia.',
+          'Fija primero las 6 cuerdas al aire. Cada nota en el traste 12 repite su cuerda al aire exactamente una octava arriba.',
+      },
+      'fret-landmarks': {
+        title: 'Referencias en trastes 5 y 7',
+        subtitle: 'Anclas naturales en la zona media del diapasón',
+        takeaway:
+          'Suma las anclas de los trastes 5 y 7 en todas las cuerdas (sin F# en la cuerda 2, traste 7) para ubicar cada nota cerca de una referencia.',
       },
       'string-6-naturals': {
         title: 'Cuerda 6 (E grave)',
         subtitle: 'Notas naturales y medios tonos E–F / B–C',
         takeaway:
           'La mayoría de las notas naturales están a un tono (2 trastes). Solo E–F (trastes 0–1) y B–C (trastes 7–8) están a medio tono, en trastes contiguos.',
+      },
+      'string-1-mirror': {
+        title: 'Espejo en cuerda 1 (E agudo)',
+        subtitle: 'Coincidencia exacta con la cuerda 6',
+        takeaway:
+          'La cuerda 1 repite la cuerda 6 nota por nota dos octavas arriba. Empareja cada posición para duplicar tu avance de inmediato.',
       },
       'string-5-naturals': {
         title: 'Cuerda 5 (A)',
@@ -323,17 +361,17 @@ export const esMX = {
         takeaway:
           'La misma forma (+2 cuerdas, +2 trastes) lleva de la cuerda 5 a la cuerda 3. Usa C en 5:3 → 3:5 y D en 5:5 → 3:7 como puentes rápidos.',
       },
-      'strings-2-1-naturals': {
-        title: 'Cuerdas 2 y 1 (B y E)',
-        subtitle: 'Salto de afinación G–B y espejo de la cuerda 6',
+      'string-2-naturals': {
+        title: 'Cuerda 2 (B)',
+        subtitle: 'Enfoque dedicado al salto de +3 trastes G–B',
         takeaway:
-          'Las octavas que cruzan el par G–B suben +3 trastes en vez de +2 (cuerda 4 → 2, cuerda 3 → 1) porque G–B es una tercera mayor. La cuerda 1 repite exactamente la cuerda 6.',
+          'Como G–B es una tercera mayor, las octavas desde la cuerda 4 hacia la 2 suben +3 trastes en vez de +2 (4:5 G → 2:8 G, 4:7 A → 2:10 A). Practícala por separado hasta dominarla.',
       },
       'full-neck-naturals': {
         title: 'Naturales en todo el diapasón',
-        subtitle: 'Una nota en las 6 cuerdas',
+        subtitle: 'Barridos de varias notas en las 6 cuerdas',
         takeaway:
-          'Encuentra una sola nota en cada cuerda de la 6 a la 1 sin recorrer trastes cromáticamente para desarrollar visión real del diapasón.',
+          'Barre notas en todas las cuerdas —en orden ascendente, descendente, por cuartas o con una nota distinta por cuerda— para romper la muletilla de las octavas.',
       },
       'bass-accidentals': {
         title: 'Sostenidos y bemoles (6–4)',

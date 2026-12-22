@@ -148,15 +148,13 @@ describe('SettingsDialog', () => {
     );
     expect(onResetDefaults).toHaveBeenCalledOnce();
 
+    const dialog = screen.getByRole('dialog', { name: 'Settings' });
     await fireEvent.click(
       screen.getByRole('button', { name: 'Close settings' }),
     );
     expect(onClose).toHaveBeenCalledOnce();
 
-    await fireEvent(
-      screen.getByRole('dialog', { name: 'Settings' }),
-      new Event('close'),
-    );
+    await fireEvent(dialog, new Event('close'));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
@@ -213,5 +211,60 @@ describe('SettingsDialog', () => {
       screen.getByRole('button', { name: 'Clear progress' }),
     );
     expect(onResetProgress).toHaveBeenCalledOnce();
+  });
+
+  it('closes the native dialog element synchronously before invoking onClose', async () => {
+    const events: string[] = [];
+    let dialogOpenAtOnClose: boolean | null = null;
+    const onClose = vi.fn(() => {
+      events.push('onClose');
+      dialogOpenAtOnClose = dialog.open;
+    });
+    render(SettingsDialog, {
+      open: true,
+      localePreference: 'auto',
+      notation: 'english',
+      drillConfig: DEFAULT_DRILL_CONFIG,
+      engines: ENGINES,
+      activeEngineId: FIRST_ENGINE.id,
+      muted: false,
+      versionLabel: 'v0.1.0',
+      buildSha: 'dev',
+      onClose,
+      onChangeLocale: vi.fn(),
+      onChangeNotation: vi.fn(),
+      onChangeDrillConfig: vi.fn(),
+      onSelectEngine: vi.fn(),
+      onToggleMute: vi.fn(),
+      onResetDefaults: vi.fn(),
+    });
+    const dialog = screen.getByRole('dialog', {
+      name: 'Settings',
+    }) as HTMLDialogElement;
+    const hadOwnClose = Object.hasOwn(dialog, 'close');
+    const prevCloseDesc = Object.getOwnPropertyDescriptor(dialog, 'close');
+    const closeSpy = vi.fn(() => {
+      events.push('close');
+      dialog.removeAttribute('open');
+    });
+    Object.defineProperty(dialog, 'close', {
+      value: closeSpy,
+      configurable: true,
+    });
+    try {
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+      expect(closeSpy).toHaveBeenCalledOnce();
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(events).toEqual(['close', 'onClose']);
+      expect(dialogOpenAtOnClose).toBe(false);
+    } finally {
+      if (hadOwnClose && prevCloseDesc) {
+        Object.defineProperty(dialog, 'close', prevCloseDesc);
+      } else {
+        delete (dialog as { close?: unknown }).close;
+      }
+    }
   });
 });

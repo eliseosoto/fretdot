@@ -34,8 +34,13 @@
   };
 
   const activeBlock = $derived(session.blocks[session.currentBlockIndex]);
+  const currentMode = $derived(
+    session.order === 'interleaved'
+      ? (session.currentPrompt?.mode ?? activeBlock?.mode)
+      : activeBlock?.mode,
+  );
   const modeLabel = $derived(
-    activeBlock ? i18n.messages.modes.labels[activeBlock.mode] : '',
+    currentMode ? i18n.messages.modes.labels[currentMode] : '',
   );
   const title = $derived.by(() => {
     if (session.kind === 'test-out') {
@@ -60,7 +65,9 @@
   const showSweepStrip = $derived(
     session.drillKind === 'one-note-sweep' &&
       session.currentPrompt?.mode === 'find-fret' &&
-      !session.blockTransitionPending,
+      !session.blockTransitionPending &&
+      session.activeSweepEntry != null &&
+      !session.currentPromptIsReask,
   );
   const sweepTargetLabel = $derived(
     session.currentPrompt
@@ -71,6 +78,26 @@
         )
       : '',
   );
+  const sweepDirectionLabel = $derived(
+    i18n.messages.learn.sweepDirectionLabels[
+      session.sweepDirection ?? 'ascending'
+    ],
+  );
+  const sweepStripText = $derived.by(() => {
+    if (session.sweepPattern === 'anti-pattern') {
+      return i18n.messages.learn.sweepAntiPatternLabel(sweepDirectionLabel);
+    }
+    if (session.sweepPattern === 'circle-of-fourths') {
+      return i18n.messages.learn.sweepFourthsLabel(
+        sweepTargetLabel,
+        sweepDirectionLabel,
+      );
+    }
+    return i18n.messages.learn.sweepLabel(
+      sweepTargetLabel,
+      sweepDirectionLabel,
+    );
+  });
 
   function sweepStringState(
     stringNumber: GuitarStringNumber,
@@ -82,28 +109,26 @@
     if (prompt.position.stringNumber === stringNumber) {
       return 'active';
     }
-    const targetPc = prompt.note.pitchClass;
-    const stillQueued = session.sweepQueue.some(
-      (entry) =>
-        entry.pitchClass === targetPc &&
-        entry.position.stringNumber === stringNumber,
-    );
-    if (stillQueued) {
+    const activeEntry = session.activeSweepEntry;
+    if (!activeEntry) {
       return 'pending';
     }
-    const alreadyAttempted = session.attempts.some(
-      (attempt) =>
-        attempt.mode === 'find-fret' &&
-        attempt.pitchClass === targetPc &&
-        attempt.position.stringNumber === stringNumber,
+    const stillQueuedInRound = session.sweepQueue.some(
+      (entry) =>
+        entry.roundIndex === activeEntry.roundIndex &&
+        entry.position.stringNumber === stringNumber,
     );
-    return alreadyAttempted ? 'done' : 'pending';
+    return stillQueuedInRound ? 'pending' : 'done';
   }
 
+  const sweepStringOrder = $derived<readonly GuitarStringNumber[]>(
+    session.activeSweepEntry?.stringOrder ??
+      STANDARD_TUNING.map((spec) => spec.stringNumber),
+  );
   const sweepStates = $derived(
-    STANDARD_TUNING.map((spec) => ({
-      stringNumber: spec.stringNumber,
-      state: sweepStringState(spec.stringNumber),
+    sweepStringOrder.map((stringNumber) => ({
+      stringNumber,
+      state: sweepStringState(stringNumber),
     })),
   );
   const sweepDoneCount = $derived(
@@ -127,13 +152,17 @@
       </h2>
       <p class="banner-sub">
         <span>
-          {session.blocks.length > 1
-            ? i18n.messages.learn.blockLabel(
-                session.currentBlockIndex + 1,
-                session.blocks.length,
-                modeLabel,
-              )
-            : modeLabel}
+          {#if session.order === 'interleaved'}
+            {i18n.messages.learn.interleavedLabel(modeLabel)}
+          {:else if session.blocks.length > 1}
+            {i18n.messages.learn.blockLabel(
+              session.currentBlockIndex + 1,
+              session.blocks.length,
+              modeLabel,
+            )}
+          {:else}
+            {modeLabel}
+          {/if}
         </span>
         {#if session.kind === 'test-out'}
           <span class="threshold-hint">
@@ -218,11 +247,11 @@
   {#if showSweepStrip}
     <div class="sweep-strip">
       <span class="sweep-label">
-        {i18n.messages.learn.sweepLabel(sweepTargetLabel)}
+        {sweepStripText}
         <span class="sr-only">
           · {i18n.messages.learn.sweepProgressLabel(
             sweepDoneCount,
-            STANDARD_TUNING.length,
+            sweepStates.length,
           )}
         </span>
       </span>
@@ -384,9 +413,10 @@
 
   .sweep-strip {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.45rem;
+    gap: 0.25rem 0.45rem;
     padding-top: 0.08rem;
   }
 
@@ -402,6 +432,7 @@
 
   .sweep-dots {
     list-style: none;
+    margin: 0;
     padding: 0;
     display: inline-flex;
     align-items: center;

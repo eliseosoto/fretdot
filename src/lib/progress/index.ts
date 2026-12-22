@@ -5,12 +5,14 @@ export {
   DEFAULT_CHAPTER_IDS,
   DEFAULT_CURRICULUM_TRACK,
   DEFAULT_TRACK_ID,
+  LEGACY_CHAPTER_ID_MAP,
   buildDrillConfigFromPositions,
   chapterMirrorsOpenOctave,
   getChapterById,
   getChapterProgress,
   getTrackProgress,
   getUnlockedReviewPositions,
+  migrateLegacyProgressChapters,
   positionListMirrorsOpenOctave,
   syncStickyUnlocks,
   type DefaultChapterId,
@@ -66,6 +68,7 @@ export {
 } from './mastery';
 
 export {
+  CIRCLE_OF_FOURTHS,
   DEFAULT_REVIEW_RATIO,
   TEST_OUT_PASS_ACCURACY,
   acknowledgeBlockTransition,
@@ -73,6 +76,8 @@ export {
   completeGuidedSession,
   createGuidedSession,
   createOneNoteSweepPrompts,
+  resolveDefaultSweepConfig,
+  resolveSessionOrder,
   revealSessionPrompt,
   selectAdaptivePrompt,
   submitSessionAttempt,
@@ -126,6 +131,10 @@ export {
   type SessionFocus,
   type SessionKind,
   type SessionLevelUp,
+  type SessionOrder,
+  type SessionOrderPreference,
   type SessionSummary,
+  type SweepDirection,
+  type SweepPattern,
   type SweepQueueEntry,
 } from './types';

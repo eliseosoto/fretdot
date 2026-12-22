@@ -6,10 +6,12 @@ import {
   positionKey,
   type AccidentalPreference,
   type FretPosition,
+  type GuitarStringNumber,
   type PitchClass,
   type ResolvedNote,
 } from '$lib/music';
 import {
+  matchesAccidentalFilter,
   resolveAccidentalForPrompt,
   type AccidentalFilter,
   type ActiveDrillMode,
@@ -19,6 +21,7 @@ import {
 } from '$lib/practice';
 import {
   DEFAULT_CURRICULUM_TRACK,
+  getChapterProgress,
   getTrackProgress,
   getUnlockedReviewPositions,
   syncStickyUnlocks,
@@ -49,6 +52,8 @@ import {
   progressItemKey,
   type AccidentalExposure,
   type ChapterDefinition,
+  type ChapterDrillKind,
+  type ChapterStatus,
   type CompletedSessionResult,
   type CurriculumTrack,
   type GuidedSessionBlock,
@@ -60,7 +65,11 @@ import {
   type SessionFocus,
   type SessionKind,
   type SessionLevelUp,
+  type SessionOrder,
+  type SessionOrderPreference,
   type SessionSummary,
+  type SweepDirection,
+  type SweepPattern,
   type SweepQueueEntry,
 } from './types';
 
@@ -68,6 +77,12 @@ export const DEFAULT_REVIEW_RATIO = 0.18;
 export const TEST_OUT_PASS_ACCURACY = 0.8;
 const DEFAULT_WEAK_SPOT_SESSION_LENGTH = 12;
 const NATURAL_PITCH_CLASSES: readonly PitchClass[] = [0, 2, 4, 5, 7, 9, 11];
+const ALL_PITCH_CLASSES: readonly PitchClass[] = [
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+];
+export const CIRCLE_OF_FOURTHS: readonly PitchClass[] = [
+  0, 5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7,
+];
 
 export interface AdaptivePromptOption {
   readonly note: ResolvedNote;
@@ -82,6 +97,7 @@ export interface SelectAdaptivePromptOptions {
   readonly progress: ProgressState;
   readonly nowMs?: number;
   readonly previousKey?: string | null;
+  readonly excludePositionKey?: string | null;
   readonly excludeKeys?: readonly string[];
   readonly missedQueue?: readonly MissedQueueEntry[];
   readonly lapsedCardKeys?: readonly ProgressItemKey[];
@@ -102,6 +118,10 @@ export interface OneNoteSweepOptions {
   readonly count: number;
   readonly nowMs?: number;
   readonly candidatePositions?: readonly FretPosition[];
+  readonly direction?: SweepDirection;
+  readonly pattern?: SweepPattern;
+  readonly accidentalFilter?: AccidentalFilter;
+  readonly startPitchClass?: PitchClass;
   readonly random?: () => number;
 }
 
@@ -109,6 +129,9 @@ export interface CreateGuidedSessionOptions {
   readonly kind: SessionKind;
   readonly chapter?: ChapterDefinition;
   readonly focus?: SessionFocus;
+  readonly orderPreference?: SessionOrderPreference;
+  readonly sweepDirection?: SweepDirection;
+  readonly sweepPattern?: SweepPattern;
   readonly progress: ProgressState;
   readonly nowMs?: number;
   readonly random?: () => number;
@@ -254,6 +277,7 @@ export function selectAdaptivePrompt(
     progress,
     nowMs = Date.now(),
     previousKey = null,
+    excludePositionKey = null,
     excludeKeys = [],
     lapsedCardKeys = [],
     reviewRatio = DEFAULT_REVIEW_RATIO,
@@ -266,13 +290,37 @@ export function selectAdaptivePrompt(
     throw new RangeError('selectAdaptivePrompt received no candidates.');
   }
 
+  const matchesExcluded = (position: FretPosition): boolean => {
+    if (excludePositionKey === null) {
+      return false;
+    }
+    if (positionKey(position) === excludePositionKey) {
+      return true;
+    }
+    if (position.fret === 0 || position.fret === 12) {
+      return (
+        positionKey({
+          stringNumber: position.stringNumber,
+          fret: position.fret === 0 ? 12 : 0,
+        }) === excludePositionKey
+      );
+    }
+    return false;
+  };
+
   const nextQueue = (options.missedQueue ?? []).map((entry) => ({ ...entry }));
   const waitingKeys = new Set(
     nextQueue.filter((entry) => entry.mode === mode).map((entry) => entry.key),
   );
-  const reviewCandidates = dedupeCandidates(mode, reviewPositions).filter(
+  const reviewBase = dedupeCandidates(mode, reviewPositions).filter(
     (item) => item.key !== previousKey,
   );
+  const reviewWithoutPos =
+    excludePositionKey === null
+      ? reviewBase
+      : reviewBase.filter((item) => !matchesExcluded(item.note.position));
+  const reviewCandidates =
+    reviewWithoutPos.length > 0 ? reviewWithoutPos : reviewBase;
   const reviewWithoutWaiting =
     waitingKeys.size > 0
       ? reviewCandidates.filter((item) => !waitingKeys.has(item.key))
@@ -280,10 +328,28 @@ export function selectAdaptivePrompt(
   const reviewPool =
     reviewWithoutWaiting.length > 0 ? reviewWithoutWaiting : reviewCandidates;
 
+  const hasNonExcludedCandidate =
+    reviewPool.some((item) => !matchesExcluded(item.note.position)) ||
+    baseCandidates.some(
+      (item) =>
+        item.key !== previousKey && !matchesExcluded(item.note.position),
+    );
+
   let readyIdx = nextQueue.findIndex(
     (entry) =>
-      entry.mode === mode && entry.countdown <= 0 && entry.key !== previousKey,
+      entry.mode === mode &&
+      entry.countdown <= 0 &&
+      entry.key !== previousKey &&
+      !matchesExcluded(entry.position),
   );
+  if (readyIdx < 0 && !hasNonExcludedCandidate) {
+    readyIdx = nextQueue.findIndex(
+      (entry) =>
+        entry.mode === mode &&
+        entry.countdown <= 0 &&
+        entry.key !== previousKey,
+    );
+  }
   if (
     readyIdx < 0 &&
     baseCandidates.every((item) => item.key === previousKey) &&
@@ -355,7 +421,13 @@ export function selectAdaptivePrompt(
     previousKey === null
       ? waitingPool
       : waitingPool.filter((item) => item.key !== previousKey);
-  const pool = withoutPrev.length > 0 ? withoutPrev : waitingPool;
+  const prevFiltered = withoutPrev.length > 0 ? withoutPrev : waitingPool;
+
+  const withoutPos =
+    excludePositionKey === null
+      ? prevFiltered
+      : prevFiltered.filter((item) => !matchesExcluded(item.note.position));
+  const pool = withoutPos.length > 0 ? withoutPos : prevFiltered;
 
   const weights = pool.map((item) =>
     cardSelectionWeight(
@@ -379,6 +451,142 @@ export function selectAdaptivePrompt(
   };
 }
 
+export function resolveDefaultSweepConfig(status: ChapterStatus): {
+  readonly pattern: SweepPattern;
+  readonly direction: SweepDirection;
+} {
+  if (status === 'fluent' || status === 'mastered') {
+    return { pattern: 'anti-pattern', direction: 'shuffled' };
+  }
+  if (status === 'familiar') {
+    return { pattern: 'circle-of-fourths', direction: 'descending' };
+  }
+  return { pattern: 'one-note', direction: 'ascending' };
+}
+
+function buildSweepStringOrder(
+  direction: SweepDirection,
+  random: () => number,
+): GuitarStringNumber[] {
+  const base = STANDARD_TUNING.map((spec) => spec.stringNumber);
+  if (direction === 'ascending') {
+    return base;
+  }
+  if (direction === 'descending') {
+    return [...base].reverse();
+  }
+  const shuffled = [...base];
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    const safeJ = Math.min(i, Math.max(0, j));
+    const tmp = shuffled[i]!;
+    shuffled[i] = shuffled[safeJ]!;
+    shuffled[safeJ] = tmp;
+  }
+  return shuffled;
+}
+
+function pickSweepPosition(
+  stringNumber: GuitarStringNumber,
+  pc: PitchClass,
+  allowedSet: ReadonlySet<string> | null,
+  progress: ProgressState,
+  nowMs: number,
+  random: () => number,
+): FretPosition | null {
+  const matches = getPositionsForPitchClass(pc, {
+    strings: [stringNumber],
+    minFret: 0,
+    maxFret: MAX_FRET,
+  }).filter((pos) => !allowedSet || allowedSet.has(positionKey(pos)));
+  if (matches.length === 0) {
+    return null;
+  }
+  if (matches.length === 1) {
+    return matches[0]!;
+  }
+  // When both fret 0 and fret 12 are eligible, favor the weaker card; on a tie, flip fairly.
+  const first = matches[0]!;
+  const second = matches[1]!;
+  const w0 = cardSelectionWeight(progress, 'find-fret', first, nowMs);
+  const w1 = cardSelectionWeight(progress, 'find-fret', second, nowMs);
+  if (Math.abs(w0 - w1) <= 1e-6) {
+    return random() >= 0.5 ? second : first;
+  }
+  return w1 > w0 ? second : first;
+}
+
+function scorePitchClassForSweep(
+  pc: PitchClass,
+  allowedSet: ReadonlySet<string> | null,
+  progress: ProgressState,
+  nowMs: number,
+): number {
+  let totalWeight = 0;
+  for (const spec of STANDARD_TUNING) {
+    const matches = getPositionsForPitchClass(pc, {
+      strings: [spec.stringNumber],
+      minFret: 0,
+      maxFret: MAX_FRET,
+    }).filter((pos) => !allowedSet || allowedSet.has(positionKey(pos)));
+    if (matches.length === 0) {
+      continue;
+    }
+    let stringMax = 0;
+    for (const pos of matches) {
+      stringMax = Math.max(
+        stringMax,
+        cardSelectionWeight(progress, 'find-fret', pos, nowMs),
+      );
+    }
+    totalWeight += stringMax;
+  }
+  return totalWeight;
+}
+
+function filterEligiblePitchClasses(
+  baseList: readonly PitchClass[],
+  accidentalFilter: AccidentalFilter,
+  allowedSet: ReadonlySet<string> | null,
+): PitchClass[] {
+  return baseList.filter((pc) => {
+    if (!matchesAccidentalFilter(pc, accidentalFilter)) {
+      return false;
+    }
+    const positions = getPositionsForPitchClass(pc, {
+      minFret: 0,
+      maxFret: MAX_FRET,
+    });
+    return positions.some(
+      (pos) => !allowedSet || allowedSet.has(positionKey(pos)),
+    );
+  });
+}
+
+function pickWeightedPitchClass(
+  candidates: readonly PitchClass[],
+  weights: readonly number[],
+  random: () => number,
+): PitchClass {
+  const first = candidates[0]!;
+  const total = weights.reduce((sum, w) => sum + Math.max(0, w), 0);
+  if (total <= 0) {
+    const idx = Math.min(
+      candidates.length - 1,
+      Math.max(0, Math.floor(random() * candidates.length)),
+    );
+    return candidates[idx] ?? first;
+  }
+  let target = random() * total;
+  for (let i = 0; i < candidates.length; i += 1) {
+    target -= Math.max(0, weights[i] ?? 0);
+    if (target < 0) {
+      return candidates[i] ?? first;
+    }
+  }
+  return candidates[candidates.length - 1] ?? first;
+}
+
 export function createOneNoteSweepPrompts(
   options: OneNoteSweepOptions,
 ): SweepQueueEntry[] {
@@ -387,6 +595,10 @@ export function createOneNoteSweepPrompts(
     count,
     nowMs = Date.now(),
     candidatePositions,
+    direction = 'ascending',
+    pattern = 'one-note',
+    accidentalFilter = 'natural',
+    startPitchClass,
     random = Math.random,
   } = options;
   if (count <= 0) {
@@ -397,66 +609,324 @@ export function createOneNoteSweepPrompts(
     ? new Set(candidatePositions.map((pos) => positionKey(pos)))
     : null;
 
-  const scoredPitchClasses = NATURAL_PITCH_CLASSES.map((pc) => {
-    const positions = getPositionsForPitchClass(pc, {
-      minFret: 0,
-      maxFret: 11,
-    }).filter((pos) => !allowedSet || allowedSet.has(positionKey(pos)));
-    let totalWeight = 0;
-    for (const pos of positions) {
-      totalWeight += cardSelectionWeight(progress, 'find-fret', pos, nowMs);
-    }
-    const tieBreaker = random() * 0.01;
-    return { pc, score: totalWeight + tieBreaker };
-  });
-  scoredPitchClasses.sort((a, b) => b.score - a.score);
+  const eligibleBase =
+    pattern === 'circle-of-fourths'
+      ? CIRCLE_OF_FOURTHS
+      : accidentalFilter === 'natural'
+        ? NATURAL_PITCH_CLASSES
+        : ALL_PITCH_CLASSES;
+  const eligiblePcs = filterEligiblePitchClasses(
+    eligibleBase,
+    accidentalFilter,
+    allowedSet,
+  );
+  if (eligiblePcs.length === 0) {
+    return [];
+  }
 
   const queue: SweepQueueEntry[] = [];
-  let pcIndex = 0;
+  let roundIndex = 0;
 
-  while (queue.length < count) {
-    const current = scoredPitchClasses[pcIndex % scoredPitchClasses.length];
-    if (!current) {
-      break;
-    }
-    pcIndex += 1;
+  if (pattern === 'anti-pattern') {
+    let prevRoundLastPc: PitchClass | null = null;
+    while (queue.length < count) {
+      const roundOrder = buildSweepStringOrder(direction, random);
+      const usedInRound = new Set<PitchClass>();
+      const roundEntries: {
+        key: string;
+        pitchClass: PitchClass;
+        position: FretPosition;
+      }[] = [];
 
-    for (const spec of STANDARD_TUNING) {
-      if (queue.length >= count) {
-        break;
-      }
-      const matches = getPositionsForPitchClass(current.pc, {
-        strings: [spec.stringNumber],
-        minFret: 0,
-        maxFret: 12,
-      });
-      const firstMatch = matches.find(
-        (pos) => !allowedSet || allowedSet.has(positionKey(pos)),
-      );
-      if (firstMatch) {
-        const note = getNoteAt(firstMatch.stringNumber, firstMatch.fret);
-        queue.push({
+      for (const stringNumber of roundOrder) {
+        if (queue.length + roundEntries.length >= count) {
+          break;
+        }
+        const onString = eligiblePcs.filter((pc) =>
+          getPositionsForPitchClass(pc, {
+            strings: [stringNumber],
+            minFret: 0,
+            maxFret: MAX_FRET,
+          }).some((pos) => !allowedSet || allowedSet.has(positionKey(pos))),
+        );
+        if (onString.length === 0) {
+          continue;
+        }
+        const unused = onString.filter((pc) => !usedInRound.has(pc));
+        const basePool = unused.length > 0 ? unused : onString;
+        const lastPc =
+          roundEntries.length > 0
+            ? roundEntries[roundEntries.length - 1]!.pitchClass
+            : prevRoundLastPc;
+        const avoidRepeat =
+          lastPc !== null ? basePool.filter((pc) => pc !== lastPc) : basePool;
+        const pool = avoidRepeat.length > 0 ? avoidRepeat : basePool;
+
+        const weights = pool.map((pc) => {
+          const matches = getPositionsForPitchClass(pc, {
+            strings: [stringNumber],
+            minFret: 0,
+            maxFret: MAX_FRET,
+          }).filter((pos) => !allowedSet || allowedSet.has(positionKey(pos)));
+          let maxW = 0;
+          for (const pos of matches) {
+            maxW = Math.max(
+              maxW,
+              cardSelectionWeight(progress, 'find-fret', pos, nowMs),
+            );
+          }
+          return maxW;
+        });
+        const chosenPc = pickWeightedPitchClass(pool, weights, random);
+        const pos = pickSweepPosition(
+          stringNumber,
+          chosenPc,
+          allowedSet,
+          progress,
+          nowMs,
+          random,
+        );
+        if (!pos) {
+          continue;
+        }
+        usedInRound.add(chosenPc);
+        const note = getNoteAt(pos.stringNumber, pos.fret);
+        roundEntries.push({
           key: promptKeyFor('find-fret', note),
-          pitchClass: current.pc,
-          position: firstMatch,
+          pitchClass: chosenPc,
+          position: pos,
         });
       }
+
+      if (roundEntries.length === 0) {
+        break;
+      }
+      const actualOrder = roundEntries.map(
+        (entry) => entry.position.stringNumber,
+      );
+      for (const entry of roundEntries) {
+        queue.push({
+          ...entry,
+          roundIndex,
+          stringOrder: actualOrder,
+        });
+      }
+      prevRoundLastPc = roundEntries[roundEntries.length - 1]!.pitchClass;
+      roundIndex += 1;
+    }
+    return queue;
+  }
+
+  let orderedPcs: PitchClass[];
+  if (pattern === 'circle-of-fourths') {
+    let startIdx = 0;
+    if (startPitchClass !== undefined) {
+      const explicitIdx = eligiblePcs.indexOf(startPitchClass);
+      if (explicitIdx >= 0) {
+        startIdx = explicitIdx;
+      }
+    } else {
+      let bestScore = -1;
+      for (let i = 0; i < eligiblePcs.length; i += 1) {
+        const score = scorePitchClassForSweep(
+          eligiblePcs[i]!,
+          allowedSet,
+          progress,
+          nowMs,
+        );
+        // Strictly greater (with epsilon for float summation drift) preserves
+        // Circle-of-Fourths order (C first) on ties.
+        if (score > bestScore + 1e-6) {
+          bestScore = score;
+          startIdx = i;
+        }
+      }
+    }
+    orderedPcs = eligiblePcs.map(
+      (_, idx) => eligiblePcs[(startIdx + idx) % eligiblePcs.length]!,
+    );
+  } else {
+    const scored = eligiblePcs.map((pc) => ({
+      pc,
+      score:
+        scorePitchClassForSweep(pc, allowedSet, progress, nowMs) +
+        random() * 0.01,
+    }));
+    scored.sort((a, b) => b.score - a.score);
+    orderedPcs = scored.map((entry) => entry.pc);
+  }
+
+  while (queue.length < count) {
+    const pc = orderedPcs[roundIndex % orderedPcs.length]!;
+    const roundOrder = buildSweepStringOrder(direction, random);
+    const roundEntries: {
+      key: string;
+      pitchClass: PitchClass;
+      position: FretPosition;
+    }[] = [];
+
+    for (const stringNumber of roundOrder) {
+      if (queue.length + roundEntries.length >= count) {
+        break;
+      }
+      const pos = pickSweepPosition(
+        stringNumber,
+        pc,
+        allowedSet,
+        progress,
+        nowMs,
+        random,
+      );
+      if (!pos) {
+        continue;
+      }
+      const note = getNoteAt(pos.stringNumber, pos.fret);
+      roundEntries.push({
+        key: promptKeyFor('find-fret', note),
+        pitchClass: pc,
+        position: pos,
+      });
     }
 
-    if (pcIndex > scoredPitchClasses.length * 4 && queue.length === 0) {
-      break;
+    if (roundEntries.length === 0) {
+      if (roundIndex > orderedPcs.length * 2) {
+        break;
+      }
+      roundIndex += 1;
+      continue;
     }
+
+    const actualOrder = roundEntries.map(
+      (entry) => entry.position.stringNumber,
+    );
+    for (const entry of roundEntries) {
+      queue.push({
+        ...entry,
+        roundIndex,
+        stringOrder: actualOrder,
+      });
+    }
+    roundIndex += 1;
   }
 
   return queue;
 }
 
+export function resolveSessionOrder(options: {
+  readonly kind: SessionKind;
+  readonly focus: SessionFocus;
+  readonly drillKind: ChapterDrillKind;
+  readonly chapterStatus?: ChapterStatus;
+  readonly orderPreference?: SessionOrderPreference;
+}): SessionOrder {
+  const {
+    kind,
+    focus,
+    drillKind,
+    chapterStatus,
+    orderPreference = 'auto',
+  } = options;
+  if (focus !== 'both' || drillKind === 'one-note-sweep') {
+    return 'blocked';
+  }
+  if (orderPreference === 'blocked' || orderPreference === 'interleaved') {
+    return orderPreference;
+  }
+  if (kind === 'weak-spots' || kind === 'test-out') {
+    return 'interleaved';
+  }
+  return chapterStatus === 'familiar' ||
+    chapterStatus === 'fluent' ||
+    chapterStatus === 'mastered'
+    ? 'interleaved'
+    : 'blocked';
+}
+
+function buildInterleavedSchedule(
+  findCount: number,
+  nameCount: number,
+  primaryMode: ActiveDrillMode,
+  random: () => number,
+): ActiveDrillMode[] {
+  const remaining: Record<ActiveDrillMode, number> = {
+    'find-fret': findCount,
+    'name-note': nameCount,
+  };
+  const total = findCount + nameCount;
+  const schedule: ActiveDrillMode[] = [];
+  let lastMode: ActiveDrillMode | null = null;
+  let runLength = 0;
+
+  for (let i = 0; i < total; i += 1) {
+    let next: ActiveDrillMode;
+    if (lastMode === null) {
+      const fallback: ActiveDrillMode =
+        primaryMode === 'find-fret' ? 'name-note' : 'find-fret';
+      next = remaining[primaryMode] > 0 ? primaryMode : fallback;
+    } else {
+      const other: ActiveDrillMode =
+        lastMode === 'find-fret' ? 'name-note' : 'find-fret';
+      if (remaining[other] <= 0) {
+        next = lastMode;
+      } else if (remaining[lastMode] <= 0) {
+        next = other;
+      } else if (runLength >= 2) {
+        next = other;
+      } else {
+        const majority: ActiveDrillMode =
+          remaining['find-fret'] >= remaining['name-note']
+            ? 'find-fret'
+            : 'name-note';
+        const minority: ActiveDrillMode =
+          majority === 'find-fret' ? 'name-note' : 'find-fret';
+        const totalRemaining = remaining['find-fret'] + remaining['name-note'];
+        if (remaining[minority] * 3 < totalRemaining) {
+          next = majority;
+        } else {
+          next = random() < 0.65 ? other : lastMode;
+        }
+      }
+    }
+
+    schedule.push(next);
+    remaining[next] -= 1;
+    if (next === lastMode) {
+      runLength += 1;
+    } else {
+      lastMode = next;
+      runLength = 1;
+    }
+  }
+
+  return schedule;
+}
+
 function buildBlocks(
   focus: SessionFocus,
   totalLength: number,
+  drillKind: ChapterDrillKind = 'standard',
 ): GuidedSessionBlock[] {
   if (focus === 'find-fret' || focus === 'name-note') {
     return [{ mode: focus, targetCount: totalLength, completedCount: 0 }];
+  }
+  if (drillKind === 'one-note-sweep' && totalLength >= 14) {
+    const findCount = Math.min(
+      totalLength - 2,
+      Math.max(12, Math.floor((totalLength * 2) / 3 / 6) * 6),
+    );
+    const nameCount = totalLength - findCount;
+    return [
+      { mode: 'find-fret', targetCount: findCount, completedCount: 0 },
+      ...(nameCount > 0
+        ? [
+            {
+              mode: 'name-note' as const,
+              targetCount: nameCount,
+              completedCount: 0,
+            },
+          ]
+        : []),
+    ];
   }
   const findCount = Math.ceil(totalLength / 2);
   const nameCount = Math.floor(totalLength / 2);
@@ -518,6 +988,9 @@ export function createGuidedSession(
     kind,
     chapter,
     focus = 'both',
+    orderPreference = 'auto',
+    sweepDirection,
+    sweepPattern,
     progress,
     nowMs = Date.now(),
     random = Math.random,
@@ -532,6 +1005,7 @@ export function createGuidedSession(
   let totalTargetPrompts: number;
   let reviewRatio: number;
   let chapterId: string | null = null;
+  let chapterStatus: ChapterStatus | undefined;
   let trackId = track.id;
 
   if (kind === 'chapter' || kind === 'test-out') {
@@ -543,6 +1017,7 @@ export function createGuidedSession(
     candidatePositions = chapter.positions;
     accidentalFilter = chapter.accidentalFilter;
     drillKind = kind === 'chapter' ? chapter.drillKind : 'standard';
+    chapterStatus = getChapterProgress(progress, chapter, nowMs, track).status;
     totalTargetPrompts =
       kind === 'test-out'
         ? chapter.testOutLength
@@ -565,7 +1040,7 @@ export function createGuidedSession(
     reviewRatio = 0;
   }
 
-  let blocks = buildBlocks(focus, totalTargetPrompts);
+  let blocks = buildBlocks(focus, totalTargetPrompts, drillKind);
   if (
     kind === 'weak-spots' &&
     focus === 'both' &&
@@ -615,12 +1090,48 @@ export function createGuidedSession(
       ];
     }
   }
+
+  const order = resolveSessionOrder({
+    kind,
+    focus,
+    drillKind,
+    chapterStatus,
+    orderPreference,
+  });
+
+  let modeSchedule: ActiveDrillMode[] | undefined;
+  if (order === 'interleaved') {
+    const findCount =
+      blocks.find((b) => b.mode === 'find-fret')?.targetCount ?? 0;
+    const nameCount =
+      blocks.find((b) => b.mode === 'name-note')?.targetCount ?? 0;
+    const primaryMode = blocks[0]?.mode ?? 'find-fret';
+    modeSchedule = buildInterleavedSchedule(
+      findCount,
+      nameCount,
+      primaryMode,
+      random,
+    );
+    blocks = [
+      {
+        mode: modeSchedule[0] ?? primaryMode,
+        targetCount: totalTargetPrompts,
+        completedCount: 0,
+      },
+    ];
+  }
+
   const firstBlock = blocks[0];
   if (!firstBlock) {
     throw new Error('Session produced no blocks.');
   }
 
+  const defaultSweep = resolveDefaultSweepConfig(chapterStatus ?? 'available');
+  const resolvedSweepDirection = sweepDirection ?? defaultSweep.direction;
+  const resolvedSweepPattern = sweepPattern ?? defaultSweep.pattern;
+
   let sweepQueue: SweepQueueEntry[] = [];
+  let activeSweepEntry: SweepQueueEntry | null = null;
   let currentPrompt: DrillPrompt;
   let missedQueue: MissedQueueEntry[] = [];
 
@@ -630,11 +1141,15 @@ export function createGuidedSession(
       count: firstBlock.targetCount,
       nowMs,
       candidatePositions,
+      direction: resolvedSweepDirection,
+      pattern: resolvedSweepPattern,
+      accidentalFilter,
       random,
     });
     const [firstEntry, ...rest] = sweepQueue;
     if (firstEntry) {
       sweepQueue = rest;
+      activeSweepEntry = firstEntry;
       const note = getNoteAt(
         firstEntry.position.stringNumber,
         firstEntry.position.fret,
@@ -686,7 +1201,16 @@ export function createGuidedSession(
     trackId,
     chapterId,
     focus,
+    order,
+    ...(modeSchedule ? { modeSchedule } : {}),
     drillKind,
+    ...(drillKind === 'one-note-sweep'
+      ? {
+          sweepDirection: resolvedSweepDirection,
+          sweepPattern: resolvedSweepPattern,
+          activeSweepEntry,
+        }
+      : {}),
     candidatePositions,
     reviewPositions,
     accidentalFilter,
@@ -983,6 +1507,9 @@ export function advanceSessionPrompt(
         currentPromptIsReask: false,
         missedQueue: [],
         sweepQueue: [],
+        ...(session.drillKind === 'one-note-sweep'
+          ? { activeSweepEntry: null }
+          : {}),
       };
     }
 
@@ -1012,8 +1539,32 @@ export function advanceSessionPrompt(
       currentPromptIsReask: false,
       missedQueue: [],
       sweepQueue: [],
+      ...(session.drillKind === 'one-note-sweep'
+        ? { activeSweepEntry: null }
+        : {}),
     };
   }
+
+  const isInterleaved =
+    session.order === 'interleaved' &&
+    session.modeSchedule !== undefined &&
+    session.modeSchedule.length > 0;
+  const nextMode = isInterleaved
+    ? (session.modeSchedule![completedPrompts] ?? activeBlock.mode)
+    : activeBlock.mode;
+  const syncedBlocks = isInterleaved
+    ? blocks.map((block, index) =>
+        index === session.currentBlockIndex
+          ? { ...block, mode: nextMode }
+          : block,
+      )
+    : blocks;
+  const excludePositionKey =
+    isInterleaved &&
+    session.currentPrompt &&
+    session.currentPrompt.mode !== nextMode
+      ? positionKey(session.currentPrompt.position)
+      : null;
 
   const decrementedQueue = session.missedQueue.map((entry) => ({
     ...entry,
@@ -1022,14 +1573,15 @@ export function advanceSessionPrompt(
 
   const readyMissedIdx = decrementedQueue.findIndex(
     (entry) =>
-      entry.mode === activeBlock.mode &&
+      entry.mode === nextMode &&
       entry.countdown <= 0 &&
       entry.key !== previousKey,
   );
 
   if (
+    !isInterleaved &&
     session.drillKind === 'one-note-sweep' &&
-    activeBlock.mode === 'find-fret' &&
+    nextMode === 'find-fret' &&
     readyMissedIdx < 0 &&
     session.sweepQueue.length > 0
   ) {
@@ -1041,7 +1593,7 @@ export function advanceSessionPrompt(
       );
       return {
         ...session,
-        blocks,
+        blocks: syncedBlocks,
         completedPrompts,
         blockTransitionPending: false,
         nextPromptId: session.nextPromptId + 1,
@@ -1060,6 +1612,7 @@ export function advanceSessionPrompt(
         currentPromptIsReask: false,
         missedQueue: decrementedQueue,
         sweepQueue: remainingSweep,
+        activeSweepEntry: nextEntry,
       };
     }
   }
@@ -1067,18 +1620,19 @@ export function advanceSessionPrompt(
   const excludeKeys =
     session.kind === 'test-out'
       ? session.attempts
-          .filter((attempt) => attempt.mode === activeBlock.mode)
+          .filter((attempt) => attempt.mode === nextMode)
           .map((attempt) => attempt.promptKey)
       : [];
 
   const selected = selectAdaptivePrompt({
-    mode: activeBlock.mode,
+    mode: nextMode,
     candidatePositions: session.candidatePositions,
     reviewPositions: session.reviewPositions,
     accidentalFilter: session.accidentalFilter,
     progress,
     nowMs,
     previousKey,
+    excludePositionKey,
     excludeKeys,
     missedQueue: decrementedQueue,
     lapsedCardKeys: session.lapsedCardKeys,
@@ -1089,7 +1643,7 @@ export function advanceSessionPrompt(
 
   return {
     ...session,
-    blocks,
+    blocks: syncedBlocks,
     completedPrompts,
     blockTransitionPending: false,
     nextPromptId: session.nextPromptId + 1,
@@ -1097,6 +1651,9 @@ export function advanceSessionPrompt(
     currentPromptAnswered: false,
     currentPromptIsReask: selected.fromMissedQueue,
     missedQueue: selected.missedQueue,
+    ...(session.drillKind === 'one-note-sweep'
+      ? { activeSweepEntry: null }
+      : {}),
   };
 }
 

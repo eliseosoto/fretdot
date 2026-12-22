@@ -48,6 +48,7 @@
     getWeakPositions,
     markLessonSeen,
     recordProgressAttempt,
+    resolveDefaultSweepConfig,
     resolveSummaryPrimaryAction,
     revealSessionPrompt,
     submitSessionAttempt,
@@ -58,15 +59,18 @@
     type ProgressState,
     type SessionFocus,
     type SessionKind,
+    type SessionOrderPreference,
     type SessionSummary,
     type SummaryPrimaryAction,
+    type SweepDirection,
+    type SweepPattern,
   } from '$lib/progress';
   import {
     clearPrefs,
     clearProgress,
     createDefaultPrefs,
     loadPrefs,
-    loadProgress,
+    loadProgressWithMeta,
     savePrefs,
     saveProgress,
   } from '$lib/storage';
@@ -98,6 +102,8 @@
         readonly kind: 'summary';
         readonly summary: SessionSummary;
         readonly chapter: ChapterDefinition | null;
+        readonly sweepPattern?: SweepPattern;
+        readonly sweepDirection?: SweepDirection;
       };
   const MODE_IDS: readonly DrillMode[] = ['explore', 'find-fret', 'name-note'];
 
@@ -116,6 +122,9 @@
   let learnMobilePane = $state<'path' | 'heatmap'>('path');
   let learnScreen = $state.raw<LearnScreen>({ kind: 'hub' });
   let sessionFocus = $state<SessionFocus>('both');
+  let sessionOrder = $state<SessionOrderPreference>('auto');
+  let sweepPatternOverride = $state<SweepPattern | null>(null);
+  let sweepDirectionOverride = $state<SweepDirection | null>(null);
   let heatmapFilter = $state<HeatmapModeFilter>('combined');
   let selectedChapterId = $state<string | null>(null);
   let selectedHeatmapPosition = $state.raw<FretPosition | null>(null);
@@ -127,9 +136,10 @@
   let localePreference = $state<LocalePreference>(initialPrefs.locale);
   let notation = $state<NotationSystem>(initialPrefs.notation);
   let drillConfig = $state.raw<DrillConfig>(initialPrefs.drillConfig);
-  const rawInitialProgress = loadProgress();
+  const { state: rawInitialProgress, migrated: progressMigrated } =
+    loadProgressWithMeta();
   const initialProgress = syncStickyUnlocks(rawInitialProgress, Date.now());
-  if (initialProgress !== rawInitialProgress) {
+  if (progressMigrated || initialProgress !== rawInitialProgress) {
     saveProgress(initialProgress);
   }
   let progress = $state.raw<ProgressState>(initialProgress);
@@ -577,6 +587,23 @@
       ? getChapterCopy(i18n.messages, activeSessionChapter.id).title
       : null,
   );
+  const lessonSweepDefaults = $derived.by(() => {
+    if (
+      learnScreen.kind !== 'lesson' ||
+      learnScreen.chapter.drillKind !== 'one-note-sweep'
+    ) {
+      return resolveDefaultSweepConfig('available');
+    }
+    const chapterId = learnScreen.chapter.id;
+    const summary = trackProgress.find((item) => item.chapter.id === chapterId);
+    return resolveDefaultSweepConfig(summary?.status ?? 'available');
+  });
+  const effectiveSweepPattern = $derived(
+    sweepPatternOverride ?? lessonSweepDefaults.pattern,
+  );
+  const effectiveSweepDirection = $derived(
+    sweepDirectionOverride ?? lessonSweepDefaults.direction,
+  );
   const guidedActivePrompt = $derived(
     guidedSession && !guidedSession.blockTransitionPending
       ? guidedSession.currentPrompt
@@ -942,6 +969,9 @@
     kind: SessionKind;
     chapter?: ChapterDefinition;
     focus: SessionFocus;
+    orderPreference?: SessionOrderPreference;
+    sweepPattern?: SweepPattern;
+    sweepDirection?: SweepDirection;
   }): void {
     clearAllTimers();
     const nowMs = Date.now();
@@ -949,6 +979,13 @@
       kind: options.kind,
       chapter: options.chapter,
       focus: options.focus,
+      orderPreference: options.orderPreference ?? sessionOrder,
+      ...(options.sweepPattern !== undefined
+        ? { sweepPattern: options.sweepPattern }
+        : {}),
+      ...(options.sweepDirection !== undefined
+        ? { sweepDirection: options.sweepDirection }
+        : {}),
       progress,
       nowMs,
     });
@@ -975,6 +1012,9 @@
     const nowMs = Date.now();
     const sessionChapter = activeSessionChapter;
     const before = guidedBeforeProgress ?? progress;
+    const previousMode = guidedSession.currentPrompt?.mode ?? null;
+    const previousString =
+      guidedSession.currentPrompt?.position.stringNumber ?? null;
     const nextSession = advanceSessionPrompt(guidedSession, progress, {
       nowMs,
     });
@@ -982,6 +1022,18 @@
     resetGuidedPromptUi();
 
     if (nextSession.completed) {
+      const completedSweepPattern =
+        sessionChapter?.drillKind === 'one-note-sweep' &&
+        sweepPatternOverride !== null
+          ? sweepPatternOverride
+          : undefined;
+      const completedSweepDirection =
+        sessionChapter?.drillKind === 'one-note-sweep' &&
+        sweepDirectionOverride !== null
+          ? sweepDirectionOverride
+          : undefined;
+      sweepPatternOverride = null;
+      sweepDirectionOverride = null;
       const result = completeGuidedSession(
         nextSession,
         before,
@@ -998,20 +1050,39 @@
         kind: 'summary',
         summary: result.summary,
         chapter: sessionChapter,
+        ...(completedSweepPattern !== undefined
+          ? { sweepPattern: completedSweepPattern }
+          : {}),
+        ...(completedSweepDirection !== undefined
+          ? { sweepDirection: completedSweepDirection }
+          : {}),
       };
       return;
     }
 
     guidedSession = nextSession;
+    const modeChanged =
+      previousMode !== null &&
+      nextSession.currentPrompt !== null &&
+      nextSession.currentPrompt.mode !== previousMode;
+    const findStringChanged =
+      previousMode === 'find-fret' &&
+      nextSession.currentPrompt?.mode === 'find-fret' &&
+      previousString !== null &&
+      nextSession.currentPrompt.position.stringNumber !== previousString;
     if (
       !nextSession.blockTransitionPending &&
-      (wasRevealed ||
+      (modeChanged ||
+        findStringChanged ||
+        wasRevealed ||
         (typeof document !== 'undefined' &&
           (document.activeElement === null ||
             document.activeElement === document.body)))
     ) {
-      // The control that answered the prompt was disabled or re-rendered;
-      // keep keyboard and screen-reader users anchored on the new prompt.
+      // The control that answered the prompt was disabled or re-rendered, or
+      // interleaved mode switched between Fretboard and NotePicker, or a sweep
+      // moved to another string (disabling the tapped button); keep keyboard
+      // and screen-reader users anchored on the new prompt.
       guidedFocusPrompt = true;
     }
     if (
@@ -1620,6 +1691,8 @@
     clearGuidedAdvanceTimer();
     guidedSession = null;
     guidedBeforeProgress = null;
+    sweepPatternOverride = null;
+    sweepDirectionOverride = null;
     hubFocusPending = true;
     learnScreen = { kind: 'hub' };
     progressClockMs = Date.now();
@@ -1747,6 +1820,7 @@
     activeTab = nextTab;
     hubFocusPending = false;
     freePlayFocusPrompt = false;
+    guidedFocusPrompt = false;
     if (nextTab === 'learn') {
       progressClockMs = Date.now();
       if (
@@ -1804,6 +1878,8 @@
     guidedSession = null;
     guidedBeforeProgress = null;
     lessonSelectedPosition = null;
+    sweepPatternOverride = null;
+    sweepDirectionOverride = null;
     learnScreen = { kind: 'lesson', chapter };
   }
 
@@ -1812,6 +1888,8 @@
       handleOpenLesson(chapter);
       return;
     }
+    sweepPatternOverride = null;
+    sweepDirectionOverride = null;
     startGuidedSession({
       kind: 'chapter',
       chapter,
@@ -1831,6 +1909,12 @@
       kind: 'chapter',
       chapter,
       focus: sessionFocus,
+      ...(chapter.drillKind === 'one-note-sweep'
+        ? {
+            sweepPattern: effectiveSweepPattern,
+            sweepDirection: effectiveSweepDirection,
+          }
+        : {}),
     });
   }
 
@@ -1839,6 +1923,8 @@
       kind: 'test-out',
       chapter,
       focus: 'both',
+      // Only honor a non-default order preference when the toggle is visible.
+      orderPreference: sessionFocus === 'both' ? sessionOrder : 'auto',
     });
   }
 
@@ -1864,13 +1950,22 @@
       case 'retry-test-out':
         handleTestOutChapter(action.chapter);
         return;
-      case 'practice-chapter':
+      case 'practice-chapter': {
+        const savedPattern = learnScreen.sweepPattern;
+        const savedDirection = learnScreen.sweepDirection;
+        sweepPatternOverride = savedPattern ?? null;
+        sweepDirectionOverride = savedDirection ?? null;
         startGuidedSession({
           kind: 'chapter',
           chapter: action.chapter,
           focus: sessionFocus,
+          ...(savedPattern !== undefined ? { sweepPattern: savedPattern } : {}),
+          ...(savedDirection !== undefined
+            ? { sweepDirection: savedDirection }
+            : {}),
         });
         return;
+      }
       case 'weak-spots':
         startGuidedSession({ kind: 'weak-spots', focus: sessionFocus });
         return;
@@ -1886,6 +1981,8 @@
     guidedBeforeProgress = null;
     lessonSelectedPosition = null;
     summarySelectedPosition = null;
+    sweepPatternOverride = null;
+    sweepDirectionOverride = null;
     hubFocusPending = true;
     learnScreen = { kind: 'hub' };
     progressClockMs = Date.now();
@@ -1899,6 +1996,8 @@
     selectedChapterId = null;
     lessonSelectedPosition = null;
     summarySelectedPosition = null;
+    sweepPatternOverride = null;
+    sweepDirectionOverride = null;
     guidedSession = null;
     guidedBeforeProgress = null;
     learnScreen = { kind: 'hub' };
@@ -2200,7 +2299,9 @@
           weakSpotCount={weakPositions.length}
           {selectedChapterId}
           {sessionFocus}
+          {sessionOrder}
           onChangeSessionFocus={(next) => (sessionFocus = next)}
+          onChangeSessionOrder={(next) => (sessionOrder = next)}
           onSelectChapterMap={handleSelectChapterMap}
           onOpenLesson={handleOpenLesson}
           onTestOutChapter={handleTestOutChapter}
@@ -2216,8 +2317,14 @@
           chapter={learnScreen.chapter}
           {notation}
           {sessionFocus}
+          {sessionOrder}
+          sweepPattern={effectiveSweepPattern}
+          sweepDirection={effectiveSweepDirection}
           previewNote={lessonPreviewNote}
           onChangeFocus={(next) => (sessionFocus = next)}
+          onChangeOrder={(next) => (sessionOrder = next)}
+          onChangeSweepPattern={(next) => (sweepPatternOverride = next)}
+          onChangeSweepDirection={(next) => (sweepDirectionOverride = next)}
           onStart={() =>
             learnScreen.kind === 'lesson' &&
             handleStartFromLesson(learnScreen.chapter)}

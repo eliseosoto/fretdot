@@ -10,6 +10,9 @@
     ChapterDefinition,
     MicroLessonHighlight,
     SessionFocus,
+    SessionOrderPreference,
+    SweepDirection,
+    SweepPattern,
   } from '$lib/progress';
   import { i18n } from '../state/i18n.svelte';
 
@@ -17,8 +20,14 @@
     chapter: ChapterDefinition;
     notation: NotationSystem;
     sessionFocus: SessionFocus;
+    sessionOrder?: SessionOrderPreference;
+    sweepPattern?: SweepPattern;
+    sweepDirection?: SweepDirection;
     previewNote: ResolvedNote | null;
     onChangeFocus: (focus: SessionFocus) => void;
+    onChangeOrder?: (order: SessionOrderPreference) => void;
+    onChangeSweepPattern?: (pattern: SweepPattern) => void;
+    onChangeSweepDirection?: (direction: SweepDirection) => void;
     onStart: () => void;
     onBack: () => void;
   }
@@ -27,8 +36,14 @@
     chapter,
     notation,
     sessionFocus,
+    sessionOrder = 'auto',
+    sweepPattern = 'one-note',
+    sweepDirection = 'ascending',
     previewNote,
     onChangeFocus,
+    onChangeOrder,
+    onChangeSweepPattern,
+    onChangeSweepDirection,
     onStart,
     onBack,
   }: Props = $props();
@@ -38,6 +53,21 @@
   };
 
   const FOCUS_IDS: readonly SessionFocus[] = ['both', 'find-fret', 'name-note'];
+  const ORDER_IDS: readonly SessionOrderPreference[] = [
+    'auto',
+    'blocked',
+    'interleaved',
+  ];
+  const SWEEP_PATTERN_IDS: readonly SweepPattern[] = [
+    'one-note',
+    'circle-of-fourths',
+    'anti-pattern',
+  ];
+  const SWEEP_DIRECTION_IDS: readonly SweepDirection[] = [
+    'ascending',
+    'descending',
+    'shuffled',
+  ];
   const ROLE_ORDER: readonly MicroLessonHighlight['role'][] = [
     'anchor',
     'octave',
@@ -49,6 +79,16 @@
     ROLE_ORDER.filter((role) =>
       chapter.microLessonHighlights.some((item) => item.role === role),
     ),
+  );
+  const showSweepControls = $derived(
+    chapter.drillKind === 'one-note-sweep' &&
+      sessionFocus !== 'name-note' &&
+      Boolean(onChangeSweepPattern && onChangeSweepDirection),
+  );
+  const showOrderControl = $derived(
+    chapter.drillKind !== 'one-note-sweep' &&
+      sessionFocus === 'both' &&
+      Boolean(onChangeOrder),
   );
 </script>
 
@@ -119,6 +159,60 @@
         </button>
       {/each}
     </div>
+
+    {#if showOrderControl && onChangeOrder}
+      <div
+        class="focus-toggle"
+        role="group"
+        aria-label={i18n.messages.learn.sessionOrderGroupLabel}
+      >
+        {#each ORDER_IDS as orderId (orderId)}
+          <button
+            type="button"
+            class="focus-btn"
+            aria-pressed={sessionOrder === orderId}
+            onclick={() => onChangeOrder(orderId)}
+          >
+            {i18n.messages.learn.sessionOrderLabels[orderId]}
+          </button>
+        {/each}
+      </div>
+    {/if}
+
+    {#if showSweepControls && onChangeSweepPattern && onChangeSweepDirection}
+      <div
+        class="focus-toggle"
+        role="group"
+        aria-label={i18n.messages.learn.sweepPatternGroupLabel}
+      >
+        {#each SWEEP_PATTERN_IDS as patternId (patternId)}
+          <button
+            type="button"
+            class="focus-btn"
+            aria-pressed={sweepPattern === patternId}
+            onclick={() => onChangeSweepPattern(patternId)}
+          >
+            {i18n.messages.learn.sweepPatternLabels[patternId]}
+          </button>
+        {/each}
+      </div>
+      <div
+        class="focus-toggle"
+        role="group"
+        aria-label={i18n.messages.learn.sweepDirectionGroupLabel}
+      >
+        {#each SWEEP_DIRECTION_IDS as directionId (directionId)}
+          <button
+            type="button"
+            class="focus-btn"
+            aria-pressed={sweepDirection === directionId}
+            onclick={() => onChangeSweepDirection(directionId)}
+          >
+            {i18n.messages.learn.sweepDirectionLabels[directionId]}
+          </button>
+        {/each}
+      </div>
+    {/if}
 
     <div class="action-row">
       <button type="button" class="back-btn" onclick={onBack}>
@@ -276,7 +370,7 @@
     color: var(--color-text-muted);
     font-size: 0.74rem;
     font-weight: 600;
-    line-height: 1;
+    line-height: 1.15;
     min-block-size: 1.75rem;
     padding: 0.36rem 0.5rem;
     cursor: pointer;
