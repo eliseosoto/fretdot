@@ -22,14 +22,18 @@ export {
   EWMA_MAX_RESPONSE_MS,
   MIC_LATENCY_OFFSET_MS,
   MS_PER_DAY,
+  NAME_NOTE_LATENCY_OFFSET_MS,
   RECENT_WINDOW_SIZE,
   TOUCH_EASY_MS,
   TOUCH_GOOD_MS,
+  buildRecallSpeedCue,
   computeRetrievability,
+  getSpeedBudget,
   gradeAttempt,
   normalizeResponseMs,
   updateCardProgress,
   type AttemptGrade,
+  type SpeedBudget,
   type UpdateCardInput,
 } from './fsrs';
 

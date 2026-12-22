@@ -7,10 +7,17 @@
     type AnchorHint,
     type NotationSystem,
   } from '$lib/music';
-  import type { DrillFeedback, DrillPrompt, SessionStats } from '$lib/practice';
+  import type {
+    DrillFeedback,
+    DrillPrompt,
+    RecallSpeedCue,
+    SessionStats,
+    StructuralErrorHint,
+  } from '$lib/practice';
   import { i18n } from '../state/i18n.svelte';
 
-  export type FeedbackTone = 'neutral' | 'correct' | 'wrong' | 'revealed';
+  export type FeedbackTone =
+    'neutral' | 'correct' | 'wrong' | 'hint' | 'revealed';
 
   interface Props {
     prompt: DrillPrompt;
@@ -20,7 +27,9 @@
     muted?: boolean;
     solved?: boolean;
     revealed?: boolean;
+    showAnchorNudge?: boolean;
     onPlayPrompt?: () => void;
+    onShowAnchor?: () => void;
     onReveal?: () => void;
     onSkip: () => void;
     /** When true, move focus to the question (e.g. after a screen change). */
@@ -36,7 +45,9 @@
     muted = false,
     solved = false,
     revealed = false,
+    showAnchorNudge = false,
     onPlayPrompt,
+    onShowAnchor,
     onReveal,
     onSkip,
     focusOnMount = false,
@@ -83,7 +94,20 @@
     ) {
       return 'revealed';
     }
+    if (feedback.kind === 'anchor-hint') {
+      return 'hint';
+    }
     return 'wrong';
+  });
+
+  const speedCue = $derived.by<RecallSpeedCue | null>(() => {
+    if (
+      feedback &&
+      (feedback.kind === 'find-correct' || feedback.kind === 'name-correct')
+    ) {
+      return feedback.speedCue ?? null;
+    }
+    return null;
   });
 
   function formatAnchorHint(anchor: AnchorHint | null): string | null {
@@ -104,6 +128,49 @@
     );
   }
 
+  function formatAnchorNudge(anchor: AnchorHint): string {
+    if (anchor.relation === 'fret-landmark') {
+      const note = getNoteAt(
+        anchor.position.stringNumber,
+        anchor.position.fret,
+      );
+      const label = formatPitchClass(note.pitchClass, notation, 'sharp');
+      return i18n.messages.prompt.anchorNudgeFret(label, anchor.position.fret);
+    }
+    return i18n.messages.prompt.anchorNudgeOctave(
+      anchor.position.stringNumber,
+      anchor.position.fret,
+    );
+  }
+
+  function formatStructuralHint(
+    hint: StructuralErrorHint | null | undefined,
+  ): string | null {
+    if (!hint) {
+      return null;
+    }
+    if (hint.kind === 'half-step') {
+      const [lowerPc, upperPc] =
+        hint.pair === 'E-F' ? ([4, 5] as const) : ([11, 0] as const);
+      return i18n.messages.prompt.errorHalfStepHint(
+        formatPitchClass(lowerPc, notation, 'sharp'),
+        formatPitchClass(upperPc, notation, 'sharp'),
+      );
+    }
+    if (hint.kind === 'octave-bridge') {
+      return i18n.messages.prompt.errorOctaveBridgeHint(
+        hint.anchorPosition.stringNumber,
+        hint.anchorPosition.fret,
+      );
+    }
+    return i18n.messages.prompt.errorGbShiftHint(
+      formatPitchClass(7, notation, 'sharp'),
+      formatPitchClass(11, notation, 'sharp'),
+      hint.anchorPosition.stringNumber,
+      hint.anchorPosition.fret,
+    );
+  }
+
   const feedbackText = $derived.by<string | null>(() => {
     if (!feedback) {
       return null;
@@ -114,10 +181,17 @@
           formatPitchClass(feedback.pitchClass, notation, feedback.accidental),
           feedback.fret,
         );
-      case 'find-wrong':
-        return i18n.messages.prompt.feedbackFindWrong(
-          formatPitchClass(feedback.pitchClass, notation, feedback.accidental),
+      case 'find-wrong': {
+        const noteLabel = formatPitchClass(
+          feedback.pitchClass,
+          notation,
+          feedback.accidental,
         );
+        const hintText = formatStructuralHint(feedback.hint);
+        return hintText
+          ? i18n.messages.prompt.feedbackFindWrongWithHint(noteLabel, hintText)
+          : i18n.messages.prompt.feedbackFindWrong(noteLabel);
+      }
       case 'find-revealed':
         return i18n.messages.prompt.feedbackFindRevealed(
           formatPitchClass(feedback.pitchClass, notation, feedback.accidental),
@@ -128,14 +202,21 @@
         return i18n.messages.prompt.feedbackNameCorrect(
           formatPitchClassBoth(feedback.pitchClass, notation),
         );
-      case 'name-wrong':
-        return i18n.messages.prompt.feedbackNameWrong(
-          formatPitchClassBoth(feedback.pitchClass, notation),
-        );
+      case 'name-wrong': {
+        const noteLabel = formatPitchClassBoth(feedback.pitchClass, notation);
+        const hintText = formatStructuralHint(feedback.hint);
+        return hintText
+          ? i18n.messages.prompt.feedbackNameWrongWithHint(noteLabel, hintText)
+          : i18n.messages.prompt.feedbackNameWrong(noteLabel);
+      }
       case 'name-revealed':
         return i18n.messages.prompt.feedbackNameRevealed(
           formatPitchClassBoth(feedback.pitchClass, notation),
           formatAnchorHint(feedback.anchor),
+        );
+      case 'anchor-hint':
+        return i18n.messages.prompt.feedbackAnchorHint(
+          formatAnchorNudge(feedback.anchor),
         );
     }
   });
@@ -150,6 +231,7 @@
     class="question-row"
     aria-live="polite"
     aria-atomic="true"
+    aria-describedby={feedbackTone === 'hint' ? feedbackId : undefined}
     tabindex="-1"
     data-focus-target
     {@attach focusOnMount && focusQuestion}
@@ -168,20 +250,38 @@
   </div>
 
   <div class="meta-row">
-    <p
-      id={feedbackId}
-      class="feedback"
-      aria-live={revealed ? 'off' : 'polite'}
-      data-tone={feedbackTone}
-    >
-      {#if feedbackText}
-        {feedbackText}
-      {:else if prompt.mode === 'find-fret'}
-        {i18n.messages.prompt.findHint}
-      {:else}
-        {i18n.messages.prompt.nameHint}
+    <div class="feedback-group">
+      <p
+        id={feedbackId}
+        class="feedback"
+        aria-live={revealed || feedbackTone === 'hint' ? 'off' : 'polite'}
+        aria-atomic="true"
+        data-tone={feedbackTone}
+      >
+        {#if feedbackText}
+          {feedbackText}
+          {#if speedCue}
+            <span class="latency-cue" data-pace={speedCue.pace}>
+              · {i18n.messages.prompt.speedSeconds(speedCue.responseMs)}
+              {#if speedCue.pace === 'instant'}
+                <span class="instant-badge">
+                  {i18n.messages.prompt.speedInstant}
+                </span>
+              {/if}
+            </span>
+          {/if}
+        {:else if prompt.mode === 'find-fret'}
+          {i18n.messages.prompt.findHint}
+        {:else}
+          {i18n.messages.prompt.nameHint}
+        {/if}
+      </p>
+      {#if showAnchorNudge && onShowAnchor && !solved && !revealed}
+        <button type="button" class="anchor-nudge-btn" onclick={onShowAnchor}>
+          {i18n.messages.prompt.showAnchor}
+        </button>
       {/if}
-    </p>
+    </div>
 
     <div class="stats" aria-label={i18n.messages.prompt.scoreLabel}>
       <span class="stat-pill">
@@ -274,11 +374,26 @@
       border-color: oklch(from var(--color-danger) l c h / 55%);
     }
 
+    &[data-tone='hint'] {
+      border-color: oklch(from var(--color-accent) l c h / 45%);
+    }
+
     &[data-tone='revealed'] {
       border-color: oklch(from var(--color-accent) l c h / 55%);
+    }
 
+    &:is(
+      [data-tone='correct'],
+      [data-tone='wrong'],
+      [data-tone='hint'],
+      [data-tone='revealed']
+    ) {
       & .prompt-actions {
         grid-row: 1;
+      }
+
+      & .action-stack {
+        flex-direction: row;
       }
 
       & .meta-row {
@@ -334,6 +449,14 @@
     gap: var(--space-2);
   }
 
+  .feedback-group {
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.22rem 0.45rem;
+  }
+
   .feedback {
     min-width: 0;
     font-size: 0.76rem;
@@ -346,11 +469,25 @@
     &[data-tone='correct'] {
       color: var(--color-success);
       font-weight: 600;
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
     }
 
     &[data-tone='wrong'] {
       color: var(--color-danger);
       font-weight: 600;
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+    }
+
+    &[data-tone='hint'] {
+      color: var(--color-accent-strong);
+      font-weight: 600;
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
     }
 
     &[data-tone='revealed'] {
@@ -359,6 +496,52 @@
       white-space: normal;
       overflow: visible;
       text-overflow: clip;
+    }
+  }
+
+  .latency-cue {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--color-text-muted);
+
+    &[data-pace='instant'] {
+      color: var(--color-success);
+    }
+  }
+
+  .instant-badge {
+    display: inline-block;
+    margin-inline-start: 0.25rem;
+    padding: 0.04rem 0.36rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-success-soft);
+    border: 1px solid oklch(from var(--color-success) l c h / 42%);
+    color: var(--color-success);
+    font-family: var(--font-sans);
+    font-size: 0.64rem;
+    font-weight: 600;
+    vertical-align: baseline;
+  }
+
+  .anchor-nudge-btn {
+    min-block-size: 1.5rem;
+    padding: 0.16rem 0.48rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid oklch(from var(--color-accent) l c h / 55%);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-strong);
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.1;
+    cursor: pointer;
+    touch-action: manipulation;
+    white-space: nowrap;
+
+    &:hover {
+      background: oklch(from var(--color-accent) l c h / 26%);
     }
   }
 
@@ -461,6 +644,18 @@
     &:hover:not(:disabled) {
       background: oklch(from var(--color-accent) l c h / 26%);
       color: var(--color-accent-strong);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .instant-badge {
+      border: 1px solid Highlight;
+    }
+
+    .anchor-nudge-btn {
+      border: 1px solid Highlight;
+      color: ButtonText;
+      background: ButtonFace;
     }
   }
 </style>

@@ -200,4 +200,59 @@ describe('Fretboard', () => {
     expect(container.querySelectorAll('.side-tick')).toHaveLength(6);
     expect(container.querySelectorAll('.inlay')).toHaveLength(6);
   });
+
+  it('omits data-pulse when pulse is unset/false and remounts marker when pulseKey changes', async () => {
+    const { rerender } = render(Fretboard, {
+      markers: [
+        { position: { stringNumber: 6, fret: 3 }, label: 'G', tone: 'accent' },
+        {
+          position: { stringNumber: 6, fret: 5 },
+          label: 'A',
+          tone: 'preview',
+          pulse: false,
+        },
+        {
+          position: { stringNumber: 4, fret: 5 },
+          label: '',
+          tone: 'octave',
+          pulse: true,
+          pulseKey: 1,
+        },
+      ],
+    });
+
+    expect(
+      screen
+        .getByRole('button', { name: 'String 6, fret 3' })
+        .querySelector('.marker'),
+    ).not.toHaveAttribute('data-pulse');
+    expect(
+      screen
+        .getByRole('button', { name: 'String 6, fret 5' })
+        .querySelector('.marker'),
+    ).not.toHaveAttribute('data-pulse');
+
+    const firstSpan = screen
+      .getByRole('button', { name: 'String 4, fret 5' })
+      .querySelector('.marker');
+    expect(firstSpan).toHaveAttribute('data-pulse', 'true');
+
+    await rerender({
+      markers: [
+        {
+          position: { stringNumber: 4, fret: 5 },
+          label: '',
+          tone: 'octave',
+          pulse: true,
+          pulseKey: 2,
+        },
+      ],
+    });
+
+    const secondSpan = screen
+      .getByRole('button', { name: 'String 4, fret 5' })
+      .querySelector('.marker');
+    expect(secondSpan).toHaveAttribute('data-pulse', 'true');
+    expect(secondSpan).not.toBe(firstSpan);
+  });
 });

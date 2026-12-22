@@ -665,3 +665,86 @@ test('shows Needs Name imbalance pill on HeatmapInspector and keeps Guided Name 
   });
   expect(neckClipped).toEqual({ neckY: false, lastFretY: false });
 });
+
+test.describe('Guided Name es-MX + Solfège wrapped hint layout', () => {
+  test.use({ locale: 'es-MX' });
+
+  test('keeps wrapped G–B shift hint and Ver ancla unclipped on mobile and desktop', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        'fretdot:progress:v1',
+        JSON.stringify({
+          version: 1,
+          cards: {},
+          testedOutChapterIds: [],
+          unlockedChapterIds: [
+            'string-6-naturals',
+            'string-5-naturals',
+            'string-4-octaves',
+            'string-3-octaves',
+            'strings-2-1-naturals',
+          ],
+          seenLessonChapterIds: ['strings-2-1-naturals'],
+          totalSessionsCompleted: 0,
+          updatedAtMs: Date.now(),
+        }),
+      );
+      // 0.35 * 16 = 5.6 -> index 5 of NATURAL_POSITIONS([2, 1]) -> 2:8 (G).
+      Math.random = () => 0.35;
+    });
+
+    await page.goto('/');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.evaluate(() => document.fonts.ready);
+
+    await page.getByRole('button', { name: 'Solfeo' }).click();
+    await page.getByRole('button', { name: 'Aprender' }).click();
+    await page
+      .getByRole('group', { name: 'Enfoque de la sesión' })
+      .getByRole('button', { name: 'Nombrar' })
+      .click();
+    await page
+      .getByRole('region', { name: 'Ruta del diapasón' })
+      .getByRole('listitem')
+      .nth(5)
+      .locator('.practice-btn')
+      .click();
+
+    const prompt = page.getByRole('region', { name: 'Ejercicio de práctica' });
+    await expect(prompt).toContainText('Nombra la nota: Cuerda 2 · Traste 8');
+
+    // Two misses trigger both the wrapped Sol–Si G–B shift hint and Ver ancla.
+    await page.getByRole('button', { name: 'Do', exact: true }).click();
+    await expect(prompt).toContainText(
+      'salto Sol–Si (+3 trastes) desde la Cuerda 4 · Traste 5',
+    );
+    await page.getByRole('button', { name: 'Re', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Ver ancla' })).toBeVisible();
+
+    const overflow = await page.evaluate(() => {
+      const workspace = document.querySelector('.workspace')!;
+      const neck = document.querySelector('.neck')!;
+      const lastFret = document
+        .querySelector('button[data-pos="6:12"]')!
+        .getBoundingClientRect();
+      return {
+        docX:
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+        docY: document.documentElement.scrollHeight > window.innerHeight,
+        workspaceY: workspace.scrollHeight > workspace.clientHeight + 1,
+        neckY: neck.scrollHeight > neck.clientHeight + 1,
+        lastFretClipped: lastFret.bottom > window.innerHeight + 1,
+      };
+    });
+    expect(overflow).toEqual({
+      docX: false,
+      docY: false,
+      workspaceY: false,
+      neckY: false,
+      lastFretClipped: false,
+    });
+  });
+});

@@ -104,14 +104,33 @@ export const esMX = {
     feedbackFindCorrect: (noteLabel, fret) =>
       `¡Correcto! ${noteLabel} · ${formatFret(fret)}`,
     feedbackFindWrong: (noteLabel) => `Es ${noteLabel} — intenta de nuevo`,
+    feedbackFindWrongWithHint: (noteLabel, hint) => `Es ${noteLabel} · ${hint}`,
     feedbackFindRevealed: (noteLabel, fret, anchorHint) =>
       anchorHint
         ? `${noteLabel} · ${formatFret(fret)} · ${anchorHint}`
         : `${noteLabel} · ${formatFret(fret)}`,
     feedbackNameCorrect: (noteLabel) => `¡Correcto! ${noteLabel}`,
     feedbackNameWrong: (noteLabel) => `No es ${noteLabel} — intenta de nuevo`,
+    feedbackNameWrongWithHint: (noteLabel, hint) =>
+      `No es ${noteLabel} · ${hint}`,
     feedbackNameRevealed: (noteLabel, anchorHint) =>
       anchorHint ? `${noteLabel} · ${anchorHint}` : noteLabel,
+    speedSeconds: (ms) => formatSeconds(ms, 'es-MX'),
+    speedInstant: 'Al instante',
+    errorHalfStepHint: (lowerNote, upperNote) =>
+      `${lowerNote}–${upperNote} es medio tono (1 traste)`,
+    errorOctaveBridgeHint: (stringNumber, fret) =>
+      `octava (+2 trastes) desde la ${formatString(stringNumber)} · ${formatFret(fret)}`,
+    errorGbShiftHint: (lowerStringNote, upperStringNote, stringNumber, fret) =>
+      `salto ${lowerStringNote}–${upperStringNote} (+3 trastes) desde la ${formatString(stringNumber)} · ${formatFret(fret)}`,
+    showAnchor: 'Ver ancla',
+    anchorNudgeFret: (noteLabel, fret) =>
+      fret === 0
+        ? `Cuerda al aire (${noteLabel})`
+        : `${formatFret(fret)} (${noteLabel})`,
+    anchorNudgeOctave: (stringNumber, fret) =>
+      `Octava de la ${formatString(stringNumber)} · ${formatFret(fret)}`,
+    feedbackAnchorHint: (anchorLabel) => `Ancla: ${anchorLabel}`,
     anchorFretHint: (noteLabel, fret) =>
       fret === 0
         ? `cerca de la cuerda al aire (${noteLabel})`

@@ -111,6 +111,10 @@ export interface MessageCatalog {
     readonly nameHint: string;
     readonly feedbackFindCorrect: (noteLabel: string, fret: number) => string;
     readonly feedbackFindWrong: (noteLabel: string) => string;
+    readonly feedbackFindWrongWithHint: (
+      noteLabel: string,
+      hint: string,
+    ) => string;
     readonly feedbackFindRevealed: (
       noteLabel: string,
       fret: number,
@@ -118,10 +122,37 @@ export interface MessageCatalog {
     ) => string;
     readonly feedbackNameCorrect: (noteLabel: string) => string;
     readonly feedbackNameWrong: (noteLabel: string) => string;
+    readonly feedbackNameWrongWithHint: (
+      noteLabel: string,
+      hint: string,
+    ) => string;
     readonly feedbackNameRevealed: (
       noteLabel: string,
       anchorHint: string | null,
     ) => string;
+    readonly speedSeconds: (ms: number) => string;
+    readonly speedInstant: string;
+    readonly errorHalfStepHint: (
+      lowerNote: string,
+      upperNote: string,
+    ) => string;
+    readonly errorOctaveBridgeHint: (
+      stringNumber: GuitarStringNumber,
+      fret: number,
+    ) => string;
+    readonly errorGbShiftHint: (
+      lowerStringNote: string,
+      upperStringNote: string,
+      stringNumber: GuitarStringNumber,
+      fret: number,
+    ) => string;
+    readonly showAnchor: string;
+    readonly anchorNudgeFret: (noteLabel: string, fret: number) => string;
+    readonly anchorNudgeOctave: (
+      stringNumber: GuitarStringNumber,
+      fret: number,
+    ) => string;
+    readonly feedbackAnchorHint: (anchorLabel: string) => string;
     readonly anchorFretHint: (noteLabel: string, fret: number) => string;
     readonly anchorOctaveHint: (
       stringNumber: GuitarStringNumber,

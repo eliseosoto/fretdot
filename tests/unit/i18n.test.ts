@@ -60,6 +60,36 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   expect(catalog.prompt.anchorOctaveHint(4, 2).trim().length).toBeGreaterThan(
     0,
   );
+  expect(catalog.prompt.speedSeconds(1100).trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.speedInstant.trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.prompt.feedbackFindWrongWithHint('F', 'E–F').trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.prompt.feedbackNameWrongWithHint('F', 'E–F').trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.prompt.errorHalfStepHint('E', 'F').trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.prompt.errorOctaveBridgeHint(6, 5).trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.prompt.errorGbShiftHint('G', 'B', 4, 5).trim().length,
+  ).toBeGreaterThan(0);
+  expect(catalog.prompt.showAnchor.trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.anchorNudgeFret('E', 0).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(catalog.prompt.anchorNudgeFret('A', 5).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(catalog.prompt.anchorNudgeOctave(4, 7).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(
+    catalog.prompt.feedbackAnchorHint('Fret 5 (A)').trim().length,
+  ).toBeGreaterThan(0);
   expect(
     catalog.prompt.feedbackFindRevealed('G#', 4, 'near A').trim().length,
   ).toBeGreaterThan(0);
@@ -198,6 +228,31 @@ describe('i18n catalogs', () => {
     expect(enUS.readout.positionDetail(1, 0)).toBe('1st string · Open');
     expect(enUS.prompt.anchorFretHint('E', 0)).toBe('near open E');
     expect(enUS.prompt.anchorFretHint('A', 5)).toBe('near Fret 5 (A)');
+    expect(enUS.prompt.speedSeconds(1100)).toBe('1.1 s');
+    expect(enUS.prompt.speedInstant).toBe('Instant');
+    expect(
+      enUS.prompt.feedbackFindWrongWithHint('F', 'E–F is a half step (1 fret)'),
+    ).toBe("That's F · E–F is a half step (1 fret)");
+    expect(
+      enUS.prompt.feedbackNameWrongWithHint('F', 'E–F is a half step (1 fret)'),
+    ).toBe('Not F · E–F is a half step (1 fret)');
+    expect(enUS.prompt.errorHalfStepHint('E', 'F')).toBe(
+      'E–F is a half step (1 fret)',
+    );
+    expect(enUS.prompt.errorOctaveBridgeHint(6, 5)).toBe(
+      'octave (+2 frets) from 6th string · Fret 5',
+    );
+    expect(enUS.prompt.errorGbShiftHint('G', 'B', 4, 5)).toBe(
+      'G–B shift (+3 frets) from 4th string · Fret 5',
+    );
+    expect(enUS.prompt.showAnchor).toBe('Show anchor');
+    expect(enUS.prompt.anchorNudgeFret('E', 0)).toBe('Open E');
+    expect(enUS.prompt.anchorNudgeOctave(4, 7)).toBe(
+      'Octave of 4th string · Fret 7',
+    );
+    expect(enUS.prompt.feedbackAnchorHint('Fret 5 (A)')).toBe(
+      'Anchor: Fret 5 (A)',
+    );
 
     expect(esMX.audio.engines['karplus-strong'].shortLabel).toBe('Cuerda');
     expect(esMX.audio.engines['clean-tone'].shortLabel).toBe('Tono');
@@ -214,6 +269,31 @@ describe('i18n catalogs', () => {
     );
     expect(esMX.prompt.anchorOctaveHint(6, 0)).toBe(
       'octava de la Cuerda 6 · Al aire',
+    );
+    expect(esMX.prompt.speedSeconds(1100)).toBe('1.1 s');
+    expect(esMX.prompt.speedInstant).toBe('Al instante');
+    expect(
+      esMX.prompt.feedbackFindWrongWithHint('Fa', 'Mi–Fa es medio tono'),
+    ).toBe('Es Fa · Mi–Fa es medio tono');
+    expect(
+      esMX.prompt.feedbackNameWrongWithHint('Fa', 'Mi–Fa es medio tono'),
+    ).toBe('No es Fa · Mi–Fa es medio tono');
+    expect(esMX.prompt.errorHalfStepHint('Mi', 'Fa')).toBe(
+      'Mi–Fa es medio tono (1 traste)',
+    );
+    expect(esMX.prompt.errorOctaveBridgeHint(6, 5)).toBe(
+      'octava (+2 trastes) desde la Cuerda 6 · Traste 5',
+    );
+    expect(esMX.prompt.errorGbShiftHint('Sol', 'Si', 4, 5)).toBe(
+      'salto Sol–Si (+3 trastes) desde la Cuerda 4 · Traste 5',
+    );
+    expect(esMX.prompt.showAnchor).toBe('Ver ancla');
+    expect(esMX.prompt.anchorNudgeFret('E', 0)).toBe('Cuerda al aire (E)');
+    expect(esMX.prompt.anchorNudgeOctave(4, 7)).toBe(
+      'Octava de la Cuerda 4 · Traste 7',
+    );
+    expect(esMX.prompt.feedbackAnchorHint('Traste 5 (A)')).toBe(
+      'Ancla: Traste 5 (A)',
     );
     expect(esMX.learn.inspectorNeedsDirection('Nombrar')).toBe(
       'Reforzar Nombrar',

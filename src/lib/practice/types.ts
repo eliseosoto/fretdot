@@ -6,6 +6,7 @@ import type {
   PitchClass,
   ResolvedNote,
 } from '$lib/music';
+import type { StructuralErrorHint } from './hints';
 
 export type ActiveDrillMode = 'find-fret' | 'name-note';
 export type DrillMode = 'explore' | ActiveDrillMode;
@@ -80,17 +81,26 @@ export interface NameNoteAttemptEvent extends BaseAttemptEvent {
 
 export type AttemptEvent = FindFretAttemptEvent | NameNoteAttemptEvent;
 
+export type RecallSpeedPace = 'instant' | 'steady' | 'slow';
+
+export interface RecallSpeedCue {
+  readonly responseMs: number;
+  readonly pace: RecallSpeedPace;
+}
+
 export type DrillFeedback =
   | {
       readonly kind: 'find-correct';
       readonly pitchClass: PitchClass;
       readonly accidental: AccidentalPreference;
       readonly fret: number;
+      readonly speedCue?: RecallSpeedCue | null;
     }
   | {
       readonly kind: 'find-wrong';
       readonly pitchClass: PitchClass;
       readonly accidental: AccidentalPreference;
+      readonly hint?: StructuralErrorHint | null;
     }
   | {
       readonly kind: 'find-revealed';
@@ -102,15 +112,21 @@ export type DrillFeedback =
   | {
       readonly kind: 'name-correct';
       readonly pitchClass: PitchClass;
+      readonly speedCue?: RecallSpeedCue | null;
     }
   | {
       readonly kind: 'name-wrong';
       readonly pitchClass: PitchClass;
+      readonly hint?: StructuralErrorHint | null;
     }
   | {
       readonly kind: 'name-revealed';
       readonly pitchClass: PitchClass;
       readonly anchor: AnchorHint | null;
+    }
+  | {
+      readonly kind: 'anchor-hint';
+      readonly anchor: AnchorHint;
     };
 
 export interface SessionStats {

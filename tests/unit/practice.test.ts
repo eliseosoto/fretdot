@@ -1,9 +1,12 @@
-import { getNoteAt } from '$lib/music';
+import { STANDARD_TUNING, getNoteAt, isNatural } from '$lib/music';
 import {
   DEFAULT_DRILL_CONFIG,
   INITIAL_SESSION_STATS,
+  analyzeFindFretError,
+  analyzeNameNoteError,
   evaluateFindFret,
   evaluateNameNote,
+  findAnchorForHint,
   generatePrompt,
   resolveAccidentalForPrompt,
   resolveCandidateNotes,
@@ -286,5 +289,292 @@ describe('practice/evaluator and stats', () => {
       streak: 0,
       bestStreak: 2,
     });
+  });
+});
+
+describe('practice/hints', () => {
+  const makeFind = (stringNumber: 1 | 2 | 3 | 4 | 5 | 6, fret: number) => ({
+    id: 1,
+    mode: 'find-fret' as const,
+    key: `find:${stringNumber}:${fret}`,
+    position: { stringNumber, fret },
+    note: getNoteAt(stringNumber, fret),
+    accidental: 'sharp' as const,
+  });
+
+  const makeName = (stringNumber: 1 | 2 | 3 | 4 | 5 | 6, fret: number) => ({
+    id: 1,
+    mode: 'name-note' as const,
+    key: `name:${stringNumber}:${fret}`,
+    position: { stringNumber, fret },
+    note: getNoteAt(stringNumber, fret),
+    accidental: 'sharp' as const,
+  });
+
+  it('prioritizes E–F / B–C half-step hints on 1-fret errors and skips whole-step errors', () => {
+    // Low E: E(0) <-> F(1), F(1) <-> F#(2)
+    expect(
+      analyzeFindFretError(makeFind(6, 0), { stringNumber: 6, fret: 1 }),
+    ).toEqual({ kind: 'half-step', pair: 'E-F' });
+    expect(
+      analyzeFindFretError(makeFind(6, 1), { stringNumber: 6, fret: 0 }),
+    ).toEqual({ kind: 'half-step', pair: 'E-F' });
+    expect(
+      analyzeFindFretError(makeFind(6, 1), { stringNumber: 6, fret: 2 }),
+    ).toEqual({ kind: 'half-step', pair: 'E-F' });
+    // Bounds disable open/12th twin distance when twin is out of range.
+    expect(
+      analyzeFindFretError(
+        makeFind(6, 12),
+        { stringNumber: 6, fret: 1 },
+        { minFret: 1, maxFret: 12 },
+      ),
+    ).toBeNull();
+    expect(
+      analyzeFindFretError(
+        makeFind(6, 12),
+        { stringNumber: 6, fret: 1 },
+        { minFret: 0, maxFret: 12 },
+      ),
+    ).toEqual({ kind: 'half-step', pair: 'E-F' });
+
+    // B <-> C and C <-> C# on string 5 (B=2, C=3, C#=4).
+    expect(
+      analyzeFindFretError(makeFind(5, 2), { stringNumber: 5, fret: 3 }),
+    ).toEqual({ kind: 'half-step', pair: 'B-C' });
+    expect(
+      analyzeFindFretError(makeFind(5, 3), { stringNumber: 5, fret: 2 }),
+    ).toEqual({ kind: 'half-step', pair: 'B-C' });
+    expect(
+      analyzeFindFretError(makeFind(5, 3), { stringNumber: 5, fret: 4 }),
+    ).toEqual({ kind: 'half-step', pair: 'B-C' });
+
+    // Sharp-to-natural undershoots in find-fret do NOT fire E-F/B-C half-step hints
+    // and fall through to lower-string bridges when available.
+    expect(
+      analyzeFindFretError(makeFind(2, 7), { stringNumber: 2, fret: 6 }),
+    ).toEqual({
+      kind: 'gb-shift',
+      anchorPosition: { stringNumber: 4, fret: 4 },
+    });
+    expect(
+      analyzeFindFretError(makeFind(4, 11), { stringNumber: 4, fret: 10 }),
+    ).toEqual({
+      kind: 'octave-bridge',
+      anchorPosition: { stringNumber: 6, fret: 9 },
+    });
+    expect(
+      analyzeFindFretError(makeFind(6, 2), { stringNumber: 6, fret: 1 }),
+    ).toBeNull();
+    expect(
+      analyzeFindFretError(makeFind(5, 4), { stringNumber: 5, fret: 3 }),
+    ).toBeNull();
+
+    // D# <-> E (6:11 <-> 6:12), A# <-> B (5:1 <-> 5:2), G <-> G# (6:3 <-> 6:4) return null.
+    expect(
+      analyzeFindFretError(makeFind(6, 12), { stringNumber: 6, fret: 11 }),
+    ).toBeNull();
+    expect(
+      analyzeFindFretError(makeFind(5, 2), { stringNumber: 5, fret: 1 }),
+    ).toBeNull();
+    expect(
+      analyzeFindFretError(makeFind(6, 3), { stringNumber: 6, fret: 4 }),
+    ).toBeNull();
+    // Same-pitch, wrong-string, or out-of-range frets return null.
+    expect(
+      analyzeFindFretError(makeFind(6, 0), { stringNumber: 6, fret: 12 }),
+    ).toBeNull();
+    expect(
+      analyzeFindFretError(makeFind(6, 0), { stringNumber: 5, fret: 1 }),
+    ).toBeNull();
+    expect(
+      analyzeFindFretError(makeFind(6, 0), { stringNumber: 6, fret: -1 }),
+    ).toBeNull();
+    expect(
+      analyzeFindFretError(makeFind(6, 12), { stringNumber: 6, fret: 13 }),
+    ).toBeNull();
+    expect(
+      analyzeFindFretError(makeFind(6, 3), { stringNumber: 6, fret: 2.5 }),
+    ).toBeNull();
+  });
+
+  it('falls back to octave-bridge on strings 4/3 and gb-shift on string 2 when not a half-step error', () => {
+    expect(
+      analyzeFindFretError(makeFind(4, 7), { stringNumber: 4, fret: 5 }),
+    ).toEqual({
+      kind: 'octave-bridge',
+      anchorPosition: { stringNumber: 6, fret: 5 },
+    });
+    expect(
+      analyzeFindFretError(makeFind(3, 5), { stringNumber: 3, fret: 2 }),
+    ).toEqual({
+      kind: 'octave-bridge',
+      anchorPosition: { stringNumber: 5, fret: 3 },
+    });
+    expect(
+      analyzeFindFretError(makeFind(2, 8), { stringNumber: 2, fret: 5 }),
+    ).toEqual({
+      kind: 'gb-shift',
+      anchorPosition: { stringNumber: 4, fret: 5 },
+    });
+
+    // Half-step error takes priority over bridge on string 4 (F=3, E=2).
+    expect(
+      analyzeFindFretError(makeFind(4, 3), { stringNumber: 4, fret: 2 }),
+    ).toEqual({ kind: 'half-step', pair: 'E-F' });
+
+    // Below bridge floor returns null.
+    expect(
+      analyzeFindFretError(makeFind(4, 0), { stringNumber: 4, fret: 5 }),
+    ).toBeNull();
+    expect(
+      analyzeFindFretError(makeFind(2, 2), { stringNumber: 2, fret: 7 }),
+    ).toBeNull();
+  });
+
+  it('analyzes Name mode errors with half-step priority and bridge fallback', () => {
+    expect(analyzeNameNoteError(makeName(6, 2), 5)).toEqual({
+      kind: 'half-step',
+      pair: 'E-F',
+    });
+    expect(analyzeNameNoteError(makeName(5, 4), 0)).toEqual({
+      kind: 'half-step',
+      pair: 'B-C',
+    });
+    // Half-step priority over octave-bridge on string 4 (F=3 guessed as E=4).
+    expect(analyzeNameNoteError(makeName(4, 3), 4)).toEqual({
+      kind: 'half-step',
+      pair: 'E-F',
+    });
+    expect(analyzeNameNoteError(makeName(4, 7), 0)).toEqual({
+      kind: 'octave-bridge',
+      anchorPosition: { stringNumber: 6, fret: 5 },
+    });
+    expect(analyzeNameNoteError(makeName(2, 8), 2)).toEqual({
+      kind: 'gb-shift',
+      anchorPosition: { stringNumber: 4, fret: 5 },
+    });
+    expect(analyzeNameNoteError(makeName(6, 3), 0)).toBeNull();
+    expect(analyzeNameNoteError(makeName(6, 3), 7)).toBeNull();
+  });
+
+  it('resolves non-spoiler anchor nudges across all 78 positions and deduplicates existing bridges', () => {
+    for (const spec of STANDARD_TUNING) {
+      for (let fret = 0; fret <= 12; fret += 1) {
+        const findPrompt = makeFind(spec.stringNumber, fret);
+        const findHint = findAnchorForHint(findPrompt);
+        expect(findHint).not.toBeNull();
+        expect(findHint!.position).not.toEqual(findPrompt.position);
+        if (
+          findHint!.position.stringNumber === findPrompt.position.stringNumber
+        ) {
+          expect(
+            getNoteAt(findHint!.position.stringNumber, findHint!.position.fret)
+              .pitchClass,
+          ).not.toBe(findPrompt.note.pitchClass);
+        }
+        if (findHint!.relation === 'fret-landmark') {
+          expect(
+            isNatural(
+              getNoteAt(
+                findHint!.position.stringNumber,
+                findHint!.position.fret,
+              ).pitchClass,
+            ),
+          ).toBe(true);
+        }
+
+        const namePrompt = makeName(spec.stringNumber, fret);
+        const nameHint = findAnchorForHint(namePrompt);
+        expect(nameHint).not.toBeNull();
+        if (nameHint!.relation === 'fret-landmark') {
+          expect(
+            getNoteAt(nameHint!.position.stringNumber, nameHint!.position.fret)
+              .pitchClass,
+          ).not.toBe(namePrompt.note.pitchClass);
+        }
+      }
+    }
+
+    // Open 6:0 in find-fret anchors to 6:5 instead of 6:12 twin; string 2 skips F# (fret 7).
+    expect(findAnchorForHint(makeFind(6, 0))).toEqual({
+      position: { stringNumber: 6, fret: 5 },
+      relation: 'fret-landmark',
+    });
+    expect(findAnchorForHint(makeFind(2, 12))).toEqual({
+      position: { stringNumber: 2, fret: 5 },
+      relation: 'fret-landmark',
+    });
+    // Name mode on open 6:0 keeps the 0<->12 octave anchor (unlabeled in UI).
+    expect(findAnchorForHint(makeName(6, 0))).toEqual({
+      position: { stringNumber: 6, fret: 12 },
+      relation: 'octave',
+    });
+
+    // Narrow bounds still exclude 0<->12 twin spoilers in both modes.
+    expect(
+      findAnchorForHint(makeFind(6, 0), {
+        bounds: { minFret: 8, maxFret: 12 },
+      }),
+    ).toEqual({
+      position: { stringNumber: 6, fret: 5 },
+      relation: 'fret-landmark',
+    });
+    expect(
+      findAnchorForHint(makeName(6, 12), {
+        bounds: { minFret: 0, maxFret: 4 },
+        existingBridge: { stringNumber: 6, fret: 0 },
+      }),
+    ).toEqual({
+      position: { stringNumber: 6, fret: 7 },
+      relation: 'fret-landmark',
+    });
+
+    // existingBridge deduplicates in both name-note and find-fret (incl. G–B shift).
+    expect(
+      findAnchorForHint(makeName(4, 7), {
+        existingBridge: { stringNumber: 6, fret: 5 },
+      }),
+    ).toEqual({
+      position: { stringNumber: 4, fret: 5 },
+      relation: 'fret-landmark',
+    });
+    expect(
+      findAnchorForHint(makeFind(4, 7), {
+        existingBridge: { stringNumber: 6, fret: 5 },
+      }),
+    ).toEqual({
+      position: { stringNumber: 4, fret: 5 },
+      relation: 'fret-landmark',
+    });
+    expect(
+      findAnchorForHint(makeFind(2, 5), {
+        existingBridge: { stringNumber: 4, fret: 2 },
+      }),
+    ).toEqual({
+      position: { stringNumber: 2, fret: 0 },
+      relation: 'fret-landmark',
+    });
+
+    // Out-of-range frets return null.
+    const validBase = makeFind(6, 0);
+    expect(
+      findAnchorForHint({
+        ...validBase,
+        position: { stringNumber: 6, fret: -1 },
+      }),
+    ).toBeNull();
+    expect(
+      findAnchorForHint({
+        ...validBase,
+        position: { stringNumber: 6, fret: 13 },
+      }),
+    ).toBeNull();
+    expect(
+      findAnchorForHint({
+        ...validBase,
+        position: { stringNumber: 6, fret: 2.5 },
+      }),
+    ).toBeNull();
   });
 });

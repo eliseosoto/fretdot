@@ -5,7 +5,11 @@ import {
   type FretPosition,
 } from '$lib/music';
 import type { ActiveDrillMode } from '$lib/practice';
-import { MS_PER_DAY, computeRetrievability } from './fsrs';
+import {
+  MS_PER_DAY,
+  NAME_NOTE_LATENCY_OFFSET_MS,
+  computeRetrievability,
+} from './fsrs';
 import {
   progressItemKey,
   type CardProgress,
@@ -90,12 +94,14 @@ export function getCardMasteryTier(
   }
   const accuracy = getRecentAccuracy(card) ?? 0;
   const ewma = card.ewmaResponseMs;
+  const modeOffset =
+    card.mode === 'name-note' ? NAME_NOTE_LATENCY_OFFSET_MS : 0;
 
   if (
     card.reps >= MASTERED_MIN_REPS &&
     accuracy >= MASTERED_MIN_ACCURACY &&
     ewma !== null &&
-    ewma <= MASTERED_MAX_RESPONSE_MS &&
+    ewma <= MASTERED_MAX_RESPONSE_MS + modeOffset &&
     card.stabilityDays >= MASTERED_MIN_STABILITY_DAYS
   ) {
     return 'mastered';
@@ -105,7 +111,7 @@ export function getCardMasteryTier(
     card.reps >= FLUENT_MIN_REPS &&
     accuracy >= FLUENT_MIN_ACCURACY &&
     ewma !== null &&
-    ewma <= FLUENT_MAX_RESPONSE_MS &&
+    ewma <= FLUENT_MAX_RESPONSE_MS + modeOffset &&
     card.stabilityDays >= FLUENT_MIN_STABILITY_DAYS
   ) {
     return 'fluent';
@@ -342,12 +348,47 @@ export function getLaggingDirection(
   return null;
 }
 
-function weaknessScore(cell: CellMastery, filter: HeatmapModeFilter): number {
+function calibratedEwmaResponseMs(
+  cell: CellMastery,
+  filter: HeatmapModeFilter,
+  state: ProgressState,
+): number | null {
+  if (filter === 'find-fret') {
+    return cell.ewmaResponseMs;
+  }
+  if (filter === 'name-note') {
+    return cell.ewmaResponseMs === null
+      ? null
+      : Math.max(0, cell.ewmaResponseMs - NAME_NOTE_LATENCY_OFFSET_MS);
+  }
+  const findCard = getCardFromState(state, 'find-fret', cell.position);
+  const nameCard = getCardFromState(state, 'name-note', cell.position);
+  const samples: number[] = [];
+  if (findCard && findCard.ewmaResponseMs !== null) {
+    samples.push(findCard.ewmaResponseMs);
+  }
+  if (nameCard && nameCard.ewmaResponseMs !== null) {
+    samples.push(
+      Math.max(0, nameCard.ewmaResponseMs - NAME_NOTE_LATENCY_OFFSET_MS),
+    );
+  }
+  if (samples.length === 0) {
+    return null;
+  }
+  return samples.reduce((sum, value) => sum + value, 0) / samples.length;
+}
+
+function weaknessScore(
+  cell: CellMastery,
+  filter: HeatmapModeFilter,
+  state: ProgressState,
+): number {
   const tierPenalty = (4 - MASTERY_TIER_RANK[cell.tier]) * 20;
   const duePenalty = cell.isDue ? 25 : 0;
   const accuracyPenalty = cell.accuracy === null ? 0 : (1 - cell.accuracy) * 35;
+  const calibratedSpeed = calibratedEwmaResponseMs(cell, filter, state);
   const speedPenalty =
-    cell.ewmaResponseMs === null ? 0 : Math.min(20, cell.ewmaResponseMs / 300);
+    calibratedSpeed === null ? 0 : Math.min(20, calibratedSpeed / 300);
   const imbalanceBonus =
     filter === 'combined' && getLaggingDirection(cell) !== null ? 15 : 0;
   return (
@@ -374,7 +415,8 @@ export function getWeakPositions(
   });
 
   cells.sort((a, b) => {
-    const scoreDiff = weaknessScore(b, filter) - weaknessScore(a, filter);
+    const scoreDiff =
+      weaknessScore(b, filter, state) - weaknessScore(a, filter, state);
     if (scoreDiff !== 0) {
       return scoreDiff;
     }

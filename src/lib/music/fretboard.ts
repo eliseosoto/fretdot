@@ -235,3 +235,41 @@ export function findNearestAnchor(
     relation: 'octave',
   };
 }
+
+export interface LowerOctaveBridge {
+  readonly position: FretPosition;
+  readonly kind: 'octave-bridge' | 'gb-shift';
+}
+
+/**
+ * Returns the lower-string octave reference position for strings 4, 3, and 2:
+ * strings 4→6 and 3→5 drop 2 frets (`octave-bridge`), while string 2→4 drops
+ * 3 frets across the G–B tuning shift (`gb-shift`).
+ */
+export function findLowerOctaveBridge(
+  position: FretPosition,
+): LowerOctaveBridge | null {
+  const { stringNumber, fret } = position;
+  if (!Number.isInteger(fret) || fret < 0 || fret > MAX_FRET) {
+    return null;
+  }
+  if (stringNumber === 4 && fret >= 2) {
+    return {
+      position: { stringNumber: 6, fret: fret - 2 },
+      kind: 'octave-bridge',
+    };
+  }
+  if (stringNumber === 3 && fret >= 2) {
+    return {
+      position: { stringNumber: 5, fret: fret - 2 },
+      kind: 'octave-bridge',
+    };
+  }
+  if (stringNumber === 2 && fret >= 3) {
+    return {
+      position: { stringNumber: 4, fret: fret - 3 },
+      kind: 'gb-shift',
+    };
+  }
+  return null;
+}

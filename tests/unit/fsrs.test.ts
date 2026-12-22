@@ -2,8 +2,11 @@ import {
   DISTRACTION_CUTOFF_MS,
   MIC_LATENCY_OFFSET_MS,
   MS_PER_DAY,
+  NAME_NOTE_LATENCY_OFFSET_MS,
+  buildRecallSpeedCue,
   computeRetrievability,
   createEmptyProgressState,
+  getSpeedBudget,
   gradeAttempt,
   recordProgressAttempt,
   updateCardProgress,
@@ -382,5 +385,126 @@ describe('Hybrid FSRS and progress recording', () => {
       accidental: 'sharp',
     });
     expect(nameCard.accidentalExposure).toBeUndefined();
+  });
+
+  it('calibrates speed budgets, grading, and recall speed cues for Name vs. Find modes', () => {
+    expect(getSpeedBudget('find-fret', 'touch')).toEqual({
+      easyMs: 1_800,
+      goodMs: 3_500,
+    });
+    expect(getSpeedBudget('name-note', 'touch')).toEqual({
+      easyMs: 1_800 + NAME_NOTE_LATENCY_OFFSET_MS,
+      goodMs: 3_500 + NAME_NOTE_LATENCY_OFFSET_MS,
+    });
+    expect(getSpeedBudget('find-fret', 'mic')).toEqual({
+      easyMs: 1_800 + MIC_LATENCY_OFFSET_MS,
+      goodMs: 3_500 + MIC_LATENCY_OFFSET_MS,
+    });
+    expect(getSpeedBudget('name-note', 'mic')).toEqual({
+      easyMs: 1_800 + NAME_NOTE_LATENCY_OFFSET_MS + MIC_LATENCY_OFFSET_MS,
+      goodMs: 3_500 + NAME_NOTE_LATENCY_OFFSET_MS + MIC_LATENCY_OFFSET_MS,
+    });
+
+    expect(gradeAttempt(true, 2_200, 'touch', 'name-note')).toEqual({
+      rating: 4,
+      distracted: false,
+    });
+    expect(gradeAttempt(true, 2_201, 'touch', 'name-note')).toEqual({
+      rating: 3,
+      distracted: false,
+    });
+    expect(gradeAttempt(true, 3_900, 'touch', 'name-note')).toEqual({
+      rating: 3,
+      distracted: false,
+    });
+    expect(gradeAttempt(true, 3_901, 'touch', 'name-note')).toEqual({
+      rating: 2,
+      distracted: false,
+    });
+    expect(gradeAttempt(true, 2_000, 'touch', 'find-fret')).toEqual({
+      rating: 3,
+      distracted: false,
+    });
+
+    // updateCardProgress passes mode to grading while keeping ewmaResponseMs honest.
+    const pos = { stringNumber: 6 as const, fret: 3 };
+    const nameAt2s = updateCardProgress(undefined, 'name-note', pos, {
+      correct: true,
+      responseMs: 2_000,
+      timestampMs: 1_000,
+    });
+    const findAt2s = updateCardProgress(undefined, 'find-fret', pos, {
+      correct: true,
+      responseMs: 2_000,
+      timestampMs: 1_000,
+    });
+    expect(nameAt2s.stabilityDays).toBe(5.0);
+    expect(findAt2s.stabilityDays).toBe(2.0);
+    expect(nameAt2s.ewmaResponseMs).toBe(2_000);
+    expect(findAt2s.ewmaResponseMs).toBe(2_000);
+
+    // buildRecallSpeedCue paces by mode/input and hides distracted or non-finite samples.
+    expect(buildRecallSpeedCue(1_800, 'find-fret')).toEqual({
+      responseMs: 1_800,
+      pace: 'instant',
+    });
+    expect(buildRecallSpeedCue(1_801, 'find-fret')).toEqual({
+      responseMs: 1_801,
+      pace: 'steady',
+    });
+    expect(buildRecallSpeedCue(3_501, 'find-fret')).toEqual({
+      responseMs: 3_501,
+      pace: 'slow',
+    });
+    expect(buildRecallSpeedCue(2_200, 'name-note')).toEqual({
+      responseMs: 2_200,
+      pace: 'instant',
+    });
+    expect(buildRecallSpeedCue(2_201, 'name-note')).toEqual({
+      responseMs: 2_201,
+      pace: 'steady',
+    });
+    expect(buildRecallSpeedCue(3_901, 'name-note')).toEqual({
+      responseMs: 3_901,
+      pace: 'slow',
+    });
+    expect(buildRecallSpeedCue(2_300, 'find-fret', 'mic')).toEqual({
+      responseMs: 1_800,
+      pace: 'instant',
+    });
+    expect(gradeAttempt(true, 2_700, 'mic', 'name-note')).toEqual({
+      rating: 4,
+      distracted: false,
+    });
+    expect(gradeAttempt(true, 2_701, 'mic', 'name-note')).toEqual({
+      rating: 3,
+      distracted: false,
+    });
+    expect(buildRecallSpeedCue(2_700, 'name-note', 'mic')).toEqual({
+      responseMs: 2_200,
+      pace: 'instant',
+    });
+    expect(buildRecallSpeedCue(1_149.6, 'find-fret')).toEqual({
+      responseMs: 1_150,
+      pace: 'instant',
+    });
+    // Exact DISTRACTION_CUTOFF_MS is NOT distracted.
+    expect(
+      gradeAttempt(true, DISTRACTION_CUTOFF_MS, 'touch', 'find-fret'),
+    ).toEqual({
+      rating: 2,
+      distracted: false,
+    });
+    expect(buildRecallSpeedCue(DISTRACTION_CUTOFF_MS, 'find-fret')).toEqual({
+      responseMs: DISTRACTION_CUTOFF_MS,
+      pace: 'slow',
+    });
+    expect(
+      buildRecallSpeedCue(DISTRACTION_CUTOFF_MS + 1, 'find-fret'),
+    ).toBeNull();
+    expect(buildRecallSpeedCue(Number.NaN, 'find-fret')).toBeNull();
+    expect(
+      buildRecallSpeedCue(Number.POSITIVE_INFINITY, 'name-note'),
+    ).toBeNull();
   });
 });

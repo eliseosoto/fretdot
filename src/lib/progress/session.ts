@@ -26,7 +26,8 @@ import {
 import {
   DISTRACTION_CUTOFF_MS,
   EWMA_MAX_RESPONSE_MS,
-  TOUCH_EASY_MS,
+  NAME_NOTE_LATENCY_OFFSET_MS,
+  getSpeedBudget,
   normalizeResponseMs,
 } from './fsrs';
 import {
@@ -1186,32 +1187,51 @@ export function summarizeSession(
 
   const weakScoreByKey = new Map<
     string,
-    { position: FretPosition; misses: number; slowestMs: number }
+    {
+      position: FretPosition;
+      misses: number;
+      slowestCalibratedMs: number;
+      hadSlowRecall: boolean;
+    }
   >();
   for (const attempt of session.attempts) {
     const key = positionKey(attempt.position);
     const existing = weakScoreByKey.get(key) ?? {
       position: attempt.position,
       misses: 0,
-      slowestMs: 0,
+      slowestCalibratedMs: 0,
+      hadSlowRecall: false,
     };
     const sample = validResponseMs(attempt);
+    // validResponseMs already subtracted MIC_LATENCY_OFFSET_MS, so compare
+    // against the 'touch' Easy budget to avoid forgiving mic latency twice.
+    const isSlow =
+      sample !== null && sample > getSpeedBudget(attempt.mode, 'touch').easyMs;
+    const calibratedSample =
+      sample === null
+        ? null
+        : Math.max(
+            0,
+            sample -
+              (attempt.mode === 'name-note' ? NAME_NOTE_LATENCY_OFFSET_MS : 0),
+          );
     weakScoreByKey.set(key, {
       position: attempt.position,
       misses: existing.misses + (attempt.correct ? 0 : 1),
-      slowestMs:
-        sample === null
-          ? existing.slowestMs
-          : Math.max(existing.slowestMs, sample),
+      slowestCalibratedMs:
+        calibratedSample === null
+          ? existing.slowestCalibratedMs
+          : Math.max(existing.slowestCalibratedMs, calibratedSample),
+      hadSlowRecall: existing.hadSlowRecall || isSlow,
     });
   }
   const weakestPositions = Array.from(weakScoreByKey.values())
-    .filter((entry) => entry.misses > 0 || entry.slowestMs > TOUCH_EASY_MS)
+    .filter((entry) => entry.misses > 0 || entry.hadSlowRecall)
     .sort((a, b) => {
       if (b.misses !== a.misses) {
         return b.misses - a.misses;
       }
-      return b.slowestMs - a.slowestMs;
+      return b.slowestCalibratedMs - a.slowestCalibratedMs;
     })
     .slice(0, 3)
     .map((entry) => entry.position);

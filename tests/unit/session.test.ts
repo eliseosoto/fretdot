@@ -1255,4 +1255,192 @@ describe('adaptive guided sessions', () => {
     expect(nextSharpReview.fromReview).toBe(true);
     expect(nextSharpReview.prompt.accidental).toBe('sharp');
   });
+
+  it('uses mode-calibrated Easy speed budgets without double-counting mic offset in summarizeSession', () => {
+    const posName = { stringNumber: 6 as const, fret: 3 };
+    const posFind = { stringNumber: 6 as const, fret: 5 };
+    const posMicFindOk = { stringNumber: 5 as const, fret: 3 };
+    const posMicFindSlow = { stringNumber: 5 as const, fret: 5 };
+    const posMicNameOk = { stringNumber: 4 as const, fret: 3 };
+    const posMicNameSlow = { stringNumber: 4 as const, fret: 5 };
+    const posMixedSlow = { stringNumber: 3 as const, fret: 2 };
+    const posTieFind = { stringNumber: 2 as const, fret: 5 };
+    const posTieName = { stringNumber: 2 as const, fret: 8 };
+    const empty = createEmptyProgressState();
+    const makeSession = (
+      attempts: Array<{
+        promptId: number;
+        promptKey: string;
+        mode: 'find-fret' | 'name-note';
+        position: { stringNumber: 1 | 2 | 3 | 4 | 5 | 6; fret: number };
+        pitchClass: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+        correct: boolean;
+        responseMs: number;
+        inputSource: 'touch' | 'mic';
+      }>,
+    ) => ({
+      kind: 'chapter' as const,
+      trackId: 'standard',
+      chapterId: 'open-landmarks',
+      focus: 'both' as const,
+      drillKind: 'standard' as const,
+      candidatePositions: attempts.map((a) => a.position),
+      reviewPositions: [],
+      accidentalFilter: 'natural' as const,
+      blocks: [],
+      currentBlockIndex: 0,
+      blockTransitionPending: false,
+      completed: true,
+      nextPromptId: attempts.length + 1,
+      currentPrompt: null,
+      currentPromptAnswered: false,
+      currentPromptIsReask: false,
+      lapsedCardKeys: [],
+      missedQueue: [],
+      sweepQueue: [],
+      attempts,
+      reviewRatio: 0,
+      totalTargetPrompts: attempts.length,
+      completedPrompts: attempts.length,
+      startedAtMs: 0,
+    });
+
+    // Touch: 2.0s name-note is Instant; 2.0s find-fret is slow.
+    const touchSummary = summarizeSession(
+      makeSession([
+        {
+          promptId: 1,
+          promptKey: 'name:6:3',
+          mode: 'name-note',
+          position: posName,
+          pitchClass: 7,
+          correct: true,
+          responseMs: 2_000,
+          inputSource: 'touch',
+        },
+        {
+          promptId: 2,
+          promptKey: 'find:6:5',
+          mode: 'find-fret',
+          position: posFind,
+          pitchClass: 9,
+          correct: true,
+          responseMs: 2_000,
+          inputSource: 'touch',
+        },
+      ]),
+      empty,
+      empty,
+      1_000,
+    );
+    expect(touchSummary.weakestPositions).toEqual([posFind]);
+
+    // Mic: offset is applied exactly once (Find 2300 ok / 2500 slow; Name 2700 ok / 2750 slow).
+    const micSummary = summarizeSession(
+      makeSession([
+        {
+          promptId: 1,
+          promptKey: 'find:5:3',
+          mode: 'find-fret',
+          position: posMicFindOk,
+          pitchClass: 0,
+          correct: true,
+          responseMs: 2_300,
+          inputSource: 'mic',
+        },
+        {
+          promptId: 2,
+          promptKey: 'find:5:5',
+          mode: 'find-fret',
+          position: posMicFindSlow,
+          pitchClass: 2,
+          correct: true,
+          responseMs: 2_500,
+          inputSource: 'mic',
+        },
+        {
+          promptId: 3,
+          promptKey: 'name:4:3',
+          mode: 'name-note',
+          position: posMicNameOk,
+          pitchClass: 5,
+          correct: true,
+          responseMs: 2_700,
+          inputSource: 'mic',
+        },
+        {
+          promptId: 4,
+          promptKey: 'name:4:5',
+          mode: 'name-note',
+          position: posMicNameSlow,
+          pitchClass: 7,
+          correct: true,
+          responseMs: 2_750,
+          inputSource: 'mic',
+        },
+      ]),
+      empty,
+      empty,
+      1_000,
+    );
+    expect(micSummary.weakestPositions).toEqual([
+      posMicFindSlow,
+      posMicNameSlow,
+    ]);
+
+    // Multi-attempt accumulation keeps position flagged after a slow Find + fast Name,
+    // and tie-breaking uses calibrated speed (Find 2200ms > Name 2250ms -> 1850ms).
+    const tieSummary = summarizeSession(
+      makeSession([
+        {
+          promptId: 1,
+          promptKey: 'find:3:2',
+          mode: 'find-fret',
+          position: posMixedSlow,
+          pitchClass: 9,
+          correct: true,
+          responseMs: 1_900,
+          inputSource: 'touch',
+        },
+        {
+          promptId: 2,
+          promptKey: 'name:3:2',
+          mode: 'name-note',
+          position: posMixedSlow,
+          pitchClass: 9,
+          correct: true,
+          responseMs: 800,
+          inputSource: 'touch',
+        },
+        {
+          promptId: 3,
+          promptKey: 'find:2:5',
+          mode: 'find-fret',
+          position: posTieFind,
+          pitchClass: 4,
+          correct: true,
+          responseMs: 2_200,
+          inputSource: 'touch',
+        },
+        {
+          promptId: 4,
+          promptKey: 'name:2:8',
+          mode: 'name-note',
+          position: posTieName,
+          pitchClass: 7,
+          correct: true,
+          responseMs: 2_250,
+          inputSource: 'touch',
+        },
+      ]),
+      empty,
+      empty,
+      1_000,
+    );
+    expect(tieSummary.weakestPositions).toEqual([
+      posTieFind,
+      posMixedSlow,
+      posTieName,
+    ]);
+  });
 });

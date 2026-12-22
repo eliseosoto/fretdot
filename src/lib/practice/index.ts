@@ -9,6 +9,13 @@ export {
 } from './config';
 export { evaluateFindFret, evaluateNameNote } from './evaluator';
 export { generatePrompt, type GeneratePromptOptions } from './generator';
+export {
+  analyzeFindFretError,
+  analyzeNameNoteError,
+  findAnchorForHint,
+  type HalfStepPair,
+  type StructuralErrorHint,
+} from './hints';
 export type {
   AccidentalFilter,
   ActiveDrillMode,
@@ -25,5 +32,7 @@ export type {
   NameNoteAttemptEvent,
   NameNoteEvaluation,
   NameNotePrompt,
+  RecallSpeedCue,
+  RecallSpeedPace,
   SessionStats,
 } from './types';

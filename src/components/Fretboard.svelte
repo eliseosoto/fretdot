@@ -24,6 +24,10 @@
     readonly ariaLabel?: string;
     /** Whether the marker represents a pressed/selected state. Defaults to true. */
     readonly pressed?: boolean;
+    /** Gently pulse the marker to draw attention to an error bridge or anchor. */
+    readonly pulse?: boolean;
+    /** Incrementing key that restarts the pulse animation when the marker is reused. */
+    readonly pulseKey?: number;
   }
 
   export interface FretRange {
@@ -376,9 +380,15 @@
         onclick={() => handleSelect(stringNumber, fret)}
       >
         {#if marker}
-          <span class="marker" data-tone={marker.tone}>
-            {marker.label ?? ''}
-          </span>
+          {#key marker.pulseKey ?? 0}
+            <span
+              class="marker"
+              data-tone={marker.tone}
+              data-pulse={marker.pulse ? 'true' : undefined}
+            >
+              {marker.label ?? ''}
+            </span>
+          {/key}
         {:else if heatCell}
           <span
             class="heat-dot"
@@ -912,6 +922,21 @@
       border: 1.5px solid var(--color-accent);
       box-shadow: 0 3px 10px oklch(0% 0 0 / 55%);
     }
+
+    &[data-pulse='true'] {
+      animation: marker-pulse 700ms ease-out 2;
+    }
+  }
+
+  @keyframes marker-pulse {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+
+    45% {
+      transform: scale(1.14);
+    }
   }
 
   .heat-dot {
@@ -1032,6 +1057,10 @@
     .marker[data-tone='accent'] {
       border: 2px solid Highlight;
       outline: 1px solid Highlight;
+    }
+
+    .marker[data-tone='octave'] {
+      border: 2px dotted Highlight;
     }
 
     .marker[data-tone='preview'] {
