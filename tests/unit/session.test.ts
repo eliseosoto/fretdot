@@ -85,12 +85,12 @@ function runSession(
 
 describe('adaptive guided sessions', () => {
   it('runs a two-block 8 Find -> 8 Name chapter session and single-focus sessions', () => {
-    const ch2 = getChapterById('string-6-naturals')!;
+    const ch3 = getChapterById('string-6-naturals')!;
     let progress = createEmptyProgressState();
 
     const bothSession = createGuidedSession({
       kind: 'chapter',
-      chapter: ch2,
+      chapter: ch3,
       focus: 'both',
       progress,
       random: () => 0.3,
@@ -130,7 +130,7 @@ describe('adaptive guided sessions', () => {
 
     const findOnly = createGuidedSession({
       kind: 'chapter',
-      chapter: ch2,
+      chapter: ch3,
       focus: 'find-fret',
       progress,
       random: () => 0.3,
@@ -142,12 +142,12 @@ describe('adaptive guided sessions', () => {
 
   it('re-queues missed prompts after 2 prompts and interleaves unlocked review positions', () => {
     const ch1 = getChapterById('open-octaves')!;
-    const ch2 = getChapterById('string-6-naturals')!;
+    const ch3 = getChapterById('string-6-naturals')!;
     let progress = markChapterTestedOut(createEmptyProgressState(), ch1.id, 0);
 
     let session = createGuidedSession({
       kind: 'chapter',
-      chapter: ch2,
+      chapter: ch3,
       focus: 'find-fret',
       progress,
       reviewRatio: 0,
@@ -207,7 +207,7 @@ describe('adaptive guided sessions', () => {
     // With reviewRatio=1, prompts come from earlier unlocked Chapter 1 positions not in Ch 3.
     const reviewSession = createGuidedSession({
       kind: 'chapter',
-      chapter: ch2,
+      chapter: ch3,
       focus: 'find-fret',
       progress,
       reviewRatio: 1,
@@ -323,11 +323,11 @@ describe('adaptive guided sessions', () => {
   });
 
   it('guards submitSessionAttempt against duplicates/mismatches, supports weak-spots, and filters outliers/perfect weakestPositions', () => {
-    const ch2 = getChapterById('string-6-naturals')!;
+    const ch3 = getChapterById('string-6-naturals')!;
     const progress = createEmptyProgressState();
     const session = createGuidedSession({
       kind: 'chapter',
-      chapter: ch2,
+      chapter: ch3,
       focus: 'find-fret',
       progress,
       random: () => 0.2,
@@ -407,7 +407,7 @@ describe('adaptive guided sessions', () => {
     // Distracted outlier (20s) is excluded from medianResponseMs and weakestPositions.
     const outlierInit = createGuidedSession({
       kind: 'chapter',
-      chapter: ch2,
+      chapter: ch3,
       focus: 'find-fret',
       progress,
       random: () => 0.2,
@@ -448,11 +448,11 @@ describe('adaptive guided sessions', () => {
   });
 
   it('keeps missed re-asks and lapsedCardKeys scaffold-only and preserves missed accidental spelling', () => {
-    const ch8 = getChapterById('bass-accidentals')!;
+    const ch10 = getChapterById('bass-accidentals')!;
     let progress = createEmptyProgressState();
     let session = createGuidedSession({
       kind: 'chapter',
-      chapter: ch8,
+      chapter: ch10,
       focus: 'find-fret',
       progress,
       reviewRatio: 0,
@@ -572,13 +572,13 @@ describe('adaptive guided sessions', () => {
   });
 
   it('revealSessionPrompt logs one clean lapse, queues re-ask outside test-out, and counts against test-out 80%', () => {
-    const ch2 = getChapterById('string-6-naturals')!;
+    const ch3 = getChapterById('string-6-naturals')!;
     const empty = createEmptyProgressState();
 
     // Chapter session: Reveal queues a re-ask and records a single lapse.
     const chapterInit = createGuidedSession({
       kind: 'chapter',
-      chapter: ch2,
+      chapter: ch3,
       focus: 'find-fret',
       progress: empty,
       reviewRatio: 0,
@@ -626,7 +626,7 @@ describe('adaptive guided sessions', () => {
     // Test-out: Reveal does NOT queue a re-ask and counts against the 80% threshold.
     let testOut = createGuidedSession({
       kind: 'test-out',
-      chapter: ch2,
+      chapter: ch3,
       progress: empty,
       random: () => 0.2,
     });
@@ -721,20 +721,37 @@ describe('adaptive guided sessions', () => {
       { mode: 'name-note', targetCount: 8, completedCount: 0 },
       { mode: 'find-fret', targetCount: 4, completedCount: 0 },
     ]);
-    const tiltToNameMixed = createGuidedSession({
-      kind: 'weak-spots',
-      focus: 'both',
-      progress: findAhead,
-      nowMs: 1_000,
-      random: () => 0.1,
-    });
-    expect(tiltToNameMixed.order).toBe('interleaved');
-    expect(
-      tiltToNameMixed.modeSchedule?.filter((m) => m === 'name-note'),
-    ).toHaveLength(8);
-    expect(
-      tiltToNameMixed.modeSchedule?.filter((m) => m === 'find-fret'),
-    ).toHaveLength(4);
+    const calcMaxRun = (modes: readonly string[]): number => {
+      let best = 0;
+      let cur = 0;
+      let prev = '';
+      for (const m of modes) {
+        cur = m === prev ? cur + 1 : 1;
+        prev = m;
+        best = Math.max(best, cur);
+      }
+      return best;
+    };
+    for (const r of [0, 0.99]) {
+      const tiltToNameMixed = createGuidedSession({
+        kind: 'weak-spots',
+        focus: 'both',
+        progress: findAhead,
+        nowMs: 1_000,
+        random: () => r,
+      });
+      expect(tiltToNameMixed.order).toBe('interleaved');
+      expect(tiltToNameMixed.modeSchedule?.[0]).toBe('name-note');
+      expect(
+        tiltToNameMixed.modeSchedule?.filter((m) => m === 'name-note'),
+      ).toHaveLength(8);
+      expect(
+        tiltToNameMixed.modeSchedule?.filter((m) => m === 'find-fret'),
+      ).toHaveLength(4);
+      expect(
+        calcMaxRun(tiltToNameMixed.modeSchedule ?? []),
+      ).toBeLessThanOrEqual(2);
+    }
 
     const nameAhead = {
       ...createEmptyProgressState(),
@@ -765,6 +782,26 @@ describe('adaptive guided sessions', () => {
       { mode: 'find-fret', targetCount: 8, completedCount: 0 },
       { mode: 'name-note', targetCount: 4, completedCount: 0 },
     ]);
+    for (const r of [0, 0.99]) {
+      const tiltToFindMixed = createGuidedSession({
+        kind: 'weak-spots',
+        focus: 'both',
+        progress: nameAhead,
+        nowMs: 1_000,
+        random: () => r,
+      });
+      expect(tiltToFindMixed.order).toBe('interleaved');
+      expect(tiltToFindMixed.modeSchedule?.[0]).toBe('find-fret');
+      expect(
+        tiltToFindMixed.modeSchedule?.filter((m) => m === 'find-fret'),
+      ).toHaveLength(8);
+      expect(
+        tiltToFindMixed.modeSchedule?.filter((m) => m === 'name-note'),
+      ).toHaveLength(4);
+      expect(
+        calcMaxRun(tiltToFindMixed.modeSchedule ?? []),
+      ).toBeLessThanOrEqual(2);
+    }
 
     // Tie between 1 name-lagging and 1 find-lagging keeps balanced 6 / 6 blocks.
     const pos2 = { stringNumber: 5 as const, fret: 3 };
@@ -1053,11 +1090,11 @@ describe('adaptive guided sessions', () => {
   });
 
   it('supports name-note reveal, re-ask reveal, idempotency, and excludes misses/reveals from medianResponseMs', () => {
-    const ch8 = getChapterById('bass-accidentals')!;
+    const ch10 = getChapterById('bass-accidentals')!;
     const empty = createEmptyProgressState();
     const nameSession = createGuidedSession({
       kind: 'chapter',
-      chapter: ch8,
+      chapter: ch10,
       focus: 'name-note',
       progress: empty,
       reviewRatio: 0,
@@ -1209,12 +1246,12 @@ describe('adaptive guided sessions', () => {
     );
   });
 
-  it('balances sharp and flat spellings bidirectionally in Chapter 8 and during review draws', () => {
-    const ch8 = getChapterById('bass-accidentals')!;
+  it('balances sharp and flat spellings bidirectionally in Chapter 10 and during review draws', () => {
+    const ch10 = getChapterById('bass-accidentals')!;
     let progress = createEmptyProgressState();
     const session = createGuidedSession({
       kind: 'chapter',
-      chapter: ch8,
+      chapter: ch10,
       focus: 'find-fret',
       progress,
       reviewRatio: 0,
@@ -1502,24 +1539,37 @@ describe('upgraded sweep engine and blocked-to-interleaved graduation', () => {
     ]);
     expect(desc[0]?.stringOrder).toEqual([1, 2, 3, 4, 5, 6]);
 
-    // Shuffled visits every string 1..6 once per round.
+    // Shuffled visits every string 1..6 once per round in a non-trivial order,
+    // sets stringOrder to the exact visited sequence, and varies across rounds.
+    const rngValues = [
+      0.42, 0.13, 0.77, 0.25, 0.91, 0.08, 0.64, 0.31, 0.55, 0.83,
+    ];
+    let rngIdx = 0;
+    const seqRng = () => rngValues[rngIdx++ % rngValues.length]!;
     const shuffled = createOneNoteSweepPrompts({
       progress: empty,
       count: 12,
       direction: 'shuffled',
-      random: () => 0.37,
+      random: seqRng,
     });
     expect(shuffled).toHaveLength(12);
     const round0 = shuffled.slice(0, 6);
     const round1 = shuffled.slice(6, 12);
-    expect([...round0.map((e) => e.position.stringNumber)].sort()).toEqual([
-      1, 2, 3, 4, 5, 6,
-    ]);
-    expect([...round1.map((e) => e.position.stringNumber)].sort()).toEqual([
-      1, 2, 3, 4, 5, 6,
-    ]);
+    const r0Order = round0.map((e) => e.position.stringNumber);
+    const r1Order = round1.map((e) => e.position.stringNumber);
+    expect([...r0Order].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+    expect([...r1Order].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(r0Order).not.toEqual([6, 5, 4, 3, 2, 1]);
+    expect(r0Order).not.toEqual([1, 2, 3, 4, 5, 6]);
+    expect(r1Order).not.toEqual(r0Order);
     expect(round0.every((e) => e.roundIndex === 0)).toBe(true);
     expect(round1.every((e) => e.roundIndex === 1)).toBe(true);
+    expect(
+      round0.every((e) => e.stringOrder.join(',') === r0Order.join(',')),
+    ).toBe(true);
+    expect(
+      round1.every((e) => e.stringOrder.join(',') === r1Order.join(',')),
+    ).toBe(true);
 
     // Circle of Fourths (natural starts at C -> F -> B -> E -> A -> D -> G).
     const fourthsNat = createOneNoteSweepPrompts({
@@ -1533,6 +1583,35 @@ describe('upgraded sweep engine and blocked-to-interleaved graduation', () => {
       (idx) => fourthsNat[idx]!.pitchClass,
     );
     expect(natOrder).toEqual([0, 5, 11, 4, 9, 2, 7]);
+
+    // Weakest-note Circle of Fourths shifts start to D (lapsed on string 6 fret 10).
+    const lapsedD = {
+      ...empty,
+      cards: {
+        [progressItemKey('find-fret', { stringNumber: 6, fret: 10 })]: {
+          key: progressItemKey('find-fret', { stringNumber: 6, fret: 10 }),
+          mode: 'find-fret' as const,
+          position: { stringNumber: 6 as const, fret: 10 },
+          stabilityDays: 0.4,
+          difficulty: 7,
+          lastReviewMs: 0,
+          reps: 1,
+          lapses: 1,
+          ewmaResponseMs: 3_500,
+          recentOutcomes: [false],
+        },
+      },
+    };
+    const fourthsWeakD = createOneNoteSweepPrompts({
+      progress: lapsedD,
+      count: 42,
+      pattern: 'circle-of-fourths',
+      accidentalFilter: 'natural',
+      random: () => 0,
+    });
+    expect(
+      [0, 6, 12, 18, 24, 30, 36].map((idx) => fourthsWeakD[idx]!.pitchClass),
+    ).toEqual([2, 7, 0, 5, 11, 4, 9]);
 
     // Explicit startPitchClass rotates Circle of Fourths cleanly.
     const fourthsFromA = createOneNoteSweepPrompts({
@@ -1561,17 +1640,58 @@ describe('upgraded sweep engine and blocked-to-interleaved graduation', () => {
     );
     expect(chromaticOrder).toEqual([...CIRCLE_OF_FOURTHS]);
 
-    // Anti-pattern picks 6 distinct pitch classes per round and avoids repeating across round boundary.
-    const anti = createOneNoteSweepPrompts({
+    // Anti-pattern picks 6 distinct pitch classes per round and avoids repeating
+    // across the round boundary even when Round 0 ends on C (index 0) and Round 1 draws 0.
+    const antiForced = createOneNoteSweepPrompts({
       progress: empty,
       count: 12,
       pattern: 'anti-pattern',
       accidentalFilter: 'natural',
-      random: () => 0.41,
+      // s6:B(1 fret), s5:A(2 frets -> consumes 1 extra tie draw), s4:G, s3:F, s2:E,
+      // s1 draws 0 -> C (pc 0); Round 1 s6 draws 0 -> must NOT pick C!
+      random: (() => {
+        const seq = [0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0, 0];
+        let idx = 0;
+        return () => seq[idx++ % seq.length] ?? 0;
+      })(),
     });
-    expect(new Set(anti.slice(0, 6).map((e) => e.pitchClass)).size).toBe(6);
-    expect(new Set(anti.slice(6, 12).map((e) => e.pitchClass)).size).toBe(6);
-    expect(anti[6]!.pitchClass).not.toBe(anti[5]!.pitchClass);
+    expect(new Set(antiForced.slice(0, 6).map((e) => e.pitchClass)).size).toBe(
+      6,
+    );
+    expect(new Set(antiForced.slice(6, 12).map((e) => e.pitchClass)).size).toBe(
+      6,
+    );
+    expect(antiForced[5]!.pitchClass).toBe(0);
+    expect(antiForced[6]!.pitchClass).not.toBe(0);
+
+    // 5-pitch-class (accidentals-only across 6 strings) anti-pattern must never repeat
+    // the same pitch class on consecutive strings even inside a round.
+    const accidentalPositions = ([6, 5, 4, 3, 2, 1] as const).flatMap(
+      (stringNumber) =>
+        [1, 3, 4, 6, 8, 9, 10, 11]
+          .filter((fret) =>
+            [1, 3, 6, 8, 10].includes(
+              ({ 6: 4, 5: 9, 4: 2, 3: 7, 2: 11, 1: 4 }[stringNumber] + fret) %
+                12,
+            ),
+          )
+          .map((fret) => ({ stringNumber, fret })),
+    );
+    for (const r of [0, 0.25, 0.5, 0.99]) {
+      const antiAccOnly = createOneNoteSweepPrompts({
+        progress: empty,
+        count: 18,
+        pattern: 'anti-pattern',
+        accidentalFilter: 'all',
+        candidatePositions: accidentalPositions,
+        random: () => r,
+      });
+      for (let i = 1; i < antiAccOnly.length; i += 1) {
+        expect(antiAccOnly[i]!.pitchClass).not.toBe(
+          antiAccOnly[i - 1]!.pitchClass,
+        );
+      }
+    }
 
     // Chromatic anti-pattern supports accidental pitch classes as well.
     const antiAll = createOneNoteSweepPrompts({
@@ -1585,7 +1705,23 @@ describe('upgraded sweep engine and blocked-to-interleaved graduation', () => {
       true,
     );
 
-    // Open-string pitch class selects fret 12 when random >= 0.5 on a tie, or when fret 12 is weaker.
+    // Open-string pitch class selects fret 0 when random < 0.5 on a tie, and fret 12 when random >= 0.5.
+    const eOpenFretZeroTie = createOneNoteSweepPrompts({
+      progress: empty,
+      count: 6,
+      pattern: 'circle-of-fourths',
+      startPitchClass: 4,
+      random: () => 0.2,
+    });
+    expect(
+      eOpenFretZeroTie.find((e) => e.position.stringNumber === 6)?.position
+        .fret,
+    ).toBe(0);
+    expect(
+      eOpenFretZeroTie.find((e) => e.position.stringNumber === 1)?.position
+        .fret,
+    ).toBe(0);
+
     const eOpenFretTie = createOneNoteSweepPrompts({
       progress: empty,
       count: 6,
@@ -1599,6 +1735,46 @@ describe('upgraded sweep engine and blocked-to-interleaved graduation', () => {
     expect(
       eOpenFretTie.find((e) => e.position.stringNumber === 1)?.position.fret,
     ).toBe(12);
+
+    const weakerFret0 = {
+      ...empty,
+      cards: {
+        [progressItemKey('find-fret', { stringNumber: 6, fret: 0 })]: {
+          key: progressItemKey('find-fret', { stringNumber: 6, fret: 0 }),
+          mode: 'find-fret' as const,
+          position: { stringNumber: 6 as const, fret: 0 },
+          stabilityDays: 0.5,
+          difficulty: 7,
+          lastReviewMs: 0,
+          reps: 1,
+          lapses: 1,
+          ewmaResponseMs: 4_000,
+          recentOutcomes: [false],
+        },
+        [progressItemKey('find-fret', { stringNumber: 6, fret: 12 })]: {
+          key: progressItemKey('find-fret', { stringNumber: 6, fret: 12 }),
+          mode: 'find-fret' as const,
+          position: { stringNumber: 6 as const, fret: 12 },
+          stabilityDays: 20,
+          difficulty: 5,
+          lastReviewMs: 0,
+          reps: 5,
+          lapses: 0,
+          ewmaResponseMs: 1_000,
+          recentOutcomes: [true, true, true, true, true],
+        },
+      },
+    };
+    const eWeaker0 = createOneNoteSweepPrompts({
+      progress: weakerFret0,
+      count: 6,
+      pattern: 'circle-of-fourths',
+      startPitchClass: 4,
+      random: () => 0.9,
+    });
+    expect(
+      eWeaker0.find((e) => e.position.stringNumber === 6)?.position.fret,
+    ).toBe(0);
 
     const weakerFret12 = {
       ...empty,
@@ -1910,5 +2086,306 @@ describe('upgraded sweep engine and blocked-to-interleaved graduation', () => {
       });
     }
     expect(reasked).toBe(true);
+  });
+
+  it('handles 0/12 excludePositionKey twins, deferred missedQueue spoilers, sweep re-asks, and chromatic sweeps', () => {
+    const empty = createEmptyProgressState();
+
+    // excludePositionKey treats 6:0 and 6:12 as equivalent in both directions (and in reviewPositions).
+    const openOctavePositions = [
+      { stringNumber: 6 as const, fret: 0 },
+      { stringNumber: 6 as const, fret: 12 },
+      { stringNumber: 5 as const, fret: 0 },
+    ];
+    for (const r of [0, 0.5, 0.99]) {
+      const findRes = selectAdaptivePrompt({
+        mode: 'find-fret',
+        candidatePositions: openOctavePositions,
+        reviewPositions: [
+          { stringNumber: 6, fret: 0 },
+          { stringNumber: 5, fret: 0 },
+        ],
+        reviewRatio: 1,
+        accidentalFilter: 'natural',
+        progress: empty,
+        excludePositionKey: '6:12',
+        random: () => r,
+      });
+      expect(findRes.prompt.position.stringNumber).toBe(5);
+
+      const nameRes = selectAdaptivePrompt({
+        mode: 'name-note',
+        candidatePositions: openOctavePositions,
+        reviewPositions: [
+          { stringNumber: 6, fret: 12 },
+          { stringNumber: 5, fret: 0 },
+        ],
+        reviewRatio: 1,
+        accidentalFilter: 'natural',
+        progress: empty,
+        excludePositionKey: '6:0',
+        random: () => r,
+      });
+      expect(nameRes.prompt.position.stringNumber).toBe(5);
+    }
+
+    // Single ready missedQueue entry matching excludePositionKey is deferred when alternatives exist.
+    const deferred = selectAdaptivePrompt({
+      mode: 'find-fret',
+      candidatePositions: [
+        { stringNumber: 6, fret: 0 },
+        { stringNumber: 5, fret: 0 },
+      ],
+      accidentalFilter: 'natural',
+      progress: empty,
+      excludePositionKey: '6:12',
+      missedQueue: [
+        {
+          key: 'find:6:4',
+          mode: 'find-fret',
+          position: { stringNumber: 6, fret: 0 },
+          countdown: 0,
+        },
+      ],
+      random: () => 0.1,
+    });
+    expect(deferred.fromMissedQueue).toBe(false);
+    expect(deferred.missedQueue).toHaveLength(1);
+    expect(deferred.prompt.position.stringNumber).toBe(5);
+
+    // When no non-excluded candidate exists, the ready missedQueue entry is still popped.
+    const forcedPop = selectAdaptivePrompt({
+      mode: 'find-fret',
+      candidatePositions: [{ stringNumber: 6, fret: 0 }],
+      accidentalFilter: 'natural',
+      progress: empty,
+      excludePositionKey: '6:12',
+      missedQueue: [
+        {
+          key: 'find:6:4',
+          mode: 'find-fret',
+          position: { stringNumber: 6, fret: 0 },
+          countdown: 0,
+        },
+      ],
+      random: () => 0.1,
+    });
+    expect(forcedPop.fromMissedQueue).toBe(true);
+    expect(forcedPop.missedQueue).toHaveLength(0);
+
+    // Re-ask inside a Chapter 9 sweep clears activeSweepEntry during the re-ask, preserves sweepQueue,
+    // restores activeSweepEntry afterward, and clears sweep state when entering Block 2.
+    const ch9 = getChapterById('full-neck-naturals')!;
+    let sweepProg = empty;
+    let sweepSess = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch9,
+      focus: 'both',
+      sweepPattern: 'circle-of-fourths',
+      sweepDirection: 'descending',
+      progress: sweepProg,
+      random: () => 0.2,
+    });
+    const firstSweepPrompt = sweepSess.currentPrompt!;
+    const missedSweep = submitSessionAttempt(
+      sweepSess,
+      {
+        promptId: firstSweepPrompt.id,
+        mode: 'find-fret',
+        targetPosition: firstSweepPrompt.position,
+        targetPitchClass: firstSweepPrompt.note.pitchClass,
+        correct: false,
+        firstAttempt: true,
+        responseMs: 1_500,
+        timestampMs: 1_000,
+        tappedPosition: {
+          stringNumber: firstSweepPrompt.position.stringNumber,
+          fret: (firstSweepPrompt.position.fret + 1) % 12,
+        },
+      },
+      sweepProg,
+    );
+    sweepProg = missedSweep.progress;
+    sweepSess = advanceSessionPrompt(missedSweep.session, sweepProg, {
+      random: () => 0.2,
+    });
+    let sawReask = false;
+    let sawRestoredAfterReask = false;
+    for (let i = 0; i < 6 && sweepSess.currentPrompt; i += 1) {
+      if (sweepSess.currentPromptIsReask) {
+        sawReask = true;
+        expect(sweepSess.activeSweepEntry).toBeNull();
+        expect(sweepSess.sweepQueue.length).toBeGreaterThan(0);
+      } else if (sawReask && !sawRestoredAfterReask) {
+        sawRestoredAfterReask = true;
+        expect(sweepSess.activeSweepEntry).not.toBeNull();
+      }
+      const p = sweepSess.currentPrompt;
+      const ans = submitSessionAttempt(
+        sweepSess,
+        {
+          promptId: p.id,
+          mode: 'find-fret',
+          targetPosition: p.position,
+          targetPitchClass: p.note.pitchClass,
+          correct: true,
+          firstAttempt: true,
+          responseMs: 900,
+          timestampMs: 2_000 + i * 1_000,
+          tappedPosition: p.position,
+        },
+        sweepProg,
+      );
+      sweepProg = ans.progress;
+      sweepSess = advanceSessionPrompt(ans.session, sweepProg, {
+        random: () => 0.2,
+      });
+    }
+    expect(sawReask).toBe(true);
+    expect(sawRestoredAfterReask).toBe(true);
+
+    // Finish remaining Find prompts and verify Block 2 clears activeSweepEntry and sweepQueue.
+    while (
+      sweepSess.currentBlockIndex === 0 &&
+      !sweepSess.blockTransitionPending &&
+      sweepSess.currentPrompt
+    ) {
+      const p = sweepSess.currentPrompt;
+      const ans = submitSessionAttempt(
+        sweepSess,
+        {
+          promptId: p.id,
+          mode: 'find-fret',
+          targetPosition: p.position,
+          targetPitchClass: p.note.pitchClass,
+          correct: true,
+          firstAttempt: true,
+          responseMs: 900,
+          timestampMs: 20_000 + sweepSess.completedPrompts * 1_000,
+          tappedPosition: p.position,
+        },
+        sweepProg,
+      );
+      sweepProg = ans.progress;
+      sweepSess = advanceSessionPrompt(ans.session, sweepProg, {
+        random: () => 0.2,
+      });
+    }
+    if (sweepSess.blockTransitionPending) {
+      sweepSess = acknowledgeBlockTransition(sweepSess);
+    }
+    expect(sweepSess.currentBlockIndex).toBe(1);
+    expect(sweepSess.activeSweepEntry).toBeNull();
+    expect(sweepSess.sweepQueue).toEqual([]);
+
+    // Chromatic sweep honors 'sharp' and 'flat' accidental filters on prompts.
+    const customChromaticSweep: CurriculumTrack['chapters'][number] = {
+      ...getChapterById('bass-accidentals')!,
+      drillKind: 'one-note-sweep',
+    };
+    for (const acc of ['sharp', 'flat'] as const) {
+      const s = createGuidedSession({
+        kind: 'chapter',
+        chapter: { ...customChromaticSweep, accidentalFilter: acc },
+        focus: 'find-fret',
+        sweepPattern: 'circle-of-fourths',
+        sweepDirection: 'ascending',
+        progress: empty,
+        random: () => 0.2,
+      });
+      expect(s.currentPrompt?.accidental).toBe(acc);
+    }
+
+    // Interleaved re-ask with r=0.99 waits across opposite-mode slots and does not mutate FSRS.
+    const ch3 = getChapterById('string-6-naturals')!;
+    let ivProg = empty;
+    let ivSess = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch3,
+      focus: 'both',
+      orderPreference: 'interleaved',
+      progress: ivProg,
+      reviewRatio: 0,
+      random: () => 0.99,
+    });
+    const missedFirst = ivSess.currentPrompt!;
+    expect(missedFirst.mode).toBe('find-fret');
+    const missRes = submitSessionAttempt(
+      ivSess,
+      {
+        promptId: missedFirst.id,
+        mode: 'find-fret',
+        targetPosition: missedFirst.position,
+        targetPitchClass: missedFirst.note.pitchClass,
+        correct: false,
+        firstAttempt: true,
+        responseMs: 1_500,
+        timestampMs: 1_000,
+        tappedPosition: { stringNumber: 6, fret: 4 },
+      },
+      ivProg,
+    );
+    ivProg = missRes.progress;
+    ivSess = advanceSessionPrompt(missRes.session, ivProg, {
+      random: () => 0.99,
+    });
+    let reaskChecked = false;
+    for (let i = 0; i < 6 && ivSess.currentPrompt; i += 1) {
+      const p = ivSess.currentPrompt;
+      if (ivSess.currentPromptIsReask) {
+        expect(p.key).toBe(missedFirst.key);
+        const beforeReaskProg = ivProg;
+        const reaskRes = submitSessionAttempt(
+          ivSess,
+          {
+            promptId: p.id,
+            mode: 'find-fret',
+            targetPosition: p.position,
+            targetPitchClass: p.note.pitchClass,
+            correct: true,
+            firstAttempt: true,
+            responseMs: 900,
+            timestampMs: 10_000 + i * 1_000,
+            tappedPosition: p.position,
+          },
+          beforeReaskProg,
+        );
+        expect(reaskRes.progress).toBe(beforeReaskProg);
+        reaskChecked = true;
+        break;
+      }
+      const ok = submitSessionAttempt(
+        ivSess,
+        p.mode === 'find-fret'
+          ? {
+              promptId: p.id,
+              mode: 'find-fret',
+              targetPosition: p.position,
+              targetPitchClass: p.note.pitchClass,
+              correct: true,
+              firstAttempt: true,
+              responseMs: 900,
+              timestampMs: 2_000 + i * 1_000,
+              tappedPosition: p.position,
+            }
+          : {
+              promptId: p.id,
+              mode: 'name-note',
+              targetPosition: p.position,
+              targetPitchClass: p.note.pitchClass,
+              correct: true,
+              firstAttempt: true,
+              responseMs: 900,
+              timestampMs: 2_000 + i * 1_000,
+              guessedPitchClass: p.note.pitchClass,
+            },
+        ivProg,
+      );
+      ivProg = ok.progress;
+      ivSess = advanceSessionPrompt(ok.session, ivProg, {
+        random: () => 0.99,
+      });
+    }
+    expect(reaskChecked).toBe(true);
   });
 });

@@ -544,14 +544,20 @@ export function getTrackProgress(
 function expandLegacyChapterIds(
   ids: readonly string[],
   options: { readonly omitZeroPrereq?: boolean } = {},
-): { readonly ids: readonly string[]; readonly changed: boolean } {
+): {
+  readonly ids: readonly string[];
+  readonly changed: boolean;
+  readonly hadLegacyId: boolean;
+} {
   const seen = new Set<string>();
   const result: string[] = [];
   let changed = false;
+  let hadLegacyId = false;
 
   for (const id of ids) {
     if (Object.hasOwn(LEGACY_CHAPTER_ID_MAP, id)) {
       changed = true;
+      hadLegacyId = true;
       const mapped = LEGACY_CHAPTER_ID_MAP[id]!;
       for (const nextId of mapped) {
         if (options.omitZeroPrereq && nextId === 'open-octaves') {
@@ -570,7 +576,7 @@ function expandLegacyChapterIds(
     }
   }
 
-  return { ids: changed ? result : ids, changed };
+  return { ids: changed ? result : ids, changed, hadLegacyId };
 }
 
 /**
@@ -586,6 +592,8 @@ export function migrateLegacyProgressChapters(
   const unlockedExpanded = expandLegacyChapterIds(state.unlockedChapterIds, {
     omitZeroPrereq: true,
   });
+  const hadLegacyId =
+    tested.hadLegacyId || seen.hadLegacyId || unlockedExpanded.hadLegacyId;
 
   let unlockedIds: readonly string[] = unlockedExpanded.ids;
   let unlockedChanged = unlockedExpanded.changed;
@@ -599,13 +607,16 @@ export function migrateLegacyProgressChapters(
 
   if (
     unlockedIds.includes('string-6-naturals') &&
-    !tested.ids.includes('string-6-naturals')
+    !tested.ids.includes('string-6-naturals') &&
+    (hadLegacyId || !unlockedIds.includes('string-1-mirror'))
   ) {
     ensureUnlocked('fret-landmarks');
   }
   if (
     unlockedIds.includes('string-5-naturals') &&
-    !tested.ids.includes('string-5-naturals')
+    !tested.ids.includes('string-5-naturals') &&
+    (unlockedIds.includes('string-6-naturals') ||
+      tested.ids.includes('string-6-naturals'))
   ) {
     ensureUnlocked('string-1-mirror');
   }
@@ -631,7 +642,10 @@ export function syncStickyUnlocks(
   nowMs: number,
   track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
 ): ProgressState {
-  const migrated = migrateLegacyProgressChapters(state);
+  const migrated =
+    track.id === DEFAULT_TRACK_ID
+      ? migrateLegacyProgressChapters(state)
+      : state;
   const summaries = getTrackProgress(migrated, nowMs, track);
   const newlyUnlocked: string[] = [];
   for (const summary of summaries) {

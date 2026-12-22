@@ -66,7 +66,7 @@
     session.drillKind === 'one-note-sweep' &&
       session.currentPrompt?.mode === 'find-fret' &&
       !session.blockTransitionPending &&
-      session.activeSweepEntry !== null &&
+      session.activeSweepEntry != null &&
       !session.currentPromptIsReask,
   );
   const sweepTargetLabel = $derived(
@@ -110,30 +110,15 @@
       return 'active';
     }
     const activeEntry = session.activeSweepEntry;
-    if (activeEntry) {
-      const stillQueuedInRound = session.sweepQueue.some(
-        (entry) =>
-          entry.roundIndex === activeEntry.roundIndex &&
-          entry.position.stringNumber === stringNumber,
-      );
-      return stillQueuedInRound ? 'pending' : 'done';
-    }
-    const targetPc = prompt.note.pitchClass;
-    const stillQueued = session.sweepQueue.some(
-      (entry) =>
-        entry.pitchClass === targetPc &&
-        entry.position.stringNumber === stringNumber,
-    );
-    if (stillQueued) {
+    if (!activeEntry) {
       return 'pending';
     }
-    const alreadyAttempted = session.attempts.some(
-      (attempt) =>
-        attempt.mode === 'find-fret' &&
-        attempt.pitchClass === targetPc &&
-        attempt.position.stringNumber === stringNumber,
+    const stillQueuedInRound = session.sweepQueue.some(
+      (entry) =>
+        entry.roundIndex === activeEntry.roundIndex &&
+        entry.position.stringNumber === stringNumber,
     );
-    return alreadyAttempted ? 'done' : 'pending';
+    return stillQueuedInRound ? 'pending' : 'done';
   }
 
   const sweepStringOrder = $derived<readonly GuitarStringNumber[]>(
@@ -447,6 +432,7 @@
 
   .sweep-dots {
     list-style: none;
+    margin: 0;
     padding: 0;
     display: inline-flex;
     align-items: center;

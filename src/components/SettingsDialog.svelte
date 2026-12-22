@@ -80,6 +80,8 @@
   let confirmingProgressReset = $state(false);
   let resetProgressBtn = $state<HTMLButtonElement | null>(null);
   let pointerDownOutside = false;
+  let dialogEl: HTMLDialogElement | null = null;
+  let closingProgrammatically = false;
 
   const focusOnMount: Attachment<HTMLElement> = (el) => {
     el.focus();
@@ -108,7 +110,11 @@
   };
 
   const unmountClose: Attachment<HTMLDialogElement> = (el) => {
+    dialogEl = el;
     return () => {
+      if (dialogEl === el) {
+        dialogEl = null;
+      }
       if (el.open && typeof el.close === 'function') {
         el.close();
       }
@@ -178,7 +184,19 @@
   function handleClose(): void {
     rangeNoticeActive = false;
     confirmingProgressReset = false;
-    onClose();
+    closingProgrammatically = true;
+    try {
+      if (dialogEl?.open) {
+        if (typeof dialogEl.close === 'function') {
+          dialogEl.close();
+        } else {
+          dialogEl.removeAttribute('open');
+        }
+      }
+      onClose();
+    } finally {
+      closingProgrammatically = false;
+    }
   }
 
   function handlePointerDown(event: PointerEvent): void {
@@ -205,7 +223,7 @@
   function handleDialogClose(): void {
     rangeNoticeActive = false;
     confirmingProgressReset = false;
-    if (open) {
+    if (!closingProgrammatically && open) {
       onClose();
     }
   }

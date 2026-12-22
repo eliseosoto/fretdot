@@ -370,7 +370,7 @@
     color: var(--color-text-muted);
     font-size: 0.74rem;
     font-weight: 600;
-    line-height: 1;
+    line-height: 1.15;
     min-block-size: 1.75rem;
     padding: 0.36rem 0.5rem;
     cursor: pointer;

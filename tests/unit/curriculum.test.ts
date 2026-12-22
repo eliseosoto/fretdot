@@ -92,12 +92,28 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
     expect(ch2.positions.every((p) => p.fret === 5 || p.fret === 7)).toBe(true);
 
     expect(getChapterById('string-6-naturals')!.positions).toHaveLength(8);
-    expect(getChapterById('string-1-mirror')!.positions).toHaveLength(8);
+    const mirror = getChapterById('string-1-mirror')!;
+    expect(mirror.positions).toHaveLength(8);
+    expect(mirror.defaultSessionLength).toBe(12);
     expect(getChapterById('string-5-naturals')!.positions).toHaveLength(8);
     expect(getChapterById('string-4-octaves')!.positions).toHaveLength(8);
     expect(getChapterById('string-3-octaves')!.positions).toHaveLength(8);
     expect(getChapterById('string-2-naturals')!.positions).toHaveLength(8);
     expect(getChapterById('full-neck-naturals')!.positions).toHaveLength(48);
+
+    expect(chapters.map((ch) => ch.prerequisites)).toEqual([
+      [],
+      ['open-octaves'],
+      ['fret-landmarks'],
+      ['string-6-naturals'],
+      ['string-1-mirror'],
+      ['string-5-naturals'],
+      ['string-4-octaves'],
+      ['string-3-octaves'],
+      ['string-2-naturals'],
+      ['full-neck-naturals'],
+      ['bass-accidentals'],
+    ]);
 
     for (let order = 1; order <= 9; order += 1) {
       const ch = chapters[order - 1]!;
@@ -403,6 +419,94 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
       testedOutChapterIds: ['string-6-naturals'],
     });
     expect(directTestOut.unlockedChapterIds).toEqual(['string-6-naturals']);
+
+    // New 11-chapter Free Play mastery of string-6-naturals (which unlocks string-1-mirror
+    // in the same pass) must NOT spuriously bridge fret-landmarks on reload/2nd sync.
+    const freePlayCh3State: ProgressState = {
+      ...createEmptyProgressState(20),
+      unlockedChapterIds: ['string-6-naturals', 'string-1-mirror'],
+      totalSessionsCompleted: 2,
+      updatedAtMs: 12_345,
+    };
+    expect(migrateLegacyProgressChapters(freePlayCh3State)).toBe(
+      freePlayCh3State,
+    );
+    expect(syncStickyUnlocks(freePlayCh3State, 20_000)).toBe(freePlayCh3State);
+
+    // Free Play mastery of string-5-naturals alone must NOT bridge string-1-mirror.
+    const freePlayCh5Only: ProgressState = {
+      ...createEmptyProgressState(20),
+      unlockedChapterIds: ['string-5-naturals'],
+    };
+    expect(migrateLegacyProgressChapters(freePlayCh5Only)).toBe(
+      freePlayCh5Only,
+    );
+    expect(syncStickyUnlocks(freePlayCh5Only, 20_000)).toBe(freePlayCh5Only);
+
+    // Direct test-out of string-5-naturals does NOT bridge string-1-mirror.
+    const directCh5TestOut = migrateLegacyProgressChapters({
+      ...createEmptyProgressState(10),
+      unlockedChapterIds: ['string-6-naturals', 'string-5-naturals'],
+      testedOutChapterIds: ['string-5-naturals'],
+    });
+    expect(directCh5TestOut.unlockedChapterIds).toContain('fret-landmarks');
+    expect(directCh5TestOut.unlockedChapterIds).not.toContain(
+      'string-1-mirror',
+    );
+
+    // Legacy ID present (strings-2-1-naturals) still bridges fret-landmarks even with string-1-mirror.
+    const legacyStrings21 = migrateLegacyProgressChapters({
+      ...createEmptyProgressState(10),
+      unlockedChapterIds: ['string-6-naturals', 'strings-2-1-naturals'],
+      totalSessionsCompleted: 4,
+      updatedAtMs: 9_999,
+    });
+    expect(legacyStrings21.unlockedChapterIds).toContain('fret-landmarks');
+    expect(legacyStrings21.unlockedChapterIds).toContain('string-1-mirror');
+    expect(legacyStrings21.unlockedChapterIds).toContain('string-2-naturals');
+    expect(legacyStrings21.totalSessionsCompleted).toBe(4);
+    expect(legacyStrings21.updatedAtMs).toBe(9_999);
+
+    // Mixed legacy + new duplicates deduplicate cleanly.
+    const mixedDupes = migrateLegacyProgressChapters({
+      ...createEmptyProgressState(10),
+      unlockedChapterIds: ['open-landmarks', 'fret-landmarks'],
+      seenLessonChapterIds: [
+        'open-landmarks',
+        'open-octaves',
+        'fret-landmarks',
+      ],
+    });
+    expect(mixedDupes.unlockedChapterIds).toEqual(['fret-landmarks']);
+    expect(mixedDupes.seenLessonChapterIds).toEqual([
+      'open-octaves',
+      'fret-landmarks',
+    ]);
+
+    // syncStickyUnlocks migrates default-track legacy state idempotently.
+    const syncedLegacy = syncStickyUnlocks(legacy, 1_000);
+    expect(syncedLegacy.testedOutChapterIds).toEqual([
+      'open-octaves',
+      'fret-landmarks',
+    ]);
+    expect(syncStickyUnlocks(syncedLegacy, 2_000)).toBe(syncedLegacy);
+
+    // syncStickyUnlocks on a non-default custom track must NOT inject default chapter IDs.
+    const customTrack = {
+      id: 'custom-track',
+      chapters: [
+        {
+          ...getChapterById('string-6-naturals')!,
+          trackId: 'custom-track',
+          prerequisites: [],
+        },
+      ],
+    };
+    const customState: ProgressState = {
+      ...createEmptyProgressState(10),
+      unlockedChapterIds: ['string-6-naturals'],
+    };
+    expect(syncStickyUnlocks(customState, 20, customTrack)).toBe(customState);
   });
 
   it('keeps unlocked chapters unlocked after prerequisite lapses (sticky unlocks)', () => {

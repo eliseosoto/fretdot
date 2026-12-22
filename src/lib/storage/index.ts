@@ -18,7 +18,9 @@ export {
   exportProgressJson,
   importProgressJson,
   loadProgress,
+  loadProgressWithMeta,
   normalizeProgress,
   saveProgress,
+  type LoadProgressResult,
   type ProgressStorageOptions,
 } from './progress';

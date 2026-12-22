@@ -12,6 +12,7 @@ import {
   exportProgressJson,
   importProgressJson,
   loadProgress,
+  loadProgressWithMeta,
   normalizeProgress,
   saveProgress,
   type StorageLike,
@@ -125,10 +126,38 @@ describe('progress storage persistence', () => {
     expect(importProgressJson(json)).toEqual(state);
     const legacyJson = JSON.stringify({
       ...state,
+      cards: {
+        'find-fret:6:5': {
+          mode: 'find-fret',
+          position: { stringNumber: 6, fret: 5 },
+          stabilityDays: 3,
+          difficulty: 5,
+          lastReviewMs: 1_000,
+          reps: 2,
+          lapses: 0,
+          ewmaResponseMs: 1_100,
+          recentOutcomes: [true, true],
+        },
+      },
+      unlockedChapterIds: [
+        'open-landmarks',
+        'string-6-naturals',
+        'strings-2-1-naturals',
+      ],
       seenLessonChapterIds: ['open-landmarks'],
       testedOutChapterIds: ['strings-2-1-naturals'],
+      totalSessionsCompleted: 4,
     });
     const migratedImport = importProgressJson(legacyJson);
+    expect(migratedImport?.cards['find-fret:6:5']).toBeTruthy();
+    expect(migratedImport?.totalSessionsCompleted).toBe(4);
+    expect(migratedImport?.unlockedChapterIds).toEqual([
+      'fret-landmarks',
+      'string-6-naturals',
+      'string-1-mirror',
+      'string-2-naturals',
+    ]);
+    expect(migratedImport?.unlockedChapterIds).not.toContain('open-octaves');
     expect(migratedImport?.seenLessonChapterIds).toEqual([
       'open-octaves',
       'fret-landmarks',
@@ -372,7 +401,33 @@ describe('progress storage persistence', () => {
     const corruptStorage = createMemoryStorage();
     corruptStorage.setItem(PROGRESS_STORAGE_KEY, '{invalid json');
     const corruptSetSpy = vi.spyOn(corruptStorage, 'setItem');
-    loadProgress({ storage: corruptStorage, persistMigration: true });
+    expect(
+      loadProgressWithMeta({ storage: corruptStorage, persistMigration: true }),
+    ).toMatchObject({ migrated: false });
     expect(corruptSetSpy).not.toHaveBeenCalled();
+
+    const metaLegacy = createMemoryStorage();
+    metaLegacy.setItem(PROGRESS_STORAGE_KEY, legacyPayload);
+    expect(loadProgressWithMeta({ storage: metaLegacy }).migrated).toBe(true);
+
+    const newFreePlay = createMemoryStorage();
+    newFreePlay.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        version: PROGRESS_SCHEMA_VERSION,
+        cards: {},
+        unlockedChapterIds: ['string-6-naturals', 'string-1-mirror'],
+        testedOutChapterIds: [],
+        seenLessonChapterIds: [],
+        totalSessionsCompleted: 1,
+        updatedAtMs: 1_000,
+      }),
+    );
+    const fpSetSpy = vi.spyOn(newFreePlay, 'setItem');
+    expect(
+      loadProgressWithMeta({ storage: newFreePlay, persistMigration: true })
+        .migrated,
+    ).toBe(false);
+    expect(fpSetSpy).not.toHaveBeenCalled();
   });
 });

@@ -169,6 +169,40 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   expect(catalog.learn.interleavedLabel('Find').trim().length).toBeGreaterThan(
     0,
   );
+  if (label === 'en-US') {
+    expect(catalog.learn.sessionOrderLabels.interleaved).toBe('Mixed');
+    expect(catalog.learn.sweepPatternLabels['circle-of-fourths']).toBe('4ths');
+    expect(catalog.learn.sweepLabel('G', '1→6')).toBe(
+      'Find G across all 6 strings (1→6)',
+    );
+    expect(catalog.learn.sweepFourthsLabel('C', '6→1')).toBe(
+      '4ths · Find C (6→1)',
+    );
+    expect(catalog.learn.sweepAntiPatternLabel('1→6')).toBe(
+      'Anti-pattern sweep (1→6)',
+    );
+  } else {
+    expect(catalog.learn.sessionOrderLabels.interleaved).toBe('Mixto');
+    expect(catalog.learn.sweepPatternLabels['circle-of-fourths']).toBe('4tas');
+    expect(catalog.learn.sweepLabel('G', '1→6')).toBe(
+      'Encuentra G en las 6 cuerdas (1→6)',
+    );
+    expect(catalog.learn.sweepFourthsLabel('C', '6→1')).toBe(
+      '4tas · Encuentra C (6→1)',
+    );
+    expect(catalog.learn.sweepAntiPatternLabel('1→6')).toBe(
+      'Barrido sin patrón (1→6)',
+    );
+    expect(catalog.learn.chapters['fret-landmarks'].subtitle).toContain(
+      'diapasón',
+    );
+    expect(catalog.learn.chapters['string-1-mirror'].title).toBe(
+      'Espejo en cuerda 1 (E agudo)',
+    );
+    expect(catalog.learn.chapters['full-neck-naturals'].takeaway).toContain(
+      '—en orden ascendente, descendente, por cuartas o con una nota distinta por cuerda—',
+    );
+  }
   expect(catalog.learn.promptProgress(3, 16).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.sweepLabel('G').trim().length).toBeGreaterThan(0);
   expect(catalog.learn.sweepLabel('G', '1→6').trim().length).toBeGreaterThan(0);

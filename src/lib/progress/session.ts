@@ -290,6 +290,24 @@ export function selectAdaptivePrompt(
     throw new RangeError('selectAdaptivePrompt received no candidates.');
   }
 
+  const matchesExcluded = (position: FretPosition): boolean => {
+    if (excludePositionKey === null) {
+      return false;
+    }
+    if (positionKey(position) === excludePositionKey) {
+      return true;
+    }
+    if (position.fret === 0 || position.fret === 12) {
+      return (
+        positionKey({
+          stringNumber: position.stringNumber,
+          fret: position.fret === 0 ? 12 : 0,
+        }) === excludePositionKey
+      );
+    }
+    return false;
+  };
+
   const nextQueue = (options.missedQueue ?? []).map((entry) => ({ ...entry }));
   const waitingKeys = new Set(
     nextQueue.filter((entry) => entry.mode === mode).map((entry) => entry.key),
@@ -300,9 +318,7 @@ export function selectAdaptivePrompt(
   const reviewWithoutPos =
     excludePositionKey === null
       ? reviewBase
-      : reviewBase.filter(
-          (item) => positionKey(item.note.position) !== excludePositionKey,
-        );
+      : reviewBase.filter((item) => !matchesExcluded(item.note.position));
   const reviewCandidates =
     reviewWithoutPos.length > 0 ? reviewWithoutPos : reviewBase;
   const reviewWithoutWaiting =
@@ -312,17 +328,21 @@ export function selectAdaptivePrompt(
   const reviewPool =
     reviewWithoutWaiting.length > 0 ? reviewWithoutWaiting : reviewCandidates;
 
-  let readyIdx =
-    excludePositionKey === null
-      ? -1
-      : nextQueue.findIndex(
-          (entry) =>
-            entry.mode === mode &&
-            entry.countdown <= 0 &&
-            entry.key !== previousKey &&
-            positionKey(entry.position) !== excludePositionKey,
-        );
-  if (readyIdx < 0) {
+  const hasNonExcludedCandidate =
+    reviewPool.some((item) => !matchesExcluded(item.note.position)) ||
+    baseCandidates.some(
+      (item) =>
+        item.key !== previousKey && !matchesExcluded(item.note.position),
+    );
+
+  let readyIdx = nextQueue.findIndex(
+    (entry) =>
+      entry.mode === mode &&
+      entry.countdown <= 0 &&
+      entry.key !== previousKey &&
+      !matchesExcluded(entry.position),
+  );
+  if (readyIdx < 0 && !hasNonExcludedCandidate) {
     readyIdx = nextQueue.findIndex(
       (entry) =>
         entry.mode === mode &&
@@ -406,9 +426,7 @@ export function selectAdaptivePrompt(
   const withoutPos =
     excludePositionKey === null
       ? prevFiltered
-      : prevFiltered.filter(
-          (item) => positionKey(item.note.position) !== excludePositionKey,
-        );
+      : prevFiltered.filter((item) => !matchesExcluded(item.note.position));
   const pool = withoutPos.length > 0 ? withoutPos : prevFiltered;
 
   const weights = pool.map((item) =>
@@ -636,12 +654,13 @@ export function createOneNoteSweepPrompts(
         }
         const unused = onString.filter((pc) => !usedInRound.has(pc));
         const basePool = unused.length > 0 ? unused : onString;
-        const avoidPrevBoundary =
-          roundEntries.length === 0 && prevRoundLastPc !== null
-            ? basePool.filter((pc) => pc !== prevRoundLastPc)
-            : basePool;
-        const pool =
-          avoidPrevBoundary.length > 0 ? avoidPrevBoundary : basePool;
+        const lastPc =
+          roundEntries.length > 0
+            ? roundEntries[roundEntries.length - 1]!.pitchClass
+            : prevRoundLastPc;
+        const avoidRepeat =
+          lastPc !== null ? basePool.filter((pc) => pc !== lastPc) : basePool;
+        const pool = avoidRepeat.length > 0 ? avoidRepeat : basePool;
 
         const weights = pool.map((pc) => {
           const matches = getPositionsForPitchClass(pc, {
@@ -715,8 +734,9 @@ export function createOneNoteSweepPrompts(
           progress,
           nowMs,
         );
-        // Strictly greater preserves Circle-of-Fourths order (C first) on ties.
-        if (score > bestScore) {
+        // Strictly greater (with epsilon for float summation drift) preserves
+        // Circle-of-Fourths order (C first) on ties.
+        if (score > bestScore + 1e-6) {
           bestScore = score;
           startIdx = i;
         }
@@ -860,12 +880,7 @@ function buildInterleavedSchedule(
         const minority: ActiveDrillMode =
           majority === 'find-fret' ? 'name-note' : 'find-fret';
         const totalRemaining = remaining['find-fret'] + remaining['name-note'];
-        if (lastMode === majority && remaining[minority] * 3 < totalRemaining) {
-          next = majority;
-        } else if (
-          lastMode === minority &&
-          remaining[minority] * 3 < totalRemaining
-        ) {
+        if (remaining[minority] * 3 < totalRemaining) {
           next = majority;
         } else {
           next = random() < 0.65 ? other : lastMode;

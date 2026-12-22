@@ -271,29 +271,40 @@ export function normalizeProgress(raw: unknown): ProgressState {
   return normalizeProgressWithMeta(raw).state;
 }
 
-export function loadProgress(
+export interface LoadProgressResult {
+  readonly state: ProgressState;
+  readonly migrated: boolean;
+}
+
+export function loadProgressWithMeta(
   options: ProgressStorageOptions = {},
-): ProgressState {
+): LoadProgressResult {
   const storage =
     options.storage === undefined ? getDefaultStorage() : options.storage;
   if (!storage) {
-    return createEmptyProgressState();
+    return { state: createEmptyProgressState(), migrated: false };
   }
 
   try {
     const raw = storage.getItem(PROGRESS_STORAGE_KEY);
     if (!raw) {
-      return createEmptyProgressState();
+      return { state: createEmptyProgressState(), migrated: false };
     }
     const parsed: unknown = JSON.parse(raw);
     const { state, migrated } = normalizeProgressWithMeta(parsed);
     if (options.persistMigration && migrated) {
       saveProgress(state, storage);
     }
-    return state;
+    return { state, migrated };
   } catch {
-    return createEmptyProgressState();
+    return { state: createEmptyProgressState(), migrated: false };
   }
+}
+
+export function loadProgress(
+  options: ProgressStorageOptions = {},
+): ProgressState {
+  return loadProgressWithMeta(options).state;
 }
 
 export function saveProgress(

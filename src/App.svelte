@@ -70,7 +70,7 @@
     clearProgress,
     createDefaultPrefs,
     loadPrefs,
-    loadProgress,
+    loadProgressWithMeta,
     savePrefs,
     saveProgress,
   } from '$lib/storage';
@@ -102,6 +102,8 @@
         readonly kind: 'summary';
         readonly summary: SessionSummary;
         readonly chapter: ChapterDefinition | null;
+        readonly sweepPattern?: SweepPattern;
+        readonly sweepDirection?: SweepDirection;
       };
   const MODE_IDS: readonly DrillMode[] = ['explore', 'find-fret', 'name-note'];
 
@@ -134,9 +136,10 @@
   let localePreference = $state<LocalePreference>(initialPrefs.locale);
   let notation = $state<NotationSystem>(initialPrefs.notation);
   let drillConfig = $state.raw<DrillConfig>(initialPrefs.drillConfig);
-  const rawInitialProgress = loadProgress({ persistMigration: true });
+  const { state: rawInitialProgress, migrated: progressMigrated } =
+    loadProgressWithMeta();
   const initialProgress = syncStickyUnlocks(rawInitialProgress, Date.now());
-  if (initialProgress !== rawInitialProgress) {
+  if (progressMigrated || initialProgress !== rawInitialProgress) {
     saveProgress(initialProgress);
   }
   let progress = $state.raw<ProgressState>(initialProgress);
@@ -966,6 +969,7 @@
     kind: SessionKind;
     chapter?: ChapterDefinition;
     focus: SessionFocus;
+    orderPreference?: SessionOrderPreference;
     sweepPattern?: SweepPattern;
     sweepDirection?: SweepDirection;
   }): void {
@@ -975,7 +979,7 @@
       kind: options.kind,
       chapter: options.chapter,
       focus: options.focus,
-      orderPreference: sessionOrder,
+      orderPreference: options.orderPreference ?? sessionOrder,
       ...(options.sweepPattern !== undefined
         ? { sweepPattern: options.sweepPattern }
         : {}),
@@ -1009,6 +1013,8 @@
     const sessionChapter = activeSessionChapter;
     const before = guidedBeforeProgress ?? progress;
     const previousMode = guidedSession.currentPrompt?.mode ?? null;
+    const previousString =
+      guidedSession.currentPrompt?.position.stringNumber ?? null;
     const nextSession = advanceSessionPrompt(guidedSession, progress, {
       nowMs,
     });
@@ -1016,6 +1022,18 @@
     resetGuidedPromptUi();
 
     if (nextSession.completed) {
+      const completedSweepPattern =
+        sessionChapter?.drillKind === 'one-note-sweep' &&
+        sweepPatternOverride !== null
+          ? sweepPatternOverride
+          : undefined;
+      const completedSweepDirection =
+        sessionChapter?.drillKind === 'one-note-sweep' &&
+        sweepDirectionOverride !== null
+          ? sweepDirectionOverride
+          : undefined;
+      sweepPatternOverride = null;
+      sweepDirectionOverride = null;
       const result = completeGuidedSession(
         nextSession,
         before,
@@ -1032,6 +1050,12 @@
         kind: 'summary',
         summary: result.summary,
         chapter: sessionChapter,
+        ...(completedSweepPattern !== undefined
+          ? { sweepPattern: completedSweepPattern }
+          : {}),
+        ...(completedSweepDirection !== undefined
+          ? { sweepDirection: completedSweepDirection }
+          : {}),
       };
       return;
     }
@@ -1041,17 +1065,24 @@
       previousMode !== null &&
       nextSession.currentPrompt !== null &&
       nextSession.currentPrompt.mode !== previousMode;
+    const findStringChanged =
+      previousMode === 'find-fret' &&
+      nextSession.currentPrompt?.mode === 'find-fret' &&
+      previousString !== null &&
+      nextSession.currentPrompt.position.stringNumber !== previousString;
     if (
       !nextSession.blockTransitionPending &&
       (modeChanged ||
+        findStringChanged ||
         wasRevealed ||
         (typeof document !== 'undefined' &&
           (document.activeElement === null ||
             document.activeElement === document.body)))
     ) {
       // The control that answered the prompt was disabled or re-rendered, or
-      // interleaved mode switched between Fretboard and NotePicker; keep
-      // keyboard and screen-reader users anchored on the new prompt.
+      // interleaved mode switched between Fretboard and NotePicker, or a sweep
+      // moved to another string (disabling the tapped button); keep keyboard
+      // and screen-reader users anchored on the new prompt.
       guidedFocusPrompt = true;
     }
     if (
@@ -1660,6 +1691,8 @@
     clearGuidedAdvanceTimer();
     guidedSession = null;
     guidedBeforeProgress = null;
+    sweepPatternOverride = null;
+    sweepDirectionOverride = null;
     hubFocusPending = true;
     learnScreen = { kind: 'hub' };
     progressClockMs = Date.now();
@@ -1787,6 +1820,7 @@
     activeTab = nextTab;
     hubFocusPending = false;
     freePlayFocusPrompt = false;
+    guidedFocusPrompt = false;
     if (nextTab === 'learn') {
       progressClockMs = Date.now();
       if (
@@ -1854,6 +1888,8 @@
       handleOpenLesson(chapter);
       return;
     }
+    sweepPatternOverride = null;
+    sweepDirectionOverride = null;
     startGuidedSession({
       kind: 'chapter',
       chapter,
@@ -1887,6 +1923,8 @@
       kind: 'test-out',
       chapter,
       focus: 'both',
+      // Only honor a non-default order preference when the toggle is visible.
+      orderPreference: sessionFocus === 'both' ? sessionOrder : 'auto',
     });
   }
 
@@ -1912,13 +1950,22 @@
       case 'retry-test-out':
         handleTestOutChapter(action.chapter);
         return;
-      case 'practice-chapter':
+      case 'practice-chapter': {
+        const savedPattern = learnScreen.sweepPattern;
+        const savedDirection = learnScreen.sweepDirection;
+        sweepPatternOverride = savedPattern ?? null;
+        sweepDirectionOverride = savedDirection ?? null;
         startGuidedSession({
           kind: 'chapter',
           chapter: action.chapter,
           focus: sessionFocus,
+          ...(savedPattern !== undefined ? { sweepPattern: savedPattern } : {}),
+          ...(savedDirection !== undefined
+            ? { sweepDirection: savedDirection }
+            : {}),
         });
         return;
+      }
       case 'weak-spots':
         startGuidedSession({ kind: 'weak-spots', focus: sessionFocus });
         return;
@@ -1934,6 +1981,8 @@
     guidedBeforeProgress = null;
     lessonSelectedPosition = null;
     summarySelectedPosition = null;
+    sweepPatternOverride = null;
+    sweepDirectionOverride = null;
     hubFocusPending = true;
     learnScreen = { kind: 'hub' };
     progressClockMs = Date.now();
@@ -1947,6 +1996,8 @@
     selectedChapterId = null;
     lessonSelectedPosition = null;
     summarySelectedPosition = null;
+    sweepPatternOverride = null;
+    sweepDirectionOverride = null;
     guidedSession = null;
     guidedBeforeProgress = null;
     learnScreen = { kind: 'hub' };

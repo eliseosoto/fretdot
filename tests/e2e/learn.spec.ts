@@ -395,6 +395,12 @@ test('passes interleaved Chapter 3 Test-Out, shows summary card, and persists un
       const fret = nameMatch[2] ? Number(nameMatch[2]) : 0;
       const noteLabel = string6NoteByFret[fret]!;
       await advancePerf(1200);
+      if (deliberateMiss) {
+        const wrongNote = noteLabel === 'E' ? 'F' : 'E';
+        await page
+          .getByRole('button', { name: wrongNote, exact: true })
+          .click();
+      }
       await page.getByRole('button', { name: noteLabel, exact: true }).click();
       return 'name-note';
     }
@@ -587,6 +593,118 @@ test.describe('Learn es-MX layout', () => {
       lastFretClipped: false,
     });
   });
+
+  test('renders Mixto interleaved and Chapter 9 sweep controls in es-MX without overflow', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        'fretdot:progress:v1',
+        JSON.stringify({
+          version: 1,
+          cards: {},
+          unlockedChapterIds: [
+            'fret-landmarks',
+            'string-6-naturals',
+            'string-1-mirror',
+            'string-5-naturals',
+            'string-4-octaves',
+            'string-3-octaves',
+            'string-2-naturals',
+            'full-neck-naturals',
+          ],
+          testedOutChapterIds: [],
+          seenLessonChapterIds: [],
+          totalSessionsCompleted: 0,
+          updatedAtMs: Date.now(),
+        }),
+      );
+      Math.random = () => 0.1;
+    });
+    await page.goto('/');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.evaluate(() => document.fonts.ready);
+
+    await page.getByRole('button', { name: 'Aprender' }).click();
+    const orderGroup = page.getByRole('group', { name: 'Orden de la sesión' });
+    await expect(orderGroup).toBeVisible();
+    await orderGroup.getByRole('button', { name: 'Mixto' }).click();
+
+    const ch1 = page
+      .getByRole('region', { name: 'Ruta del diapasón' })
+      .getByRole('listitem')
+      .first();
+    await ch1.getByRole('button', { name: 'Practicar' }).click();
+    await page.getByRole('button', { name: 'Empezar práctica' }).click();
+    const banner = page.getByRole('region', { name: 'Sesión guiada' });
+    await expect(banner).toContainText('Mixto · Buscar');
+    await page
+      .getByRole('button', { name: 'Salir de la sesión guiada' })
+      .click();
+
+    const ch9 = page
+      .getByRole('region', { name: 'Ruta del diapasón' })
+      .getByRole('listitem')
+      .nth(8);
+    await ch9.getByRole('button', { name: 'Practicar' }).click();
+    await page
+      .getByRole('group', { name: 'Patrón de barrido' })
+      .getByRole('button', { name: '4tas' })
+      .click();
+    await page
+      .getByRole('group', { name: 'Dirección de cuerdas' })
+      .getByRole('button', { name: '1→6' })
+      .click();
+    await page.getByRole('button', { name: 'Empezar práctica' }).click();
+    await expect(banner).toContainText('4tas · Encuentra');
+    await expect(banner).toContainText('(1→6)');
+    const checkOverflow = () =>
+      page.evaluate(() => {
+        const workspace = document.querySelector('.workspace')!;
+        const neck = document.querySelector('.neck')!;
+        const lastFret = document
+          .querySelector('button[data-pos="6:12"]')!
+          .getBoundingClientRect();
+        return {
+          x:
+            document.documentElement.scrollWidth >
+            document.documentElement.clientWidth,
+          y: document.documentElement.scrollHeight > window.innerHeight,
+          workspaceClipped: workspace.scrollHeight > workspace.clientHeight + 1,
+          neckClipped: neck.scrollHeight > neck.clientHeight + 1,
+          lastFretClipped: lastFret.bottom > window.innerHeight + 1,
+        };
+      });
+    expect(await checkOverflow()).toEqual({
+      x: false,
+      y: false,
+      workspaceClipped: false,
+      neckClipped: false,
+      lastFretClipped: false,
+    });
+
+    await page
+      .getByRole('button', { name: 'Salir de la sesión guiada' })
+      .click();
+    await ch9.getByRole('button', { name: 'Lección', exact: true }).click();
+    await page
+      .getByRole('group', { name: 'Patrón de barrido' })
+      .getByRole('button', { name: 'Sin patrón' })
+      .click();
+    await page
+      .getByRole('group', { name: 'Dirección de cuerdas' })
+      .getByRole('button', { name: 'Aleatorio' })
+      .click();
+    await page.getByRole('button', { name: 'Empezar práctica' }).click();
+    await expect(banner).toContainText('Barrido sin patrón (Aleatorio)');
+    expect(await checkOverflow()).toEqual({
+      x: false,
+      y: false,
+      workspaceClipped: false,
+      neckClipped: false,
+      lastFretClipped: false,
+    });
+  });
 });
 
 test('shows Needs Name imbalance pill on HeatmapInspector and keeps Guided Name reveal unclipped', async ({
@@ -749,40 +867,50 @@ test.describe('Guided Name es-MX + Solfège wrapped hint layout', () => {
 test('migrates legacy v0.5.0 progress cleanly and runs Chapter 9 sweep controls without overflow', async ({
   page,
 }) => {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
   await page.addInitScript(() => {
-    window.localStorage.setItem(
-      'fretdot:progress:v1',
-      JSON.stringify({
-        version: 1,
-        cards: {
-          'find-fret:6:5': {
-            key: 'find-fret:6:5',
-            mode: 'find-fret',
-            position: { stringNumber: 6, fret: 5 },
-            stabilityDays: 5,
-            difficulty: 5,
-            lastReviewMs: Date.now(),
-            reps: 2,
-            lapses: 0,
-            ewmaResponseMs: 2_500,
-            recentOutcomes: [true, true],
+    if (!window.sessionStorage.getItem('__fretdot_migration_seeded')) {
+      window.sessionStorage.setItem('__fretdot_migration_seeded', '1');
+      window.localStorage.setItem(
+        'fretdot:progress:v1',
+        JSON.stringify({
+          version: 1,
+          cards: {
+            'find-fret:6:5': {
+              key: 'find-fret:6:5',
+              mode: 'find-fret',
+              position: { stringNumber: 6, fret: 5 },
+              stabilityDays: 5,
+              difficulty: 5,
+              lastReviewMs: Date.now(),
+              reps: 2,
+              lapses: 0,
+              ewmaResponseMs: 2_500,
+              recentOutcomes: [true, true],
+            },
           },
-        },
-        unlockedChapterIds: [
-          'open-landmarks',
-          'string-6-naturals',
-          'string-5-naturals',
-          'string-4-octaves',
-          'string-3-octaves',
-          'strings-2-1-naturals',
-          'full-neck-naturals',
-        ],
-        testedOutChapterIds: ['open-landmarks'],
-        seenLessonChapterIds: ['open-landmarks', 'strings-2-1-naturals'],
-        totalSessionsCompleted: 3,
-        updatedAtMs: Date.now(),
-      }),
-    );
+          unlockedChapterIds: [
+            'open-landmarks',
+            'string-6-naturals',
+            'string-5-naturals',
+            'string-4-octaves',
+            'string-3-octaves',
+            'strings-2-1-naturals',
+            'full-neck-naturals',
+          ],
+          testedOutChapterIds: ['open-landmarks'],
+          seenLessonChapterIds: ['open-landmarks', 'strings-2-1-naturals'],
+          totalSessionsCompleted: 3,
+          updatedAtMs: Date.now(),
+        }),
+      );
+    }
     Math.random = () => 0.1;
   });
 
@@ -790,15 +918,41 @@ test('migrates legacy v0.5.0 progress cleanly and runs Chapter 9 sweep controls 
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.evaluate(() => document.fonts.ready);
 
+  const expectedMigratedShape = (migrated: Record<string, unknown>) => {
+    const cards = migrated.cards as Record<string, unknown>;
+    expect(cards['find-fret:6:5']).toBeTruthy();
+    expect(migrated.testedOutChapterIds).toEqual([
+      'open-octaves',
+      'fret-landmarks',
+    ]);
+    expect(migrated.seenLessonChapterIds).toEqual([
+      'open-octaves',
+      'fret-landmarks',
+      'string-1-mirror',
+      'string-2-naturals',
+    ]);
+    const unlocked = migrated.unlockedChapterIds as string[];
+    expect(unlocked).not.toContain('open-landmarks');
+    expect(unlocked).not.toContain('strings-2-1-naturals');
+    expect(unlocked).not.toContain('open-octaves');
+    expect(unlocked).toContain('fret-landmarks');
+    expect(unlocked).toContain('string-1-mirror');
+    expect(unlocked).toContain('string-2-naturals');
+    expect(unlocked).toContain('full-neck-naturals');
+    expect(migrated.totalSessionsCompleted).toBe(3);
+  };
+
   const migrated = await page.evaluate(() =>
     JSON.parse(window.localStorage.getItem('fretdot:progress:v1') ?? '{}'),
   );
-  expect(migrated.cards['find-fret:6:5']).toBeTruthy();
-  expect(migrated.testedOutChapterIds).toEqual([
-    'open-octaves',
-    'fret-landmarks',
-  ]);
-  expect(migrated.unlockedChapterIds).toContain('full-neck-naturals');
+  expectedMigratedShape(migrated);
+
+  await page.reload();
+  await page.evaluate(() => document.fonts.ready);
+  const afterReload = await page.evaluate(() =>
+    JSON.parse(window.localStorage.getItem('fretdot:progress:v1') ?? '{}'),
+  );
+  expectedMigratedShape(afterReload);
 
   await page.getByRole('button', { name: 'Learn' }).click();
   await expect(
@@ -817,7 +971,7 @@ test('migrates legacy v0.5.0 progress cleanly and runs Chapter 9 sweep controls 
     .getByRole('region', { name: 'Fretboard path' })
     .getByRole('listitem')
     .nth(8);
-  await ch9Card.locator('.practice-btn').click();
+  await ch9Card.getByRole('button', { name: 'Practice', exact: true }).click();
   await expect(
     page.getByRole('group', { name: 'Sweep pattern' }),
   ).toBeVisible();
@@ -840,23 +994,24 @@ test('migrates legacy v0.5.0 progress cleanly and runs Chapter 9 sweep controls 
   await expect(banner).toContainText('4ths · Find');
   await expect(banner).toContainText('(1→6)');
 
-  const sweepOverflow = await page.evaluate(() => {
-    const workspace = document.querySelector('.workspace')!;
-    const neck = document.querySelector('.neck')!;
-    const lastFret = document
-      .querySelector('button[data-pos="6:12"]')!
-      .getBoundingClientRect();
-    return {
-      docX:
-        document.documentElement.scrollWidth >
-        document.documentElement.clientWidth,
-      docY: document.documentElement.scrollHeight > window.innerHeight,
-      workspaceY: workspace.scrollHeight > workspace.clientHeight + 1,
-      neckY: neck.scrollHeight > neck.clientHeight + 1,
-      lastFretClipped: lastFret.bottom > window.innerHeight + 1,
-    };
-  });
-  expect(sweepOverflow).toEqual({
+  const checkSweepOverflow = () =>
+    page.evaluate(() => {
+      const workspace = document.querySelector('.workspace')!;
+      const neck = document.querySelector('.neck')!;
+      const lastFret = document
+        .querySelector('button[data-pos="6:12"]')!
+        .getBoundingClientRect();
+      return {
+        docX:
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+        docY: document.documentElement.scrollHeight > window.innerHeight,
+        workspaceY: workspace.scrollHeight > workspace.clientHeight + 1,
+        neckY: neck.scrollHeight > neck.clientHeight + 1,
+        lastFretClipped: lastFret.bottom > window.innerHeight + 1,
+      };
+    });
+  expect(await checkSweepOverflow()).toEqual({
     docX: false,
     docY: false,
     workspaceY: false,
@@ -876,5 +1031,15 @@ test('migrates legacy v0.5.0 progress cleanly and runs Chapter 9 sweep controls 
     .getByRole('button', { name: 'Shuffle' })
     .click();
   await page.getByRole('button', { name: 'Start session' }).click();
-  await expect(banner).toContainText('Anti-pattern sweep');
+  await expect(banner).toContainText('Anti-pattern sweep (Shuffle)');
+  await expect(banner.locator('.sweep-dot')).toHaveCount(6);
+  expect(await checkSweepOverflow()).toEqual({
+    docX: false,
+    docY: false,
+    workspaceY: false,
+    neckY: false,
+    lastFretClipped: false,
+  });
+  expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
 });

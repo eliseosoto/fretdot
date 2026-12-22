@@ -5,6 +5,8 @@ import {
   advanceSessionPrompt,
   createEmptyProgressState,
   createGuidedSession,
+  getChapterById,
+  submitSessionAttempt,
   type GuidedSessionState,
   type SessionSummary,
 } from '$lib/progress';
@@ -20,17 +22,20 @@ describe('MicroLessonCard', () => {
     const onStart = vi.fn();
     const onBack = vi.fn();
 
-    const { rerender, unmount } = render(MicroLessonCard, {
-      chapter: ch6,
-      notation: 'english',
-      sessionFocus: 'both',
-      sessionOrder: 'auto',
-      previewNote: null,
-      onChangeFocus,
-      onChangeOrder,
-      onStart,
-      onBack,
-    });
+    const { rerender: rerenderStandard, unmount: unmountStandard } = render(
+      MicroLessonCard,
+      {
+        chapter: ch6,
+        notation: 'english',
+        sessionFocus: 'both',
+        sessionOrder: 'auto',
+        previewNote: null,
+        onChangeFocus,
+        onChangeOrder,
+        onStart,
+        onBack,
+      },
+    );
 
     const heading = screen.getByRole('heading', {
       name: 'D String (4th) via Octaves',
@@ -64,16 +69,20 @@ describe('MicroLessonCard', () => {
     );
     expect(onStart).toHaveBeenCalledOnce();
 
-    await rerender({ previewNote: getNoteAt(4, 5) });
+    await rerenderStandard({ previewNote: getNoteAt(4, 5) });
     expect(screen.getByText('4th string · Fret 5')).toBeInTheDocument();
     expect(screen.getByText('G')).toBeInTheDocument();
-    unmount();
+    await rerenderStandard({ sessionFocus: 'find-fret' });
+    expect(
+      screen.queryByRole('group', { name: 'Session order' }),
+    ).not.toBeInTheDocument();
+    unmountStandard();
 
     // Chapter 9 sweep chapter shows Sweep pattern and String direction controls.
     const ch9 = DEFAULT_CURRICULUM_TRACK.chapters[8]!;
     const onChangeSweepPattern = vi.fn();
     const onChangeSweepDirection = vi.fn();
-    render(MicroLessonCard, {
+    const { rerender: rerenderSweep } = render(MicroLessonCard, {
       chapter: ch9,
       notation: 'english',
       sessionFocus: 'both',
@@ -103,6 +112,13 @@ describe('MicroLessonCard', () => {
       ),
     );
     expect(onChangeSweepDirection).toHaveBeenCalledWith('descending');
+    await rerenderSweep({ sessionFocus: 'name-note' });
+    expect(
+      screen.queryByRole('group', { name: 'Sweep pattern' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('group', { name: 'String direction' }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -173,7 +189,7 @@ describe('SessionBanner', () => {
     expect(onContinueBlock).toHaveBeenCalledOnce();
   });
 
-  it('displays interleaved Mixed subtitle and direction/pattern-aware Chapter 9 sweep strips', () => {
+  it('displays interleaved Mixed subtitle and direction/pattern-aware Chapter 9 sweep strips', async () => {
     const ch3 = DEFAULT_CURRICULUM_TRACK.chapters[2]!;
     const mixed = createGuidedSession({
       kind: 'test-out',
@@ -243,13 +259,42 @@ describe('SessionBanner', () => {
       chapter: ch9,
       focus: 'find-fret',
       sweepPattern: 'anti-pattern',
-      sweepDirection: 'descending',
+      sweepDirection: 'shuffled',
       progress: createEmptyProgressState(),
       nowMs: 1_000,
-      random: () => 0.1,
+      random: (() => {
+        const seq = [0.42, 0.13, 0.77, 0.25, 0.91, 0.08, 0.64];
+        let idx = 0;
+        return () => seq[idx++ % seq.length] ?? 0.3;
+      })(),
     });
-    render(SessionBanner, {
-      session: anti,
+    let antiProg = createEmptyProgressState();
+    let antiCur = anti;
+    for (let step = 0; step < 2; step += 1) {
+      const p = antiCur.currentPrompt!;
+      const ans = submitSessionAttempt(
+        antiCur,
+        {
+          promptId: p.id,
+          mode: 'find-fret',
+          targetPosition: p.position,
+          targetPitchClass: p.note.pitchClass,
+          correct: true,
+          firstAttempt: true,
+          responseMs: 900,
+          timestampMs: 2_000 + step * 1_000,
+          tappedPosition: p.position,
+        },
+        antiProg,
+      );
+      antiProg = ans.progress;
+      antiCur = advanceSessionPrompt(ans.session, antiProg, {
+        nowMs: 2_000 + step * 1_000,
+        random: () => 0.2,
+      });
+    }
+    const antiView = render(SessionBanner, {
+      session: antiCur,
       chapterTitle: 'Full-Neck Naturals',
       notation: 'english',
       muted: false,
@@ -257,7 +302,149 @@ describe('SessionBanner', () => {
       onExit: vi.fn(),
       onContinueBlock: vi.fn(),
     });
-    expect(screen.getByText(/Anti-pattern sweep \(1→6\)/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Anti-pattern sweep \(Shuffle\)/),
+    ).toBeInTheDocument();
+    const shuffledDots = Array.from(
+      antiView.container.querySelectorAll('.sweep-dot'),
+    );
+    expect(shuffledDots.map((d) => d.textContent?.trim())).toEqual(
+      antiCur.activeSweepEntry!.stringOrder.map(String),
+    );
+    expect(
+      shuffledDots.filter((d) => d.getAttribute('data-state') === 'done'),
+    ).toHaveLength(2);
+    expect(
+      shuffledDots.filter((d) => d.getAttribute('data-state') === 'active'),
+    ).toHaveLength(1);
+    expect(
+      shuffledDots.filter((d) => d.getAttribute('data-state') === 'pending'),
+    ).toHaveLength(3);
+    antiView.unmount();
+
+    // Re-ask inside a sweep hides .sweep-strip; resuming restores it.
+    let reaskProg = createEmptyProgressState();
+    let reaskCur = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch9,
+      focus: 'find-fret',
+      sweepPattern: 'circle-of-fourths',
+      sweepDirection: 'ascending',
+      progress: reaskProg,
+      nowMs: 1_000,
+      random: () => 0.1,
+    });
+    const firstP = reaskCur.currentPrompt!;
+    const missed = submitSessionAttempt(
+      reaskCur,
+      {
+        promptId: firstP.id,
+        mode: 'find-fret',
+        targetPosition: firstP.position,
+        targetPitchClass: firstP.note.pitchClass,
+        correct: false,
+        firstAttempt: true,
+        responseMs: 1_000,
+        timestampMs: 1_000,
+        tappedPosition: {
+          stringNumber: firstP.position.stringNumber,
+          fret: (firstP.position.fret + 1) % 12,
+        },
+      },
+      reaskProg,
+    );
+    reaskProg = missed.progress;
+    reaskCur = advanceSessionPrompt(missed.session, reaskProg, {
+      random: () => 0.1,
+    });
+    while (!reaskCur.currentPromptIsReask && reaskCur.currentPrompt) {
+      const p = reaskCur.currentPrompt;
+      const ok = submitSessionAttempt(
+        reaskCur,
+        {
+          promptId: p.id,
+          mode: 'find-fret',
+          targetPosition: p.position,
+          targetPitchClass: p.note.pitchClass,
+          correct: true,
+          firstAttempt: true,
+          responseMs: 800,
+          timestampMs: 2_000,
+          tappedPosition: p.position,
+        },
+        reaskProg,
+      );
+      reaskProg = ok.progress;
+      reaskCur = advanceSessionPrompt(ok.session, reaskProg, {
+        random: () => 0.1,
+      });
+    }
+    expect(reaskCur.currentPromptIsReask).toBe(true);
+    const reaskView = render(SessionBanner, {
+      session: reaskCur,
+      chapterTitle: 'Full-Neck Naturals',
+      notation: 'english',
+      muted: false,
+      onToggleMute: vi.fn(),
+      onExit: vi.fn(),
+      onContinueBlock: vi.fn(),
+    });
+    expect(reaskView.container.querySelector('.sweep-strip')).toBeNull();
+    // Advance past re-ask -> sweep strip returns.
+    const resumed = advanceSessionPrompt(reaskCur, reaskProg, {
+      random: () => 0.1,
+    });
+    await reaskView.rerender({ session: resumed });
+    expect(reaskView.container.querySelector('.sweep-strip')).not.toBeNull();
+    reaskView.unmount();
+
+    // Round 0 -> Round 1 resets dot progress to 0 of 6 strings done and updates 4ths note.
+    let roundProg = createEmptyProgressState();
+    let roundCur = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch9,
+      focus: 'find-fret',
+      sweepPattern: 'circle-of-fourths',
+      sweepDirection: 'ascending',
+      progress: roundProg,
+      nowMs: 1_000,
+      random: () => 0,
+    });
+    const round0Pc = roundCur.currentPrompt!.note.pitchClass;
+    for (let i = 0; i < 6; i += 1) {
+      const p = roundCur.currentPrompt!;
+      const ok = submitSessionAttempt(
+        roundCur,
+        {
+          promptId: p.id,
+          mode: 'find-fret',
+          targetPosition: p.position,
+          targetPitchClass: p.note.pitchClass,
+          correct: true,
+          firstAttempt: true,
+          responseMs: 800,
+          timestampMs: 2_000 + i * 1_000,
+          tappedPosition: p.position,
+        },
+        roundProg,
+      );
+      roundProg = ok.progress;
+      roundCur = advanceSessionPrompt(ok.session, roundProg, {
+        random: () => 0,
+      });
+    }
+    expect(roundCur.activeSweepEntry?.roundIndex).toBe(1);
+    expect(roundCur.currentPrompt!.note.pitchClass).not.toBe(round0Pc);
+    render(SessionBanner, {
+      session: roundCur,
+      chapterTitle: 'Full-Neck Naturals',
+      notation: 'english',
+      muted: false,
+      onToggleMute: vi.fn(),
+      onExit: vi.fn(),
+      onContinueBlock: vi.fn(),
+    });
+    expect(screen.getByText(/0 of 6 strings done/)).toBeInTheDocument();
   });
 });
 
@@ -392,7 +579,7 @@ describe('SessionSummaryCard', () => {
       chapterTitle: 'Low E String (6th)',
       primaryAction: {
         kind: 'retry-test-out',
-        chapter: DEFAULT_CURRICULUM_TRACK.chapters[1]!,
+        chapter: getChapterById('string-6-naturals')!,
       },
       notation: 'english',
       selectedPosition: null,
@@ -430,7 +617,7 @@ describe('SessionSummaryCard', () => {
       chapterTitle: 'Full Chromatic Mastery',
       primaryAction: {
         kind: 'practice-chapter',
-        chapter: DEFAULT_CURRICULUM_TRACK.chapters[8]!,
+        chapter: getChapterById('full-chromatic')!,
       },
       notation: 'english',
       selectedPosition: null,

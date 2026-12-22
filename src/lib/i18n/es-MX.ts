@@ -327,7 +327,7 @@ export const esMX = {
       },
       'fret-landmarks': {
         title: 'Referencias en trastes 5 y 7',
-        subtitle: 'Anclas naturales en la zona media del mástil',
+        subtitle: 'Anclas naturales en la zona media del diapasón',
         takeaway:
           'Suma las anclas de los trastes 5 y 7 en todas las cuerdas (sin F# en la cuerda 2, traste 7) para ubicar cada nota cerca de una referencia.',
       },
@@ -338,7 +338,7 @@ export const esMX = {
           'La mayoría de las notas naturales están a un tono (2 trastes). Solo E–F (trastes 0–1) y B–C (trastes 7–8) están a medio tono, en trastes contiguos.',
       },
       'string-1-mirror': {
-        title: 'Espejo en cuerda 1 (E aguda)',
+        title: 'Espejo en cuerda 1 (E agudo)',
         subtitle: 'Coincidencia exacta con la cuerda 6',
         takeaway:
           'La cuerda 1 repite la cuerda 6 nota por nota dos octavas arriba. Empareja cada posición para duplicar tu avance de inmediato.',
@@ -371,7 +371,7 @@ export const esMX = {
         title: 'Naturales en todo el diapasón',
         subtitle: 'Barridos de varias notas en las 6 cuerdas',
         takeaway:
-          'Barre notas en todas las cuerdas — ascendente, descendente, por 4tas o una nota distinta por cuerda — para romper la muletilla de las octavas.',
+          'Barre notas en todas las cuerdas —en orden ascendente, descendente, por cuartas o con una nota distinta por cuerda— para romper la muletilla de las octavas.',
       },
       'bass-accidentals': {
         title: 'Sostenidos y bemoles (6–4)',
