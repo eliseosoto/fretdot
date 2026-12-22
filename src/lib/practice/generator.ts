@@ -24,6 +24,9 @@ export interface GeneratePromptOptions {
   readonly previousKey?: string | null;
   readonly allowedPositions?: readonly FretPosition[];
   readonly random?: () => number;
+  readonly getAccidentalExposure?: (
+    position: FretPosition,
+  ) => { readonly sharp: number; readonly flat: number } | undefined;
 }
 
 const VALID_STRINGS = new Set(STANDARD_TUNING.map((spec) => spec.stringNumber));
@@ -117,6 +120,9 @@ export function generatePrompt(
     chosen.note.pitchClass,
     config.accidentals,
     random,
+    mode === 'find-fret'
+      ? options.getAccidentalExposure?.(chosen.note.position)
+      : undefined,
   );
 
   const base = {

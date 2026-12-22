@@ -144,3 +144,94 @@ export function getPositionsForPitchClass(
 
   return positions;
 }
+
+export interface AnchorHint {
+  readonly position: FretPosition;
+  readonly relation: 'fret-landmark' | 'octave';
+}
+
+const LANDMARK_FRETS_DEFAULT: readonly number[] = [0, 5, 7, MAX_FRET];
+/** String 2 skips fret 7 (F# accidental), matching Chapter 1's natural landmarks. */
+const LANDMARK_FRETS_STRING_2: readonly number[] = [0, 5, MAX_FRET];
+
+const OCTAVE_BRIDGE_BY_STRING: Readonly<
+  Record<
+    GuitarStringNumber,
+    { readonly stringNumber: GuitarStringNumber; readonly fretOffset: number }
+  >
+> = {
+  1: { stringNumber: 3, fretOffset: -3 },
+  2: { stringNumber: 4, fretOffset: -3 },
+  3: { stringNumber: 5, fretOffset: -2 },
+  4: { stringNumber: 6, fretOffset: -2 },
+  5: { stringNumber: 3, fretOffset: 2 },
+  6: { stringNumber: 4, fretOffset: 2 },
+};
+
+/**
+ * Finds the nearest natural fret landmark on the same string, or an octave
+ * bridge when the position itself is already a landmark (0, 5, 7, or 12).
+ * When `bounds` is provided, non-landmark lookups prefer landmarks inside
+ * `[minFret, maxFret]` before falling back to the full neck.
+ */
+export function findNearestAnchor(
+  position: FretPosition,
+  bounds?: { readonly minFret?: number; readonly maxFret?: number },
+): AnchorHint | null {
+  const { stringNumber, fret } = position;
+  if (!Number.isInteger(fret) || fret < 0 || fret > MAX_FRET) {
+    return null;
+  }
+
+  const landmarks =
+    stringNumber === 2 ? LANDMARK_FRETS_STRING_2 : LANDMARK_FRETS_DEFAULT;
+
+  if (!landmarks.includes(fret)) {
+    let candidates = landmarks;
+    if (bounds) {
+      const min = Math.max(0, Math.min(MAX_FRET, bounds.minFret ?? 0));
+      const max = Math.max(min, Math.min(MAX_FRET, bounds.maxFret ?? MAX_FRET));
+      const inRange = landmarks.filter((f) => f >= min && f <= max);
+      if (inRange.length > 0) {
+        candidates = inRange;
+      }
+    }
+    let bestFret = candidates[0] ?? 0;
+    let bestDistance = Math.abs(fret - bestFret);
+    for (const candidate of candidates.slice(1)) {
+      const distance = Math.abs(fret - candidate);
+      // Strictly less breaks ties toward the lower fret.
+      if (distance < bestDistance) {
+        bestFret = candidate;
+        bestDistance = distance;
+      }
+    }
+    return {
+      position: { stringNumber, fret: bestFret },
+      relation: 'fret-landmark',
+    };
+  }
+
+  if (fret === 0) {
+    return {
+      position: { stringNumber, fret: MAX_FRET },
+      relation: 'octave',
+    };
+  }
+  if (fret === MAX_FRET) {
+    return {
+      position: { stringNumber, fret: 0 },
+      relation: 'octave',
+    };
+  }
+
+  const bridge = OCTAVE_BRIDGE_BY_STRING[stringNumber];
+  const anchorFret = fret + bridge.fretOffset;
+  if (anchorFret < 0 || anchorFret > MAX_FRET) {
+    return null;
+  }
+  return {
+    position: { stringNumber: bridge.stringNumber, fret: anchorFret },
+    relation: 'octave',
+  };
+}

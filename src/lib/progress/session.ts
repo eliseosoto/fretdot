@@ -1,8 +1,10 @@
 import {
+  MAX_FRET,
   STANDARD_TUNING,
   getNoteAt,
   getPositionsForPitchClass,
   positionKey,
+  type AccidentalPreference,
   type FretPosition,
   type PitchClass,
   type ResolvedNote,
@@ -12,12 +14,14 @@ import {
   type AccidentalFilter,
   type ActiveDrillMode,
   type AttemptEvent,
+  type AttemptInputSource,
   type DrillPrompt,
 } from '$lib/practice';
 import {
   DEFAULT_CURRICULUM_TRACK,
   getTrackProgress,
   getUnlockedReviewPositions,
+  syncStickyUnlocks,
 } from './curriculum';
 import {
   DISTRACTION_CUTOFF_MS,
@@ -30,6 +34,8 @@ import {
   computeMedian,
   getCardFromState,
   getCardMasteryTier,
+  getCellMastery,
+  getLaggingDirection,
   getWeakPositions,
   isCardDue,
 } from './mastery';
@@ -38,20 +44,23 @@ import {
   recordCompletedSession,
   recordProgressAttempt,
 } from './state';
-import type {
-  ChapterDefinition,
-  CompletedSessionResult,
-  CurriculumTrack,
-  GuidedSessionBlock,
-  GuidedSessionState,
-  MissedQueueEntry,
-  ProgressState,
-  SessionAttemptRecord,
-  SessionFocus,
-  SessionKind,
-  SessionLevelUp,
-  SessionSummary,
-  SweepQueueEntry,
+import {
+  progressItemKey,
+  type AccidentalExposure,
+  type ChapterDefinition,
+  type CompletedSessionResult,
+  type CurriculumTrack,
+  type GuidedSessionBlock,
+  type GuidedSessionState,
+  type MissedQueueEntry,
+  type ProgressItemKey,
+  type ProgressState,
+  type SessionAttemptRecord,
+  type SessionFocus,
+  type SessionKind,
+  type SessionLevelUp,
+  type SessionSummary,
+  type SweepQueueEntry,
 } from './types';
 
 export const DEFAULT_REVIEW_RATIO = 0.18;
@@ -74,6 +83,7 @@ export interface SelectAdaptivePromptOptions {
   readonly previousKey?: string | null;
   readonly excludeKeys?: readonly string[];
   readonly missedQueue?: readonly MissedQueueEntry[];
+  readonly lapsedCardKeys?: readonly ProgressItemKey[];
   readonly reviewRatio?: number;
   readonly id?: number;
   readonly random?: () => number;
@@ -83,6 +93,7 @@ export interface SelectAdaptivePromptResult {
   readonly prompt: DrillPrompt;
   readonly missedQueue: MissedQueueEntry[];
   readonly fromReview: boolean;
+  readonly fromMissedQueue: boolean;
 }
 
 export interface OneNoteSweepOptions {
@@ -138,17 +149,27 @@ function cardSelectionWeight(
   mode: ActiveDrillMode,
   position: FretPosition,
   nowMs: number,
+  lapsedCardKeys: readonly ProgressItemKey[] = [],
 ): number {
+  if (lapsedCardKeys.includes(progressItemKey(mode, position))) {
+    return 1.0;
+  }
   const card = getCardFromState(progress, mode, position);
+  const oppositeMode: ActiveDrillMode =
+    mode === 'find-fret' ? 'name-note' : 'find-fret';
+  const oppositeRank =
+    MASTERY_TIER_RANK[
+      getCardMasteryTier(getCardFromState(progress, oppositeMode, position))
+    ];
   if (!card || card.reps === 0) {
-    return 3.5;
+    return oppositeRank >= MASTERY_TIER_RANK.familiar ? 5.2 : 3.5;
   }
   if (card.recentOutcomes.at(-1) === false) {
     return 6.0;
   }
   const tier = getCardMasteryTier(card);
   if (tier === 'learning') {
-    return 5.0;
+    return oppositeRank >= MASTERY_TIER_RANK.fluent ? 5.4 : 5.0;
   }
   if (isCardDue(card, nowMs)) {
     return 4.5;
@@ -195,12 +216,20 @@ function buildPrompt(
   accidentalFilter: AccidentalFilter,
   id: number,
   random: () => number,
+  options: {
+    readonly accidentalOverride?: AccidentalPreference;
+    readonly exposure?: AccidentalExposure;
+  } = {},
 ): DrillPrompt {
-  const accidental = resolveAccidentalForPrompt(
-    option.note.pitchClass,
-    accidentalFilter,
-    random,
-  );
+  const accidental =
+    options.accidentalOverride !== undefined
+      ? options.accidentalOverride
+      : resolveAccidentalForPrompt(
+          option.note.pitchClass,
+          accidentalFilter,
+          random,
+          mode === 'find-fret' ? options.exposure : undefined,
+        );
   const base = {
     id,
     key: option.key,
@@ -225,6 +254,7 @@ export function selectAdaptivePrompt(
     nowMs = Date.now(),
     previousKey = null,
     excludeKeys = [],
+    lapsedCardKeys = [],
     reviewRatio = DEFAULT_REVIEW_RATIO,
     id = 1,
     random = Math.random,
@@ -236,10 +266,32 @@ export function selectAdaptivePrompt(
   }
 
   const nextQueue = (options.missedQueue ?? []).map((entry) => ({ ...entry }));
-  const readyIdx = nextQueue.findIndex(
+  const waitingKeys = new Set(
+    nextQueue.filter((entry) => entry.mode === mode).map((entry) => entry.key),
+  );
+  const reviewCandidates = dedupeCandidates(mode, reviewPositions).filter(
+    (item) => item.key !== previousKey,
+  );
+  const reviewWithoutWaiting =
+    waitingKeys.size > 0
+      ? reviewCandidates.filter((item) => !waitingKeys.has(item.key))
+      : reviewCandidates;
+  const reviewPool =
+    reviewWithoutWaiting.length > 0 ? reviewWithoutWaiting : reviewCandidates;
+
+  let readyIdx = nextQueue.findIndex(
     (entry) =>
       entry.mode === mode && entry.countdown <= 0 && entry.key !== previousKey,
   );
+  if (
+    readyIdx < 0 &&
+    baseCandidates.every((item) => item.key === previousKey) &&
+    reviewPool.length === 0
+  ) {
+    readyIdx = nextQueue.findIndex(
+      (entry) => entry.mode === mode && entry.countdown <= 0,
+    );
+  }
   if (readyIdx >= 0) {
     const [ready] = nextQueue.splice(readyIdx, 1);
     if (ready) {
@@ -251,27 +303,36 @@ export function selectAdaptivePrompt(
           accidentalFilter,
           id,
           random,
+          { accidentalOverride: ready.accidental },
         ),
         missedQueue: nextQueue,
         fromReview: false,
+        fromMissedQueue: true,
       };
     }
   }
 
-  const reviewPool = dedupeCandidates(mode, reviewPositions).filter(
-    (item) => item.key !== previousKey,
-  );
   const useReview =
     reviewPool.length > 0 && reviewRatio > 0 && random() < reviewRatio;
   if (useReview) {
     const reviewWeights = reviewPool.map((item) =>
-      cardSelectionWeight(progress, mode, item.note.position, nowMs),
+      cardSelectionWeight(
+        progress,
+        mode,
+        item.note.position,
+        nowMs,
+        lapsedCardKeys,
+      ),
     );
     const chosen = pickWeighted(reviewPool, reviewWeights, random);
     return {
-      prompt: buildPrompt(mode, chosen, accidentalFilter, id, random),
+      prompt: buildPrompt(mode, chosen, accidentalFilter, id, random, {
+        exposure: getCardFromState(progress, 'find-fret', chosen.note.position)
+          ?.accidentalExposure,
+      }),
       missedQueue: nextQueue,
       fromReview: true,
+      fromMissedQueue: false,
     };
   }
 
@@ -283,21 +344,37 @@ export function selectAdaptivePrompt(
   const freshPool =
     withoutExcluded.length > 0 ? withoutExcluded : baseCandidates;
 
+  const withoutWaiting =
+    waitingKeys.size > 0
+      ? freshPool.filter((item) => !waitingKeys.has(item.key))
+      : freshPool;
+  const waitingPool = withoutWaiting.length > 0 ? withoutWaiting : freshPool;
+
   const withoutPrev =
     previousKey === null
-      ? freshPool
-      : freshPool.filter((item) => item.key !== previousKey);
-  const pool = withoutPrev.length > 0 ? withoutPrev : freshPool;
+      ? waitingPool
+      : waitingPool.filter((item) => item.key !== previousKey);
+  const pool = withoutPrev.length > 0 ? withoutPrev : waitingPool;
 
   const weights = pool.map((item) =>
-    cardSelectionWeight(progress, mode, item.note.position, nowMs),
+    cardSelectionWeight(
+      progress,
+      mode,
+      item.note.position,
+      nowMs,
+      lapsedCardKeys,
+    ),
   );
   const chosen = pickWeighted(pool, weights, random);
 
   return {
-    prompt: buildPrompt(mode, chosen, accidentalFilter, id, random),
+    prompt: buildPrompt(mode, chosen, accidentalFilter, id, random, {
+      exposure: getCardFromState(progress, 'find-fret', chosen.note.position)
+        ?.accidentalExposure,
+    }),
     missedQueue: nextQueue,
     fromReview: false,
+    fromMissedQueue: false,
   };
 }
 
@@ -404,12 +481,15 @@ function resolveWeakSpotPositions(
   progress: ProgressState,
   nowMs: number,
   track: CurriculumTrack,
-): FretPosition[] {
+): {
+  readonly positions: FretPosition[];
+  readonly weakPositions: FretPosition[];
+} {
   const weak = getWeakPositions(progress, { nowMs, limit: 12 }).map(
     (cell) => cell.position,
   );
   if (weak.length >= 4) {
-    return weak;
+    return { positions: weak, weakPositions: weak };
   }
 
   const seen = new Set(weak.map((pos) => positionKey(pos)));
@@ -427,7 +507,7 @@ function resolveWeakSpotPositions(
       }
     }
   }
-  return combined;
+  return { positions: combined, weakPositions: weak };
 }
 
 export function createGuidedSession(
@@ -444,6 +524,7 @@ export function createGuidedSession(
   } = options;
 
   let candidatePositions: readonly FretPosition[];
+  let weakPositionsForTilt: readonly FretPosition[] = [];
   let reviewPositions: readonly FretPosition[] = [];
   let accidentalFilter: AccidentalFilter = 'all';
   let drillKind: GuidedSessionState['drillKind'] = 'standard';
@@ -476,12 +557,63 @@ export function createGuidedSession(
       );
     }
   } else {
-    candidatePositions = resolveWeakSpotPositions(progress, nowMs, track);
+    const resolvedWeak = resolveWeakSpotPositions(progress, nowMs, track);
+    candidatePositions = resolvedWeak.positions;
+    weakPositionsForTilt = resolvedWeak.weakPositions;
     totalTargetPrompts = DEFAULT_WEAK_SPOT_SESSION_LENGTH;
     reviewRatio = 0;
   }
 
-  const blocks = buildBlocks(focus, totalTargetPrompts);
+  let blocks = buildBlocks(focus, totalTargetPrompts);
+  if (
+    kind === 'weak-spots' &&
+    focus === 'both' &&
+    totalTargetPrompts > 1 &&
+    weakPositionsForTilt.length > 0
+  ) {
+    let nameLagging = 0;
+    let findLagging = 0;
+    for (const pos of weakPositionsForTilt) {
+      const lagging = getLaggingDirection(
+        getCellMastery(progress, pos, 'combined', nowMs),
+      );
+      if (lagging === 'name-note') {
+        nameLagging += 1;
+      } else if (lagging === 'find-fret') {
+        findLagging += 1;
+      }
+    }
+    const minTilt = Math.max(1, Math.ceil(weakPositionsForTilt.length / 3));
+    const primaryCount = Math.round((totalTargetPrompts * 2) / 3);
+    const secondaryCount = totalTargetPrompts - primaryCount;
+    if (nameLagging > findLagging && nameLagging >= minTilt) {
+      blocks = [
+        { mode: 'name-note', targetCount: primaryCount, completedCount: 0 },
+        ...(secondaryCount > 0
+          ? [
+              {
+                mode: 'find-fret' as const,
+                targetCount: secondaryCount,
+                completedCount: 0,
+              },
+            ]
+          : []),
+      ];
+    } else if (findLagging > nameLagging && findLagging >= minTilt) {
+      blocks = [
+        { mode: 'find-fret', targetCount: primaryCount, completedCount: 0 },
+        ...(secondaryCount > 0
+          ? [
+              {
+                mode: 'name-note' as const,
+                targetCount: secondaryCount,
+                completedCount: 0,
+              },
+            ]
+          : []),
+      ];
+    }
+  }
   const firstBlock = blocks[0];
   if (!firstBlock) {
     throw new Error('Session produced no blocks.');
@@ -512,6 +644,10 @@ export function createGuidedSession(
         accidentalFilter,
         1,
         random,
+        {
+          exposure: getCardFromState(progress, 'find-fret', note.position)
+            ?.accidentalExposure,
+        },
       );
     } else {
       const selected = selectAdaptivePrompt({
@@ -560,6 +696,8 @@ export function createGuidedSession(
     nextPromptId: 2,
     currentPrompt,
     currentPromptAnswered: false,
+    currentPromptIsReask: false,
+    lapsedCardKeys: [],
     missedQueue,
     sweepQueue,
     attempts: [],
@@ -570,13 +708,41 @@ export function createGuidedSession(
   };
 }
 
+function cardKeysForAttempt(
+  mode: ActiveDrillMode,
+  position: FretPosition,
+  mirrorOpenOctave: boolean,
+): ProgressItemKey[] {
+  const keys: ProgressItemKey[] = [progressItemKey(mode, position)];
+  if (mirrorOpenOctave) {
+    if (position.fret === 0) {
+      keys.push(
+        progressItemKey(mode, {
+          stringNumber: position.stringNumber,
+          fret: MAX_FRET,
+        }),
+      );
+    } else if (position.fret === MAX_FRET) {
+      keys.push(
+        progressItemKey(mode, {
+          stringNumber: position.stringNumber,
+          fret: 0,
+        }),
+      );
+    }
+  }
+  return keys;
+}
+
 export function submitSessionAttempt(
   session: GuidedSessionState,
   event: AttemptEvent,
   progress: ProgressState,
+  track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
 ): { session: GuidedSessionState; progress: ProgressState } {
   if (
     session.completed ||
+    session.blockTransitionPending ||
     !session.currentPrompt ||
     session.currentPromptAnswered ||
     event.promptId !== session.currentPrompt.id ||
@@ -597,10 +763,18 @@ export function submitSessionAttempt(
   // Mirroring only when both frets are candidates mis-credits weak-spot
   // sessions, which can contain fret 12 without fret 0 (or vice versa).
   const mirrorsOpen = event.mode === 'find-fret';
-
-  const nextProgress = recordProgressAttempt(progress, event, {
-    mirrorOpenOctave: mirrorsOpen,
-  });
+  const primaryPosition =
+    event.mode === 'find-fret' && event.correct
+      ? event.tappedPosition
+      : event.targetPosition;
+  const attemptKeys = cardKeysForAttempt(
+    event.mode,
+    primaryPosition,
+    mirrorsOpen,
+  );
+  const isInSessionLapsed =
+    session.currentPromptIsReask ||
+    attemptKeys.some((key) => session.lapsedCardKeys.includes(key));
 
   if (!event.firstAttempt) {
     return {
@@ -610,8 +784,28 @@ export function submitSessionAttempt(
           ? true
           : session.currentPromptAnswered,
       },
-      progress: nextProgress,
+      progress,
     };
+  }
+
+  // In-session missed re-asks are scaffold-only retrieval practice: never let
+  // them clear the lapse's isDue flag, bump reps, or grow stability.
+  let nextProgress: ProgressState;
+  if (isInSessionLapsed) {
+    nextProgress = progress;
+  } else {
+    // Pre-sync before a miss so legacy/imported states never re-lock an
+    // already-satisfied chapter on the first lapse.
+    const baseProgress = event.correct
+      ? progress
+      : syncStickyUnlocks(progress, event.timestampMs, track);
+    nextProgress = syncStickyUnlocks(
+      recordProgressAttempt(baseProgress, event, {
+        mirrorOpenOctave: mirrorsOpen,
+      }),
+      event.timestampMs,
+      track,
+    );
   }
 
   const record: SessionAttemptRecord = {
@@ -623,29 +817,40 @@ export function submitSessionAttempt(
     correct: event.correct,
     responseMs: event.responseMs,
     inputSource: event.inputSource ?? 'touch',
+    ...(event.revealed ? { revealed: true } : {}),
   };
 
+  let nextLapsedCardKeys = session.lapsedCardKeys;
   let nextQueue = session.missedQueue;
-  if (!event.correct && session.kind !== 'test-out') {
-    const distinctCount = dedupeCandidates(
-      event.mode,
-      session.candidatePositions,
-    ).length;
-    const countdown = distinctCount <= 2 ? 1 : 2;
-    const alreadyQueued = session.missedQueue.some(
-      (entry) =>
-        entry.mode === event.mode && entry.key === session.currentPrompt?.key,
+  if (!event.correct) {
+    const missingKeys = attemptKeys.filter(
+      (key) => !session.lapsedCardKeys.includes(key),
     );
-    if (!alreadyQueued) {
-      nextQueue = [
-        ...session.missedQueue,
-        {
-          mode: event.mode,
-          key: session.currentPrompt.key,
-          position: event.targetPosition,
-          countdown,
-        },
-      ];
+    if (missingKeys.length > 0) {
+      nextLapsedCardKeys = [...session.lapsedCardKeys, ...missingKeys];
+    }
+    if (session.kind !== 'test-out') {
+      const distinctCount = dedupeCandidates(
+        event.mode,
+        session.candidatePositions,
+      ).length;
+      const countdown = distinctCount <= 2 ? 1 : 2;
+      const alreadyQueued = session.missedQueue.some(
+        (entry) =>
+          entry.mode === event.mode && entry.key === session.currentPrompt?.key,
+      );
+      if (!alreadyQueued) {
+        nextQueue = [
+          ...session.missedQueue,
+          {
+            mode: event.mode,
+            key: session.currentPrompt.key,
+            position: event.targetPosition,
+            countdown,
+            accidental: session.currentPrompt.accidental,
+          },
+        ];
+      }
     }
   }
 
@@ -653,10 +858,85 @@ export function submitSessionAttempt(
     session: {
       ...session,
       attempts: [...session.attempts, record],
+      lapsedCardKeys: nextLapsedCardKeys,
       missedQueue: nextQueue,
       currentPromptAnswered: event.correct,
     },
     progress: nextProgress,
+  };
+}
+
+/**
+ * Reveals the current prompt cleanly: records an honest FSRS lapse if the
+ * learner has not already attempted this prompt, and marks it answered so the
+ * learner advances manually after studying the answer and anchor.
+ */
+export function revealSessionPrompt(
+  session: GuidedSessionState,
+  progress: ProgressState,
+  options: {
+    readonly responseMs: number;
+    readonly timestampMs: number;
+    readonly inputSource?: AttemptInputSource;
+    readonly track?: CurriculumTrack;
+  },
+): { session: GuidedSessionState; progress: ProgressState } {
+  const prompt = session.currentPrompt;
+  if (
+    session.completed ||
+    session.blockTransitionPending ||
+    !prompt ||
+    session.currentPromptAnswered
+  ) {
+    return { session, progress };
+  }
+  if (session.attempts.some((attempt) => attempt.promptId === prompt.id)) {
+    return {
+      session: { ...session, currentPromptAnswered: true },
+      progress,
+    };
+  }
+
+  const event: AttemptEvent =
+    prompt.mode === 'find-fret'
+      ? {
+          promptId: prompt.id,
+          mode: 'find-fret',
+          targetPosition: prompt.position,
+          targetPitchClass: prompt.note.pitchClass,
+          correct: false,
+          firstAttempt: true,
+          responseMs: options.responseMs,
+          timestampMs: options.timestampMs,
+          inputSource: options.inputSource,
+          revealed: true,
+          accidental:
+            session.accidentalFilter === 'all' ? prompt.accidental : undefined,
+          tappedPosition: prompt.position,
+        }
+      : {
+          promptId: prompt.id,
+          mode: 'name-note',
+          targetPosition: prompt.position,
+          targetPitchClass: prompt.note.pitchClass,
+          correct: false,
+          firstAttempt: true,
+          responseMs: options.responseMs,
+          timestampMs: options.timestampMs,
+          inputSource: options.inputSource,
+          revealed: true,
+          guessedPitchClass: prompt.note.pitchClass,
+        };
+
+  const submitted = submitSessionAttempt(
+    session,
+    event,
+    progress,
+    options.track,
+  );
+  return {
+    session: { ...submitted.session, currentPromptAnswered: true },
+    progress: submitted.progress,
   };
 }
 
@@ -699,6 +979,7 @@ export function advanceSessionPrompt(
         blockTransitionPending: false,
         currentPrompt: null,
         currentPromptAnswered: false,
+        currentPromptIsReask: false,
         missedQueue: [],
         sweepQueue: [],
       };
@@ -712,6 +993,7 @@ export function advanceSessionPrompt(
       progress,
       nowMs,
       previousKey: null,
+      lapsedCardKeys: session.lapsedCardKeys,
       reviewRatio: session.reviewRatio,
       id: session.nextPromptId,
       random,
@@ -726,6 +1008,7 @@ export function advanceSessionPrompt(
       nextPromptId: session.nextPromptId + 1,
       currentPrompt: selected.prompt,
       currentPromptAnswered: false,
+      currentPromptIsReask: false,
       missedQueue: [],
       sweepQueue: [],
     };
@@ -767,8 +1050,13 @@ export function advanceSessionPrompt(
           session.accidentalFilter,
           session.nextPromptId,
           random,
+          {
+            exposure: getCardFromState(progress, 'find-fret', note.position)
+              ?.accidentalExposure,
+          },
         ),
         currentPromptAnswered: false,
+        currentPromptIsReask: false,
         missedQueue: decrementedQueue,
         sweepQueue: remainingSweep,
       };
@@ -792,6 +1080,7 @@ export function advanceSessionPrompt(
     previousKey,
     excludeKeys,
     missedQueue: decrementedQueue,
+    lapsedCardKeys: session.lapsedCardKeys,
     reviewRatio: session.reviewRatio,
     id: session.nextPromptId,
     random,
@@ -805,6 +1094,7 @@ export function advanceSessionPrompt(
     nextPromptId: session.nextPromptId + 1,
     currentPrompt: selected.prompt,
     currentPromptAnswered: false,
+    currentPromptIsReask: selected.fromMissedQueue,
     missedQueue: selected.missedQueue,
   };
 }
@@ -860,6 +1150,9 @@ export function summarizeSession(
 
   const responseSamples: number[] = [];
   for (const attempt of session.attempts) {
+    if (!attempt.correct) {
+      continue;
+    }
     const sample = validResponseMs(attempt);
     if (sample !== null) {
       responseSamples.push(sample);
@@ -967,6 +1260,7 @@ export function completeGuidedSession(
   if (testOutPassed && session.chapterId) {
     nextProgress = markChapterTestedOut(nextProgress, session.chapterId, nowMs);
   }
+  nextProgress = syncStickyUnlocks(nextProgress, nowMs, track);
 
   const summary = summarizeSession(
     session,

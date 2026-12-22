@@ -800,6 +800,10 @@
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
 
+    &:has(.marker) {
+      z-index: 5;
+    }
+
     &:disabled {
       cursor: default;
     }
@@ -1017,6 +1021,21 @@
     .inlay,
     .side-tick {
       background: GrayText;
+    }
+
+    .marker {
+      background: Canvas;
+      color: CanvasText;
+      border: 1.5px solid CanvasText;
+    }
+
+    .marker[data-tone='accent'] {
+      border: 2px solid Highlight;
+      outline: 1px solid Highlight;
+    }
+
+    .marker[data-tone='preview'] {
+      border-style: dashed;
     }
   }
 </style>

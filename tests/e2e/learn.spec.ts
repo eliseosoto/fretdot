@@ -565,13 +565,103 @@ test.describe('Learn es-MX layout', () => {
     await expect(
       page.getByRole('region', { name: 'Sesión guiada' }),
     ).toBeVisible();
+    await page.getByRole('button', { name: 'Mostrar respuesta' }).click();
+    await expect(page.getByRole('button', { name: 'Siguiente' })).toBeFocused();
 
-    const sessionOverflow = await page.evaluate(() => ({
-      x:
-        document.documentElement.scrollWidth >
-        document.documentElement.clientWidth,
-      y: document.documentElement.scrollHeight > window.innerHeight,
-    }));
-    expect(sessionOverflow).toEqual({ x: false, y: false });
+    const sessionOverflow = await page.evaluate(() => {
+      const workspace = document.querySelector('.workspace')!;
+      const neck = document.querySelector('.neck')!;
+      const lastFret = document
+        .querySelector('button[data-pos="6:12"]')!
+        .getBoundingClientRect();
+      return {
+        x:
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+        y: document.documentElement.scrollHeight > window.innerHeight,
+        workspaceClipped: workspace.scrollHeight > workspace.clientHeight + 1,
+        neckClipped: neck.scrollHeight > neck.clientHeight + 1,
+        lastFretClipped: lastFret.bottom > window.innerHeight + 1,
+      };
+    });
+    expect(sessionOverflow).toEqual({
+      x: false,
+      y: false,
+      workspaceClipped: false,
+      neckClipped: false,
+      lastFretClipped: false,
+    });
   });
+});
+
+test('shows Needs Name imbalance pill on HeatmapInspector and keeps Guided Name reveal unclipped', async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'fretdot:progress:v1',
+      JSON.stringify({
+        version: 1,
+        cards: {
+          'find-fret:6:5': {
+            key: 'find-fret:6:5',
+            mode: 'find-fret',
+            position: { stringNumber: 6, fret: 5 },
+            stabilityDays: 5,
+            difficulty: 5,
+            lastReviewMs: Date.now(),
+            reps: 2,
+            lapses: 0,
+            ewmaResponseMs: 3_500,
+            recentOutcomes: [true, true],
+          },
+        },
+        testedOutChapterIds: [],
+        unlockedChapterIds: [],
+        seenLessonChapterIds: [],
+        totalSessionsCompleted: 0,
+        updatedAtMs: Date.now(),
+      }),
+    );
+    Math.random = () => 0.05;
+  });
+
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.evaluate(() => document.fonts.ready);
+
+  await page.getByRole('button', { name: 'Learn' }).click();
+  if (testInfo.project.name === 'mobile-portrait') {
+    await page.getByRole('button', { name: 'Heatmap' }).click();
+  }
+  await page.getByRole('button', { name: /String 6, fret 5/ }).click();
+  await expect(page.getByText('Needs Name')).toBeVisible();
+
+  if (testInfo.project.name === 'mobile-portrait') {
+    await page.getByRole('button', { name: 'Path' }).click();
+  }
+  await page
+    .getByRole('group', { name: 'Session skill focus' })
+    .getByRole('button', { name: 'Name' })
+    .click();
+  await page
+    .getByRole('region', { name: 'Fretboard path' })
+    .getByRole('listitem')
+    .first()
+    .locator('.practice-btn')
+    .click();
+  await page.getByRole('button', { name: 'Start session' }).click();
+  await page.getByRole('button', { name: 'Reveal answer' }).click();
+  await expect(page.getByRole('button', { name: 'Next' })).toBeFocused();
+  const neckClipped = await page.evaluate(() => {
+    const neck = document.querySelector('.neck')!;
+    const lastFret = document
+      .querySelector('button[data-pos="6:12"]')!
+      .getBoundingClientRect();
+    return {
+      neckY: neck.scrollHeight > neck.clientHeight + 1,
+      lastFretY: lastFret.bottom > window.innerHeight + 1,
+    };
+  });
+  expect(neckClipped).toEqual({ neckY: false, lastFretY: false });
 });

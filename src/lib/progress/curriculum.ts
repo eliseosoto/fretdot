@@ -388,6 +388,7 @@ function isChapterUnlocked(
 
   if (
     chapter.prerequisites.length === 0 ||
+    state.unlockedChapterIds.includes(chapter.id) ||
     isChapterSatisfied(state, chapter, nowMs, caches)
   ) {
     caches.unlocked.set(chapter.id, true);
@@ -482,6 +483,37 @@ export function getTrackProgress(
   return track.chapters.map((chapter) =>
     buildChapterProgress(state, chapter, nowMs, track, caches),
   );
+}
+
+/**
+ * Persists any newly earned chapter unlocks (with prerequisites) so future
+ * FSRS decay or accuracy dips never re-lock a chapter the learner unlocked.
+ */
+export function syncStickyUnlocks(
+  state: ProgressState,
+  nowMs: number,
+  track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
+): ProgressState {
+  const summaries = getTrackProgress(state, nowMs, track);
+  const newlyUnlocked: string[] = [];
+  for (const summary of summaries) {
+    if (
+      summary.unlocked &&
+      summary.chapter.prerequisites.length > 0 &&
+      !state.unlockedChapterIds.includes(summary.chapter.id)
+    ) {
+      newlyUnlocked.push(summary.chapter.id);
+    }
+  }
+  if (newlyUnlocked.length === 0) {
+    return state;
+  }
+  const safeNow = Number.isFinite(nowMs) && nowMs >= 0 ? nowMs : 0;
+  return {
+    ...state,
+    unlockedChapterIds: [...state.unlockedChapterIds, ...newlyUnlocked],
+    updatedAtMs: Math.max(state.updatedAtMs, safeNow),
+  };
 }
 
 export function getUnlockedReviewPositions(

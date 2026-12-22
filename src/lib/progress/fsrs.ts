@@ -1,6 +1,16 @@
-import type { FretPosition } from '$lib/music';
+import {
+  getNoteAt,
+  isAccidental,
+  type AccidentalPreference,
+  type FretPosition,
+} from '$lib/music';
 import type { ActiveDrillMode, AttemptInputSource } from '$lib/practice';
-import { progressItemKey, type CardProgress, type FsrsRating } from './types';
+import {
+  progressItemKey,
+  type AccidentalExposure,
+  type CardProgress,
+  type FsrsRating,
+} from './types';
 
 export const MS_PER_DAY = 86_400_000;
 export const DISTRACTION_CUTOFF_MS = 15_000;
@@ -48,6 +58,7 @@ export interface UpdateCardInput {
   readonly responseMs: number;
   readonly timestampMs: number;
   readonly inputSource?: AttemptInputSource;
+  readonly accidental?: AccidentalPreference;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -188,10 +199,20 @@ export function updateCardProgress(
       0,
       (safeTimestampMs - existing.lastReviewMs) / MS_PER_DAY,
     );
-    difficulty = nextDifficulty(existing.difficulty, rating);
-    if (elapsedDays < SAME_DAY_THRESHOLD_DAYS) {
+    const lapsedSameDay =
+      rating > 1 &&
+      (existing.lastLapseMs !== undefined
+        ? Math.max(0, (safeTimestampMs - existing.lastLapseMs) / MS_PER_DAY) <
+          SAME_DAY_THRESHOLD_DAYS
+        : existing.recentOutcomes.at(-1) === false);
+    if (elapsedDays < SAME_DAY_THRESHOLD_DAYS && lapsedSameDay) {
+      stabilityDays = existing.stabilityDays;
+      difficulty = existing.difficulty;
+    } else if (elapsedDays < SAME_DAY_THRESHOLD_DAYS) {
+      difficulty = nextDifficulty(existing.difficulty, rating);
       stabilityDays = nextSameDayStability(existing.stabilityDays, rating);
     } else {
+      difficulty = nextDifficulty(existing.difficulty, rating);
       const retrievability = computeRetrievability(
         elapsedDays,
         existing.stabilityDays,
@@ -226,7 +247,25 @@ export function updateCardProgress(
     input.correct,
   ].slice(-RECENT_WINDOW_SIZE);
 
-  return {
+  let accidentalExposure: AccidentalExposure | undefined;
+  if (
+    mode === 'find-fret' &&
+    isAccidental(getNoteAt(position.stringNumber, position.fret).pitchClass)
+  ) {
+    if (input.accidental === 'sharp' || input.accidental === 'flat') {
+      const prev = existing?.accidentalExposure ?? { sharp: 0, flat: 0 };
+      accidentalExposure = {
+        sharp: prev.sharp + (input.accidental === 'sharp' ? 1 : 0),
+        flat: prev.flat + (input.accidental === 'flat' ? 1 : 0),
+      };
+    } else if (existing?.accidentalExposure) {
+      accidentalExposure = existing.accidentalExposure;
+    }
+  }
+
+  const lastLapseMs = rating === 1 ? safeTimestampMs : existing?.lastLapseMs;
+
+  const card: CardProgress = {
     key,
     mode,
     position: {
@@ -236,9 +275,12 @@ export function updateCardProgress(
     stabilityDays,
     difficulty,
     lastReviewMs: safeTimestampMs,
+    ...(lastLapseMs !== undefined ? { lastLapseMs } : {}),
     reps,
     lapses,
     ewmaResponseMs,
     recentOutcomes,
+    ...(accidentalExposure ? { accidentalExposure } : {}),
   };
+  return card;
 }

@@ -1,5 +1,6 @@
 import type {
   AccidentalPreference,
+  AnchorHint,
   FretPosition,
   GuitarStringNumber,
   PitchClass,
@@ -63,11 +64,13 @@ interface BaseAttemptEvent {
   readonly responseMs: number;
   readonly timestampMs: number;
   readonly inputSource?: AttemptInputSource;
+  readonly revealed?: boolean;
 }
 
 export interface FindFretAttemptEvent extends BaseAttemptEvent {
   readonly mode: 'find-fret';
   readonly tappedPosition: FretPosition;
+  readonly accidental?: AccidentalPreference;
 }
 
 export interface NameNoteAttemptEvent extends BaseAttemptEvent {
@@ -90,12 +93,24 @@ export type DrillFeedback =
       readonly accidental: AccidentalPreference;
     }
   | {
+      readonly kind: 'find-revealed';
+      readonly pitchClass: PitchClass;
+      readonly accidental: AccidentalPreference;
+      readonly fret: number;
+      readonly anchor: AnchorHint | null;
+    }
+  | {
       readonly kind: 'name-correct';
       readonly pitchClass: PitchClass;
     }
   | {
       readonly kind: 'name-wrong';
       readonly pitchClass: PitchClass;
+    }
+  | {
+      readonly kind: 'name-revealed';
+      readonly pitchClass: PitchClass;
+      readonly anchor: AnchorHint | null;
     };
 
 export interface SessionStats {

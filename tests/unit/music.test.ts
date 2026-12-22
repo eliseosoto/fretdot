@@ -1,6 +1,7 @@
 import {
   A4_HZ,
   A4_MIDI,
+  findNearestAnchor,
   formatFrequency,
   formatMidiNote,
   formatPitchClass,
@@ -263,5 +264,135 @@ describe('music/fretboard', () => {
       false,
       false,
     ]);
+  });
+
+  it('finds nearest natural landmarks and octave bridges for reveal hints', () => {
+    // Non-landmarks pick nearest natural landmark; ties break lower.
+    expect(findNearestAnchor({ stringNumber: 6, fret: 3 })).toEqual({
+      position: { stringNumber: 6, fret: 5 },
+      relation: 'fret-landmark',
+    });
+    expect(findNearestAnchor({ stringNumber: 6, fret: 6 })).toEqual({
+      position: { stringNumber: 6, fret: 5 },
+      relation: 'fret-landmark',
+    });
+    expect(findNearestAnchor({ stringNumber: 5, fret: 10 })).toEqual({
+      position: { stringNumber: 5, fret: 12 },
+      relation: 'fret-landmark',
+    });
+    // String 2 skips fret 7 (F# accidental), so 2:7 anchors to 2:5.
+    expect(findNearestAnchor({ stringNumber: 2, fret: 7 })).toEqual({
+      position: { stringNumber: 2, fret: 5 },
+      relation: 'fret-landmark',
+    });
+
+    // Open and fret 12 bridge to each other.
+    expect(findNearestAnchor({ stringNumber: 6, fret: 0 })).toEqual({
+      position: { stringNumber: 6, fret: 12 },
+      relation: 'octave',
+    });
+    expect(findNearestAnchor({ stringNumber: 2, fret: 12 })).toEqual({
+      position: { stringNumber: 2, fret: 0 },
+      relation: 'octave',
+    });
+
+    // Fret 5/7 landmarks map to matching octave bridges on all 6 strings.
+    const bridges: Array<
+      [
+        { stringNumber: 1 | 2 | 3 | 4 | 5 | 6; fret: number },
+        { stringNumber: 1 | 2 | 3 | 4 | 5 | 6; fret: number },
+      ]
+    > = [
+      [
+        { stringNumber: 1, fret: 5 },
+        { stringNumber: 3, fret: 2 },
+      ],
+      [
+        { stringNumber: 1, fret: 7 },
+        { stringNumber: 3, fret: 4 },
+      ],
+      [
+        { stringNumber: 2, fret: 5 },
+        { stringNumber: 4, fret: 2 },
+      ],
+      [
+        { stringNumber: 3, fret: 5 },
+        { stringNumber: 5, fret: 3 },
+      ],
+      [
+        { stringNumber: 4, fret: 7 },
+        { stringNumber: 6, fret: 5 },
+      ],
+      [
+        { stringNumber: 5, fret: 5 },
+        { stringNumber: 3, fret: 7 },
+      ],
+      [
+        { stringNumber: 6, fret: 7 },
+        { stringNumber: 4, fret: 9 },
+      ],
+    ];
+    for (const [source, expectedAnchor] of bridges) {
+      expect(findNearestAnchor(source)).toEqual({
+        position: expectedAnchor,
+        relation: 'octave',
+      });
+      const srcNote = getNoteAt(source.stringNumber, source.fret);
+      const ancNote = getNoteAt(
+        expectedAnchor.stringNumber,
+        expectedAnchor.fret,
+      );
+      expect(ancNote.pitchClass).toBe(srcNote.pitchClass);
+      expect(Math.abs(ancNote.midi - srcNote.midi)).toBe(12);
+    }
+
+    // Check invariants across all 78 positions (strings 1..6, frets 0..12).
+    for (const spec of STANDARD_TUNING) {
+      for (let fret = 0; fret <= 12; fret += 1) {
+        const source = { stringNumber: spec.stringNumber, fret };
+        const hint = findNearestAnchor(source);
+        expect(hint).not.toBeNull();
+        expect(hint!.position).not.toEqual(source);
+        expect(hint!.position.fret).toBeGreaterThanOrEqual(0);
+        expect(hint!.position.fret).toBeLessThanOrEqual(12);
+        const srcNote = getNoteAt(source.stringNumber, source.fret);
+        const ancNote = getNoteAt(
+          hint!.position.stringNumber,
+          hint!.position.fret,
+        );
+        if (hint!.relation === 'fret-landmark') {
+          expect(hint!.position.stringNumber).toBe(source.stringNumber);
+          expect(isNatural(ancNote.pitchClass)).toBe(true);
+        } else {
+          expect(ancNote.pitchClass).toBe(srcNote.pitchClass);
+          expect(Math.abs(ancNote.midi - srcNote.midi)).toBe(12);
+        }
+      }
+    }
+
+    // Optional bounds prefer in-range landmarks, falling back to full neck when none fit.
+    expect(
+      findNearestAnchor(
+        { stringNumber: 6, fret: 3 },
+        { minFret: 0, maxFret: 4 },
+      ),
+    ).toEqual({
+      position: { stringNumber: 6, fret: 0 },
+      relation: 'fret-landmark',
+    });
+    expect(
+      findNearestAnchor(
+        { stringNumber: 6, fret: 3 },
+        { minFret: 1, maxFret: 4 },
+      ),
+    ).toEqual({
+      position: { stringNumber: 6, fret: 5 },
+      relation: 'fret-landmark',
+    });
+
+    // Out-of-range frets return null.
+    expect(findNearestAnchor({ stringNumber: 6, fret: -1 })).toBeNull();
+    expect(findNearestAnchor({ stringNumber: 6, fret: 13 })).toBeNull();
+    expect(findNearestAnchor({ stringNumber: 6, fret: 2.5 })).toBeNull();
   });
 });

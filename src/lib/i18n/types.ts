@@ -111,12 +111,29 @@ export interface MessageCatalog {
     readonly nameHint: string;
     readonly feedbackFindCorrect: (noteLabel: string, fret: number) => string;
     readonly feedbackFindWrong: (noteLabel: string) => string;
+    readonly feedbackFindRevealed: (
+      noteLabel: string,
+      fret: number,
+      anchorHint: string | null,
+    ) => string;
     readonly feedbackNameCorrect: (noteLabel: string) => string;
     readonly feedbackNameWrong: (noteLabel: string) => string;
+    readonly feedbackNameRevealed: (
+      noteLabel: string,
+      anchorHint: string | null,
+    ) => string;
+    readonly anchorFretHint: (noteLabel: string, fret: number) => string;
+    readonly anchorOctaveHint: (
+      stringNumber: GuitarStringNumber,
+      fret: number,
+    ) => string;
     readonly scoreLabel: string;
     readonly scoreRatio: (correct: number, completed: number) => string;
     readonly streak: (count: number) => string;
     readonly playTargetLabel: string;
+    readonly reveal: string;
+    readonly revealLabel: string;
+    readonly next: string;
     readonly skip: string;
   };
   readonly picker: {
@@ -176,6 +193,7 @@ export interface MessageCatalog {
     readonly inspectorEmptySubtitle: string;
     readonly inspectorFindLabel: string;
     readonly inspectorNameLabel: string;
+    readonly inspectorNeedsDirection: (modeLabel: string) => string;
     readonly inspectorReps: (count: number) => string;
     readonly lessonSectionLabel: string;
     readonly lessonHighlightLegendLabel: string;

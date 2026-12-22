@@ -104,13 +104,28 @@ export const esMX = {
     feedbackFindCorrect: (noteLabel, fret) =>
       `¡Correcto! ${noteLabel} · ${formatFret(fret)}`,
     feedbackFindWrong: (noteLabel) => `Es ${noteLabel} — intenta de nuevo`,
+    feedbackFindRevealed: (noteLabel, fret, anchorHint) =>
+      anchorHint
+        ? `${noteLabel} · ${formatFret(fret)} · ${anchorHint}`
+        : `${noteLabel} · ${formatFret(fret)}`,
     feedbackNameCorrect: (noteLabel) => `¡Correcto! ${noteLabel}`,
     feedbackNameWrong: (noteLabel) => `No es ${noteLabel} — intenta de nuevo`,
+    feedbackNameRevealed: (noteLabel, anchorHint) =>
+      anchorHint ? `${noteLabel} · ${anchorHint}` : noteLabel,
+    anchorFretHint: (noteLabel, fret) =>
+      fret === 0
+        ? `cerca de la cuerda al aire (${noteLabel})`
+        : `cerca del traste ${formatInteger(fret, 'es-MX')} (${noteLabel})`,
+    anchorOctaveHint: (stringNumber, fret) =>
+      `octava de la ${formatString(stringNumber)} · ${formatFret(fret)}`,
     scoreLabel: 'Puntaje de la sesión',
     scoreRatio: (correct, completed) =>
       `${formatInteger(correct, 'es-MX')}/${formatInteger(completed, 'es-MX')}`,
     streak: (count) => `×${formatInteger(count, 'es-MX')}`,
     playTargetLabel: 'Escuchar nota objetivo',
+    reveal: 'Mostrar',
+    revealLabel: 'Mostrar respuesta',
+    next: 'Siguiente',
     skip: 'Saltar',
   },
   picker: {
@@ -197,6 +212,7 @@ export const esMX = {
     inspectorEmptySubtitle: 'Revisa nivel, precisión y velocidad',
     inspectorFindLabel: 'Buscar',
     inspectorNameLabel: 'Nombrar',
+    inspectorNeedsDirection: (modeLabel) => `Reforzar ${modeLabel}`,
     inspectorReps: (count) =>
       selectPlural(count, 'es-MX', {
         one: '1 repaso',

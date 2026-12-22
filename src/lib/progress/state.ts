@@ -14,6 +14,7 @@ export function createEmptyProgressState(nowMs = 0): ProgressState {
   return {
     version: PROGRESS_SCHEMA_VERSION,
     cards: {},
+    unlockedChapterIds: [],
     testedOutChapterIds: [],
     seenLessonChapterIds: [],
     totalSessionsCompleted: 0,
@@ -77,6 +78,7 @@ export function recordProgressAttempt(
       responseMs: event.responseMs,
       timestampMs: event.timestampMs,
       inputSource: event.inputSource,
+      accidental: event.mode === 'find-fret' ? event.accidental : undefined,
     });
   }
 

@@ -266,4 +266,121 @@ describe('Hybrid FSRS and progress recording', () => {
     expect(missedOctave.cards['find-fret:6:12']?.lapses).toBe(1);
     expect(missedOctave.cards['find-fret:6:0']?.lapses).toBe(1);
   });
+
+  it('keeps same-day post-lapse stability and difficulty flat until a cross-day recall', () => {
+    const pos = { stringNumber: 6 as const, fret: 5 };
+    const lapsed = updateCardProgress(
+      {
+        key: 'find-fret:6:5',
+        mode: 'find-fret',
+        position: pos,
+        stabilityDays: 10,
+        difficulty: 5,
+        lastReviewMs: 0,
+        reps: 4,
+        lapses: 0,
+        ewmaResponseMs: 1_200,
+        recentOutcomes: [true, true, true, true],
+      },
+      'find-fret',
+      pos,
+      {
+        correct: false,
+        responseMs: 2_000,
+        timestampMs: 5 * MS_PER_DAY,
+      },
+    );
+    expect(lapsed.lastLapseMs).toBe(5 * MS_PER_DAY);
+
+    let sameDay = lapsed;
+    for (let i = 1; i <= 3; i += 1) {
+      sameDay = updateCardProgress(sameDay, 'find-fret', pos, {
+        correct: true,
+        responseMs: 900,
+        timestampMs: lapsed.lastReviewMs + i * 5 * 60_000,
+      });
+      expect(sameDay.stabilityDays).toBe(lapsed.stabilityDays);
+      expect(sameDay.difficulty).toBe(lapsed.difficulty);
+    }
+
+    // A second same-day lapse still shrinks stability and updates lastLapseMs.
+    const secondLapse = updateCardProgress(sameDay, 'find-fret', pos, {
+      correct: false,
+      responseMs: 2_000,
+      timestampMs: lapsed.lastReviewMs + 20 * 60_000,
+    });
+    expect(secondLapse.stabilityDays).toBeLessThan(lapsed.stabilityDays);
+    expect(secondLapse.lastLapseMs).toBe(lapsed.lastReviewMs + 20 * 60_000);
+
+    // Legacy card without lastLapseMs falls back to recentOutcomes.at(-1) === false.
+    const legacyLapsed = { ...lapsed };
+    delete (legacyLapsed as { lastLapseMs?: number }).lastLapseMs;
+    const legacyRecall = updateCardProgress(legacyLapsed, 'find-fret', pos, {
+      correct: true,
+      responseMs: 900,
+      timestampMs: lapsed.lastReviewMs + 60_000,
+    });
+    expect(legacyRecall.stabilityDays).toBe(lapsed.stabilityDays);
+
+    const nextDayRecall = updateCardProgress(sameDay, 'find-fret', pos, {
+      correct: true,
+      responseMs: 900,
+      timestampMs: sameDay.lastReviewMs + 2 * MS_PER_DAY,
+    });
+    expect(nextDayRecall.stabilityDays).toBeGreaterThan(lapsed.stabilityDays);
+  });
+
+  it('tracks accidentalExposure counts on find-fret accidental cards only', () => {
+    const accidentalPos = { stringNumber: 6 as const, fret: 4 }; // G# / Ab
+    const sharpCard = updateCardProgress(
+      undefined,
+      'find-fret',
+      accidentalPos,
+      {
+        correct: true,
+        responseMs: 1_200,
+        timestampMs: 1_000,
+        accidental: 'sharp',
+      },
+    );
+    expect(sharpCard.accidentalExposure).toEqual({ sharp: 1, flat: 0 });
+
+    const flatCard = updateCardProgress(sharpCard, 'find-fret', accidentalPos, {
+      correct: true,
+      responseMs: 1_200,
+      timestampMs: 2_000,
+      accidental: 'flat',
+    });
+    expect(flatCard.accidentalExposure).toEqual({ sharp: 1, flat: 1 });
+
+    // Omitting accidental preserves existing exposure.
+    const preserved = updateCardProgress(flatCard, 'find-fret', accidentalPos, {
+      correct: true,
+      responseMs: 1_200,
+      timestampMs: 3_000,
+    });
+    expect(preserved.accidentalExposure).toEqual({ sharp: 1, flat: 1 });
+
+    // Natural cards and name-note cards omit accidentalExposure.
+    const naturalCard = updateCardProgress(
+      undefined,
+      'find-fret',
+      { stringNumber: 6, fret: 3 },
+      {
+        correct: true,
+        responseMs: 1_200,
+        timestampMs: 4_000,
+        accidental: 'flat',
+      },
+    );
+    expect(naturalCard.accidentalExposure).toBeUndefined();
+
+    const nameCard = updateCardProgress(undefined, 'name-note', accidentalPos, {
+      correct: true,
+      responseMs: 1_200,
+      timestampMs: 5_000,
+      accidental: 'sharp',
+    });
+    expect(nameCard.accidentalExposure).toBeUndefined();
+  });
 });

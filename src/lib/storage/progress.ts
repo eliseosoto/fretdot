@@ -1,11 +1,18 @@
 import { storageKey } from '$lib/meta';
-import { MAX_FRET, STANDARD_TUNING, type GuitarStringNumber } from '$lib/music';
+import {
+  MAX_FRET,
+  STANDARD_TUNING,
+  getNoteAt,
+  isAccidental,
+  type GuitarStringNumber,
+} from '$lib/music';
 import type { ActiveDrillMode } from '$lib/practice';
 import {
   PROGRESS_SCHEMA_VERSION,
   RECENT_WINDOW_SIZE,
   createEmptyProgressState,
   progressItemKey,
+  type AccidentalExposure,
   type CardProgress,
   type ProgressItemKey,
   type ProgressState,
@@ -144,6 +151,38 @@ function normalizeCard(raw: unknown): CardProgress | null {
   const position = { stringNumber, fret: fret === 0 ? 0 : fret };
   const key = progressItemKey(mode, position);
 
+  let accidentalExposure: AccidentalExposure | undefined;
+  const rawExposure = ownProperty(raw, 'accidentalExposure');
+  if (
+    mode === 'find-fret' &&
+    isAccidental(getNoteAt(position.stringNumber, position.fret).pitchClass) &&
+    isRecord(rawExposure)
+  ) {
+    const rawSharp = ownProperty(rawExposure, 'sharp');
+    const rawFlat = ownProperty(rawExposure, 'flat');
+    if (
+      typeof rawSharp === 'number' &&
+      Number.isInteger(rawSharp) &&
+      rawSharp >= 0 &&
+      typeof rawFlat === 'number' &&
+      Number.isInteger(rawFlat) &&
+      rawFlat >= 0 &&
+      rawSharp + rawFlat > 0
+    ) {
+      accidentalExposure = { sharp: rawSharp, flat: rawFlat };
+    }
+  }
+
+  const clampedLapses = Math.min(rawLapses, rawReps);
+  const rawLastLapseMs = ownProperty(raw, 'lastLapseMs');
+  const lastLapseMs =
+    clampedLapses > 0 &&
+    typeof rawLastLapseMs === 'number' &&
+    Number.isFinite(rawLastLapseMs) &&
+    rawLastLapseMs >= 0
+      ? rawLastLapseMs
+      : undefined;
+
   return {
     key,
     mode,
@@ -159,10 +198,12 @@ function normalizeCard(raw: unknown): CardProgress | null {
       MAX_STORED_DIFFICULTY,
     ),
     lastReviewMs: rawLastReviewMs,
+    ...(lastLapseMs !== undefined ? { lastLapseMs } : {}),
     reps: rawReps,
-    lapses: Math.min(rawLapses, rawReps),
+    lapses: clampedLapses,
     ewmaResponseMs,
     recentOutcomes,
+    ...(accidentalExposure ? { accidentalExposure } : {}),
   };
 }
 
@@ -182,6 +223,9 @@ export function normalizeProgress(raw: unknown): ProgressState {
     }
   }
 
+  const unlockedChapterIds = normalizeStringList(
+    ownProperty(raw, 'unlockedChapterIds'),
+  );
   const testedOutChapterIds = normalizeStringList(
     ownProperty(raw, 'testedOutChapterIds'),
   );
@@ -208,6 +252,7 @@ export function normalizeProgress(raw: unknown): ProgressState {
   return {
     version: PROGRESS_SCHEMA_VERSION,
     cards,
+    unlockedChapterIds,
     testedOutChapterIds,
     seenLessonChapterIds,
     totalSessionsCompleted,

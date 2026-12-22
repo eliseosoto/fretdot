@@ -3,12 +3,14 @@
   import {
     formatPitchClass,
     formatPitchClassBoth,
+    getNoteAt,
+    type AnchorHint,
     type NotationSystem,
   } from '$lib/music';
   import type { DrillFeedback, DrillPrompt, SessionStats } from '$lib/practice';
   import { i18n } from '../state/i18n.svelte';
 
-  export type FeedbackTone = 'neutral' | 'correct' | 'wrong';
+  export type FeedbackTone = 'neutral' | 'correct' | 'wrong' | 'revealed';
 
   interface Props {
     prompt: DrillPrompt;
@@ -16,7 +18,10 @@
     stats: SessionStats;
     feedback: DrillFeedback | null;
     muted?: boolean;
+    solved?: boolean;
+    revealed?: boolean;
     onPlayPrompt?: () => void;
+    onReveal?: () => void;
     onSkip: () => void;
     /** When true, move focus to the question (e.g. after a screen change). */
     focusOnMount?: boolean;
@@ -29,7 +34,10 @@
     stats,
     feedback,
     muted = false,
+    solved = false,
+    revealed = false,
     onPlayPrompt,
+    onReveal,
     onSkip,
     focusOnMount = false,
     onFocused,
@@ -39,6 +47,12 @@
     el.focus();
     onFocused?.();
   };
+
+  const focusNext: Attachment<HTMLElement> = (el) => {
+    el.focus();
+  };
+
+  const feedbackId = $props.id();
 
   const targetNoteLabel = $derived(
     formatPitchClass(prompt.note.pitchClass, notation, prompt.accidental),
@@ -60,10 +74,35 @@
     if (!feedback) {
       return 'neutral';
     }
-    return feedback.kind === 'find-correct' || feedback.kind === 'name-correct'
-      ? 'correct'
-      : 'wrong';
+    if (feedback.kind === 'find-correct' || feedback.kind === 'name-correct') {
+      return 'correct';
+    }
+    if (
+      feedback.kind === 'find-revealed' ||
+      feedback.kind === 'name-revealed'
+    ) {
+      return 'revealed';
+    }
+    return 'wrong';
   });
+
+  function formatAnchorHint(anchor: AnchorHint | null): string | null {
+    if (!anchor) {
+      return null;
+    }
+    if (anchor.relation === 'fret-landmark') {
+      const note = getNoteAt(
+        anchor.position.stringNumber,
+        anchor.position.fret,
+      );
+      const label = formatPitchClass(note.pitchClass, notation, 'sharp');
+      return i18n.messages.prompt.anchorFretHint(label, anchor.position.fret);
+    }
+    return i18n.messages.prompt.anchorOctaveHint(
+      anchor.position.stringNumber,
+      anchor.position.fret,
+    );
+  }
 
   const feedbackText = $derived.by<string | null>(() => {
     if (!feedback) {
@@ -79,6 +118,12 @@
         return i18n.messages.prompt.feedbackFindWrong(
           formatPitchClass(feedback.pitchClass, notation, feedback.accidental),
         );
+      case 'find-revealed':
+        return i18n.messages.prompt.feedbackFindRevealed(
+          formatPitchClass(feedback.pitchClass, notation, feedback.accidental),
+          feedback.fret,
+          formatAnchorHint(feedback.anchor),
+        );
       case 'name-correct':
         return i18n.messages.prompt.feedbackNameCorrect(
           formatPitchClassBoth(feedback.pitchClass, notation),
@@ -86,6 +131,11 @@
       case 'name-wrong':
         return i18n.messages.prompt.feedbackNameWrong(
           formatPitchClassBoth(feedback.pitchClass, notation),
+        );
+      case 'name-revealed':
+        return i18n.messages.prompt.feedbackNameRevealed(
+          formatPitchClassBoth(feedback.pitchClass, notation),
+          formatAnchorHint(feedback.anchor),
         );
     }
   });
@@ -96,52 +146,55 @@
   data-tone={feedbackTone}
   aria-label={i18n.messages.prompt.sectionLabel}
 >
-  <div class="prompt-main">
-    <div
-      class="question-row"
-      aria-live="polite"
-      aria-atomic="true"
-      tabindex="-1"
-      data-focus-target
-      {@attach focusOnMount && focusQuestion}
+  <div
+    class="question-row"
+    aria-live="polite"
+    aria-atomic="true"
+    tabindex="-1"
+    data-focus-target
+    {@attach focusOnMount && focusQuestion}
+  >
+    <p class="question">
+      {#each questionParts as part, index (index)}
+        {index > 0 ? ' ' : ''}{#if part.kind === 'note'}<strong
+            class="target-pill"
+          >
+            {part.value}
+          </strong>{:else if part.kind === 'emphasis'}<span class="emphasis">
+            {part.value}
+          </span>{:else}{part.value}{/if}
+      {/each}
+    </p>
+  </div>
+
+  <div class="meta-row">
+    <p
+      id={feedbackId}
+      class="feedback"
+      aria-live={revealed ? 'off' : 'polite'}
+      data-tone={feedbackTone}
     >
-      <p class="question">
-        {#each questionParts as part, index (index)}
-          {index > 0 ? ' ' : ''}{#if part.kind === 'note'}<strong
-              class="target-pill"
-            >
-              {part.value}
-            </strong>{:else if part.kind === 'emphasis'}<span class="emphasis">
-              {part.value}
-            </span>{:else}{part.value}{/if}
-        {/each}
-      </p>
-    </div>
+      {#if feedbackText}
+        {feedbackText}
+      {:else if prompt.mode === 'find-fret'}
+        {i18n.messages.prompt.findHint}
+      {:else}
+        {i18n.messages.prompt.nameHint}
+      {/if}
+    </p>
 
-    <div class="meta-row">
-      <p class="feedback" aria-live="polite" data-tone={feedbackTone}>
-        {#if feedbackText}
-          {feedbackText}
-        {:else if prompt.mode === 'find-fret'}
-          {i18n.messages.prompt.findHint}
-        {:else}
-          {i18n.messages.prompt.nameHint}
-        {/if}
-      </p>
-
-      <div class="stats" aria-label={i18n.messages.prompt.scoreLabel}>
-        <span class="stat-pill">
-          {i18n.messages.prompt.scoreRatio(
-            stats.firstTryCorrect,
-            stats.completed,
-          )}
+    <div class="stats" aria-label={i18n.messages.prompt.scoreLabel}>
+      <span class="stat-pill">
+        {i18n.messages.prompt.scoreRatio(
+          stats.firstTryCorrect,
+          stats.completed,
+        )}
+      </span>
+      {#if stats.streak >= 2}
+        <span class="stat-pill stat-streak">
+          {i18n.messages.prompt.streak(stats.streak)}
         </span>
-        {#if stats.streak >= 2}
-          <span class="stat-pill stat-streak">
-            {i18n.messages.prompt.streak(stats.streak)}
-          </span>
-        {/if}
-      </div>
+      {/if}
     </div>
   </div>
 
@@ -165,24 +218,52 @@
         </svg>
       </button>
     {/if}
-    <button type="button" class="action-btn" onclick={onSkip}>
-      {i18n.messages.prompt.skip}
-    </button>
+    {#if revealed}
+      <button
+        type="button"
+        class="action-btn next-btn"
+        aria-describedby={feedbackId}
+        {@attach focusNext}
+        onclick={onSkip}
+      >
+        {i18n.messages.prompt.next}
+      </button>
+    {:else if onReveal}
+      <div class="action-stack">
+        <button
+          type="button"
+          class="action-btn stack-btn reveal-btn"
+          aria-label={i18n.messages.prompt.revealLabel}
+          disabled={solved}
+          onclick={onReveal}
+        >
+          {i18n.messages.prompt.reveal}
+        </button>
+        <button type="button" class="action-btn stack-btn" onclick={onSkip}>
+          {i18n.messages.prompt.skip}
+        </button>
+      </div>
+    {:else}
+      <button type="button" class="action-btn" onclick={onSkip}>
+        {i18n.messages.prompt.skip}
+      </button>
+    {/if}
   </div>
 </section>
 
 <style>
   .prompt-card {
     min-height: 3.9rem;
-    padding: 0.55rem var(--space-3);
+    padding: 0.42rem var(--space-3);
     border-radius: var(--radius-md);
     background: var(--color-surface);
     border: 1px solid var(--color-border-subtle);
     box-shadow: var(--shadow-card);
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
+    column-gap: var(--space-2);
+    row-gap: 0.25rem;
     transition: border-color 160ms ease;
 
     &[data-tone='correct'] {
@@ -192,14 +273,25 @@
     &[data-tone='wrong'] {
       border-color: oklch(from var(--color-danger) l c h / 55%);
     }
+
+    &[data-tone='revealed'] {
+      border-color: oklch(from var(--color-accent) l c h / 55%);
+
+      & .prompt-actions {
+        grid-row: 1;
+      }
+
+      & .meta-row {
+        grid-column: 1 / -1;
+        align-items: flex-start;
+      }
+    }
   }
 
-  .prompt-main {
+  .question-row {
+    grid-column: 1;
+    grid-row: 1;
     min-width: 0;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
   }
 
   .question {
@@ -233,6 +325,9 @@
   }
 
   .meta-row {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -256,6 +351,14 @@
     &[data-tone='wrong'] {
       color: var(--color-danger);
       font-weight: 600;
+    }
+
+    &[data-tone='revealed'] {
+      color: var(--color-accent-strong);
+      font-weight: 600;
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
     }
   }
 
@@ -285,10 +388,18 @@
   }
 
   .prompt-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
     display: flex;
     align-items: center;
     gap: 0.3rem;
     flex-shrink: 0;
+  }
+
+  .action-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
   }
 
   .action-btn {
@@ -311,6 +422,29 @@
     &:disabled {
       opacity: 0.4;
       cursor: default;
+    }
+  }
+
+  .stack-btn {
+    min-block-size: 1.5rem;
+    padding: 0.22rem 0.52rem;
+    font-size: 0.7rem;
+  }
+
+  .reveal-btn {
+    color: var(--color-text);
+  }
+
+  .next-btn {
+    min-block-size: 1.9rem;
+    border-color: oklch(from var(--color-accent) l c h / 50%);
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+    font-weight: 700;
+
+    &:hover:not(:disabled) {
+      background: var(--color-accent-strong);
+      color: var(--color-accent-ink);
     }
   }
 

@@ -51,6 +51,27 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   expect(catalog.readout.emptySubtitle(0, 12).trim().length).toBeGreaterThan(0);
   expect(catalog.prompt.scoreRatio(3, 5).trim().length).toBeGreaterThan(0);
   expect(catalog.prompt.streak(4).trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.reveal.trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.revealLabel.trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.next.trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.anchorFretHint('A', 5).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(catalog.prompt.anchorOctaveHint(4, 2).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(
+    catalog.prompt.feedbackFindRevealed('G#', 4, 'near A').trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.prompt.feedbackFindRevealed('G#', 4, null).trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.prompt.feedbackNameRevealed('G# / A♭', 'octave').trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.prompt.feedbackNameRevealed('G# / A♭', null).trim().length,
+  ).toBeGreaterThan(0);
   expect(catalog.settings.fretRangePill(0, 12).trim().length).toBeGreaterThan(
     0,
   );
@@ -106,6 +127,9 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   ).toBeGreaterThan(0);
   expect(catalog.learn.inspectorReps(1).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.inspectorReps(3).trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.learn.inspectorNeedsDirection('Name').trim().length,
+  ).toBeGreaterThan(0);
   expect(
     catalog.learn.testOutSessionTitle('Ch 2').trim().length,
   ).toBeGreaterThan(0);
@@ -172,6 +196,8 @@ describe('i18n catalogs', () => {
     expect(enUS.readout.positionDetail(3, 0)).toBe('3rd string · Open');
     expect(enUS.readout.positionDetail(2, 1)).toBe('2nd string · Fret 1');
     expect(enUS.readout.positionDetail(1, 0)).toBe('1st string · Open');
+    expect(enUS.prompt.anchorFretHint('E', 0)).toBe('near open E');
+    expect(enUS.prompt.anchorFretHint('A', 5)).toBe('near Fret 5 (A)');
 
     expect(esMX.audio.engines['karplus-strong'].shortLabel).toBe('Cuerda');
     expect(esMX.audio.engines['clean-tone'].shortLabel).toBe('Tono');
@@ -179,6 +205,19 @@ describe('i18n catalogs', () => {
     expect(esMX.settings.stringButtonLabel(1)).toBe('Cuerda 1');
     expect(esMX.readout.positionDetail(6, 4)).toBe('Cuerda 6 · Traste 4');
     expect(esMX.readout.positionDetail(6, 4)).not.toContain('ª');
+    expect(esMX.prompt.anchorFretHint('E', 0)).toBe(
+      'cerca de la cuerda al aire (E)',
+    );
+    expect(esMX.prompt.anchorFretHint('A', 5)).toBe('cerca del traste 5 (A)');
+    expect(esMX.prompt.anchorOctaveHint(6, 12)).toBe(
+      'octava de la Cuerda 6 · Traste 12',
+    );
+    expect(esMX.prompt.anchorOctaveHint(6, 0)).toBe(
+      'octava de la Cuerda 6 · Al aire',
+    );
+    expect(esMX.learn.inspectorNeedsDirection('Nombrar')).toBe(
+      'Reforzar Nombrar',
+    );
 
     const esFind = esMX.prompt
       .findFretParts('Sol#', 6)
