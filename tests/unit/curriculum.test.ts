@@ -15,12 +15,14 @@ import {
   getCellMastery,
   getChapterById,
   getChapterProgress,
+  getLaggingDirection,
   getNeckMasterySummary,
   getTrackProgress,
   getWeakPositions,
   markChapterTestedOut,
   progressItemKey,
   recordProgressAttempt,
+  syncStickyUnlocks,
   type CardProgress,
   type ProgressState,
 } from '$lib/progress';
@@ -303,5 +305,101 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
       maxFret: 4,
       accidentals: 'all',
     });
+  });
+
+  it('keeps unlocked chapters unlocked after prerequisite lapses (sticky unlocks)', () => {
+    const ch1 = getChapterById('open-landmarks')!;
+    const ch2 = getChapterById('string-6-naturals')!;
+    const ch3 = getChapterById('string-5-naturals')!;
+
+    // Make Ch 1 familiar -> syncStickyUnlocks records Ch 2 as unlocked.
+    const familiarCards: CardProgress[] = ch1.positions.map((pos) =>
+      makeCard('find-fret', pos, {
+        reps: 2,
+        stabilityDays: 5,
+        ewmaResponseMs: 3_000,
+        recentOutcomes: [true, true],
+      }),
+    );
+    const unlocked = syncStickyUnlocks(withCards(familiarCards), 1_000);
+    expect(unlocked.unlockedChapterIds).toContain(ch2.id);
+
+    // Lapse enough Ch 1 positions to drop Ch 1 below 80%.
+    let lapsed = unlocked;
+    for (const pos of ch1.positions.slice(0, 8)) {
+      lapsed = recordProgressAttempt(lapsed, {
+        promptId: 1,
+        mode: 'find-fret',
+        targetPosition: pos,
+        targetPitchClass: getNoteAt(pos.stringNumber, pos.fret).pitchClass,
+        correct: false,
+        firstAttempt: true,
+        responseMs: 2_000,
+        timestampMs: 2_000,
+        tappedPosition: pos,
+      });
+    }
+    expect(getChapterProgress(lapsed, ch1, 2_000).status).not.toBe('familiar');
+    expect(getChapterProgress(lapsed, ch2, 2_000).unlocked).toBe(true);
+
+    // Becoming familiar with Ch 2 still unlocks Ch 3.
+    const ch2Cards: CardProgress[] = ch2.positions.map((pos) =>
+      makeCard('find-fret', pos, {
+        reps: 2,
+        stabilityDays: 5,
+        ewmaResponseMs: 3_000,
+        recentOutcomes: [true, true],
+      }),
+    );
+    const withCh2 = syncStickyUnlocks(
+      {
+        ...lapsed,
+        cards: {
+          ...lapsed.cards,
+          ...Object.fromEntries(ch2Cards.map((c) => [c.key, c])),
+        },
+      },
+      3_000,
+    );
+    expect(getChapterProgress(withCh2, ch3, 3_000).unlocked).toBe(true);
+  });
+
+  it('detects directional imbalance and boosts imbalanced cells in getWeakPositions', () => {
+    const imbalancedPos = { stringNumber: 6 as const, fret: 3 };
+    const balancedPos = { stringNumber: 5 as const, fret: 3 };
+    const state = withCards([
+      makeCard('find-fret', imbalancedPos, {
+        reps: 5,
+        stabilityDays: 20,
+        ewmaResponseMs: 1_200,
+        recentOutcomes: [true, true, true, true, true],
+      }),
+      makeCard('find-fret', balancedPos, {
+        reps: 4,
+        stabilityDays: 10,
+        ewmaResponseMs: 2_300,
+        recentOutcomes: [true, true, true, true],
+      }),
+      makeCard('name-note', balancedPos, {
+        reps: 4,
+        stabilityDays: 10,
+        ewmaResponseMs: 2_300,
+        recentOutcomes: [true, true, true, true],
+      }),
+    ]);
+
+    const imbalancedCell = getCellMastery(state, imbalancedPos, 'combined', 0);
+    const balancedCell = getCellMastery(state, balancedPos, 'combined', 0);
+    expect(imbalancedCell.tier).toBe('fluent');
+    expect(balancedCell.tier).toBe('fluent');
+    expect(getLaggingDirection(imbalancedCell)).toBe('name-note');
+    expect(getLaggingDirection(balancedCell)).toBeNull();
+
+    // Imbalanced cell outranks the slower balanced fluent cell via the +15 bonus.
+    const weak = getWeakPositions(state, { nowMs: 0, limit: 2 });
+    expect(weak.map((cell) => cell.position)).toEqual([
+      imbalancedPos,
+      balancedPos,
+    ]);
   });
 });

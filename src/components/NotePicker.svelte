@@ -11,6 +11,7 @@
     notation: NotationSystem;
     correctPitchClass?: PitchClass | null;
     wrongPitchClasses?: readonly PitchClass[];
+    revealedPitchClass?: PitchClass | null;
     disabled?: boolean;
     onPick: (pitchClass: PitchClass) => void;
   }
@@ -19,6 +20,7 @@
     notation,
     correctPitchClass = null,
     wrongPitchClasses = [],
+    revealedPitchClass = null,
     disabled = false,
     onPick,
   }: Props = $props();
@@ -29,9 +31,12 @@
 
   const wrongSet = $derived(new Set(wrongPitchClasses));
 
-  function stateFor(pc: PitchClass): 'correct' | 'wrong' | 'idle' {
+  function stateFor(pc: PitchClass): 'correct' | 'wrong' | 'revealed' | 'idle' {
     if (correctPitchClass === pc) {
       return 'correct';
+    }
+    if (revealedPitchClass === pc) {
+      return 'revealed';
     }
     if (wrongSet.has(pc)) {
       return 'wrong';
@@ -40,7 +45,10 @@
   }
 </script>
 
-{#snippet noteKey(pc: PitchClass, state: 'correct' | 'wrong' | 'idle')}
+{#snippet noteKey(
+  pc: PitchClass,
+  state: 'correct' | 'wrong' | 'revealed' | 'idle',
+)}
   <button
     type="button"
     class="note-key"
@@ -109,6 +117,12 @@
       color: var(--color-success);
     }
 
+    &[data-state='revealed'] {
+      background: var(--color-accent-soft);
+      border-color: oklch(from var(--color-accent) l c h / 70%);
+      color: var(--color-accent-strong);
+    }
+
     &[data-state='wrong'] {
       background: var(--color-danger-soft);
       border-color: oklch(from var(--color-danger) l c h / 60%);
@@ -116,7 +130,9 @@
       opacity: 0.75;
     }
 
-    &:disabled:not([data-state='wrong']):not([data-state='correct']) {
+    &:disabled:not([data-state='wrong']):not([data-state='correct']):not(
+        [data-state='revealed']
+      ) {
       opacity: 0.55;
       cursor: default;
     }

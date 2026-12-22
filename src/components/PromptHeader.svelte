@@ -3,12 +3,14 @@
   import {
     formatPitchClass,
     formatPitchClassBoth,
+    getNoteAt,
+    type AnchorHint,
     type NotationSystem,
   } from '$lib/music';
   import type { DrillFeedback, DrillPrompt, SessionStats } from '$lib/practice';
   import { i18n } from '../state/i18n.svelte';
 
-  export type FeedbackTone = 'neutral' | 'correct' | 'wrong';
+  export type FeedbackTone = 'neutral' | 'correct' | 'wrong' | 'revealed';
 
   interface Props {
     prompt: DrillPrompt;
@@ -16,7 +18,10 @@
     stats: SessionStats;
     feedback: DrillFeedback | null;
     muted?: boolean;
+    solved?: boolean;
+    revealed?: boolean;
     onPlayPrompt?: () => void;
+    onReveal?: () => void;
     onSkip: () => void;
     /** When true, move focus to the question (e.g. after a screen change). */
     focusOnMount?: boolean;
@@ -29,7 +34,10 @@
     stats,
     feedback,
     muted = false,
+    solved = false,
+    revealed = false,
     onPlayPrompt,
+    onReveal,
     onSkip,
     focusOnMount = false,
     onFocused,
@@ -38,6 +46,10 @@
   const focusQuestion: Attachment<HTMLElement> = (el) => {
     el.focus();
     onFocused?.();
+  };
+
+  const focusNext: Attachment<HTMLElement> = (el) => {
+    el.focus();
   };
 
   const targetNoteLabel = $derived(
@@ -60,10 +72,35 @@
     if (!feedback) {
       return 'neutral';
     }
-    return feedback.kind === 'find-correct' || feedback.kind === 'name-correct'
-      ? 'correct'
-      : 'wrong';
+    if (feedback.kind === 'find-correct' || feedback.kind === 'name-correct') {
+      return 'correct';
+    }
+    if (
+      feedback.kind === 'find-revealed' ||
+      feedback.kind === 'name-revealed'
+    ) {
+      return 'revealed';
+    }
+    return 'wrong';
   });
+
+  function formatAnchorHint(anchor: AnchorHint | null): string | null {
+    if (!anchor) {
+      return null;
+    }
+    if (anchor.relation === 'fret-landmark') {
+      const note = getNoteAt(
+        anchor.position.stringNumber,
+        anchor.position.fret,
+      );
+      const label = formatPitchClass(note.pitchClass, notation, 'sharp');
+      return i18n.messages.prompt.anchorFretHint(label, anchor.position.fret);
+    }
+    return i18n.messages.prompt.anchorOctaveHint(
+      anchor.position.stringNumber,
+      anchor.position.fret,
+    );
+  }
 
   const feedbackText = $derived.by<string | null>(() => {
     if (!feedback) {
@@ -79,6 +116,12 @@
         return i18n.messages.prompt.feedbackFindWrong(
           formatPitchClass(feedback.pitchClass, notation, feedback.accidental),
         );
+      case 'find-revealed':
+        return i18n.messages.prompt.feedbackFindRevealed(
+          formatPitchClass(feedback.pitchClass, notation, feedback.accidental),
+          feedback.fret,
+          formatAnchorHint(feedback.anchor),
+        );
       case 'name-correct':
         return i18n.messages.prompt.feedbackNameCorrect(
           formatPitchClassBoth(feedback.pitchClass, notation),
@@ -86,6 +129,11 @@
       case 'name-wrong':
         return i18n.messages.prompt.feedbackNameWrong(
           formatPitchClassBoth(feedback.pitchClass, notation),
+        );
+      case 'name-revealed':
+        return i18n.messages.prompt.feedbackNameRevealed(
+          formatPitchClassBoth(feedback.pitchClass, notation),
+          formatAnchorHint(feedback.anchor),
         );
     }
   });
@@ -165,16 +213,42 @@
         </svg>
       </button>
     {/if}
-    <button type="button" class="action-btn" onclick={onSkip}>
-      {i18n.messages.prompt.skip}
-    </button>
+    {#if revealed}
+      <button
+        type="button"
+        class="action-btn next-btn"
+        {@attach focusNext}
+        onclick={onSkip}
+      >
+        {i18n.messages.prompt.next}
+      </button>
+    {:else if onReveal}
+      <div class="action-stack">
+        <button
+          type="button"
+          class="action-btn stack-btn reveal-btn"
+          aria-label={i18n.messages.prompt.revealLabel}
+          disabled={solved}
+          onclick={onReveal}
+        >
+          {i18n.messages.prompt.reveal}
+        </button>
+        <button type="button" class="action-btn stack-btn" onclick={onSkip}>
+          {i18n.messages.prompt.skip}
+        </button>
+      </div>
+    {:else}
+      <button type="button" class="action-btn" onclick={onSkip}>
+        {i18n.messages.prompt.skip}
+      </button>
+    {/if}
   </div>
 </section>
 
 <style>
   .prompt-card {
     min-height: 3.9rem;
-    padding: 0.55rem var(--space-3);
+    padding: 0.42rem var(--space-3);
     border-radius: var(--radius-md);
     background: var(--color-surface);
     border: 1px solid var(--color-border-subtle);
@@ -191,6 +265,10 @@
 
     &[data-tone='wrong'] {
       border-color: oklch(from var(--color-danger) l c h / 55%);
+    }
+
+    &[data-tone='revealed'] {
+      border-color: oklch(from var(--color-accent) l c h / 55%);
     }
   }
 
@@ -257,6 +335,14 @@
       color: var(--color-danger);
       font-weight: 600;
     }
+
+    &[data-tone='revealed'] {
+      color: var(--color-accent-strong);
+      font-weight: 600;
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+    }
   }
 
   .stats {
@@ -291,6 +377,12 @@
     flex-shrink: 0;
   }
 
+  .action-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+  }
+
   .action-btn {
     padding: 0.34rem 0.58rem;
     border-radius: var(--radius-sm);
@@ -311,6 +403,29 @@
     &:disabled {
       opacity: 0.4;
       cursor: default;
+    }
+  }
+
+  .stack-btn {
+    min-block-size: 1.5rem;
+    padding: 0.22rem 0.52rem;
+    font-size: 0.7rem;
+  }
+
+  .reveal-btn {
+    color: var(--color-text);
+  }
+
+  .next-btn {
+    min-block-size: 1.9rem;
+    border-color: oklch(from var(--color-accent) l c h / 50%);
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+    font-weight: 700;
+
+    &:hover:not(:disabled) {
+      background: var(--color-accent-strong);
+      color: var(--color-accent-ink);
     }
   }
 

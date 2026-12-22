@@ -145,4 +145,68 @@ describe('progress storage persistence', () => {
     expect(clamped.cards['find-fret:6:3']?.lapses).toBe(2);
     expect(clamped.cards['find-fret:5:3']).toBeUndefined();
   });
+
+  it('round-trips unlockedChapterIds and accidentalExposure and normalizes legacy payloads', () => {
+    const storage = createMemoryStorage();
+    let state = recordProgressAttempt(createEmptyProgressState(100), {
+      promptId: 1,
+      mode: 'find-fret',
+      targetPosition: { stringNumber: 6, fret: 4 }, // G# / Ab
+      targetPitchClass: 8,
+      correct: true,
+      firstAttempt: true,
+      accidental: 'flat',
+      responseMs: 1_200,
+      timestampMs: 500,
+      tappedPosition: { stringNumber: 6, fret: 4 },
+    });
+    state = {
+      ...state,
+      unlockedChapterIds: ['string-6-naturals'],
+    };
+
+    expect(saveProgress(state, storage)).toBe(true);
+    expect(loadProgress({ storage })).toEqual(state);
+
+    // Legacy v1 payloads missing unlockedChapterIds / accidentalExposure normalize cleanly.
+    const legacy = normalizeProgress({
+      version: PROGRESS_SCHEMA_VERSION,
+      cards: {
+        'find-fret:6:4': {
+          mode: 'find-fret',
+          position: { stringNumber: 6, fret: 4 },
+          stabilityDays: 2,
+          difficulty: 5,
+          lastReviewMs: 1_000,
+          reps: 1,
+          lapses: 0,
+          ewmaResponseMs: 1_200,
+          recentOutcomes: [true],
+          accidentalExposure: { sharp: 0, flat: 0 }, // stripped (zero total)
+        },
+        'find-fret:6:3': {
+          mode: 'find-fret',
+          position: { stringNumber: 6, fret: 3 }, // natural -> stripped
+          stabilityDays: 2,
+          difficulty: 5,
+          lastReviewMs: 1_000,
+          reps: 1,
+          lapses: 0,
+          ewmaResponseMs: 1_200,
+          recentOutcomes: [true],
+          accidentalExposure: { sharp: 2, flat: 1 },
+        },
+      },
+      testedOutChapterIds: [],
+    });
+    expect(legacy.unlockedChapterIds).toEqual([]);
+    expect(legacy.cards['find-fret:6:4']?.accidentalExposure).toBeUndefined();
+    expect(legacy.cards['find-fret:6:3']?.accidentalExposure).toBeUndefined();
+
+    const sanitizedUnlocks = normalizeProgress({
+      version: PROGRESS_SCHEMA_VERSION,
+      unlockedChapterIds: [' string-6-naturals ', '', 'string-6-naturals', 12],
+    });
+    expect(sanitizedUnlocks.unlockedChapterIds).toEqual(['string-6-naturals']);
+  });
 });

@@ -4,10 +4,11 @@
     getNoteAt,
     type NotationSystem,
   } from '$lib/music';
-  import type {
-    CellMastery,
-    HeatmapModeFilter,
-    MasteryTier,
+  import {
+    getLaggingDirection,
+    type CellMastery,
+    type HeatmapModeFilter,
+    type MasteryTier,
   } from '$lib/progress';
   import { i18n } from '../state/i18n.svelte';
 
@@ -49,6 +50,9 @@
           selectedCell.position.fret,
         )
       : null,
+  );
+  const laggingDirection = $derived(
+    selectedCell ? getLaggingDirection(selectedCell) : null,
   );
 </script>
 
@@ -122,17 +126,24 @@
           {#if selectedCell.isDue}
             <span class="due-pill">{i18n.messages.learn.dueBadge}</span>
           {/if}
+          {#if laggingDirection}
+            <span class="imbalance-pill">
+              {i18n.messages.learn.inspectorNeedsDirection(
+                i18n.messages.modes.labels[laggingDirection],
+              )}
+            </span>
+          {/if}
         </div>
       </div>
 
       <div class="detail-metrics">
-        <span class="metric">
+        <span class="metric" data-lagging={laggingDirection === 'find-fret'}>
           {i18n.messages.learn.inspectorFindLabel}:
           <strong>
             {i18n.messages.learn.tierLabels[selectedCell.findTier]}
           </strong>
         </span>
-        <span class="metric">
+        <span class="metric" data-lagging={laggingDirection === 'name-note'}>
           {i18n.messages.learn.inspectorNameLabel}:
           <strong>
             {i18n.messages.learn.tierLabels[selectedCell.nameTier]}
@@ -341,7 +352,8 @@
   }
 
   .tier-pill,
-  .due-pill {
+  .due-pill,
+  .imbalance-pill {
     font-size: 0.64rem;
     font-weight: 600;
     line-height: 1.2;
@@ -385,6 +397,12 @@
     color: var(--color-accent-strong);
   }
 
+  .imbalance-pill {
+    background: var(--color-accent-soft);
+    border: 1px solid oklch(from var(--color-accent) l c h / 45%);
+    color: var(--color-accent-strong);
+  }
+
   .detail-metrics {
     display: flex;
     flex-wrap: wrap;
@@ -397,6 +415,10 @@
   .metric strong {
     font-weight: 600;
     color: var(--color-text);
+  }
+
+  .metric[data-lagging='true'] strong {
+    color: var(--color-accent-strong);
   }
 
   .mono {

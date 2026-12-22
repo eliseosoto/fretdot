@@ -266,4 +266,97 @@ describe('Hybrid FSRS and progress recording', () => {
     expect(missedOctave.cards['find-fret:6:12']?.lapses).toBe(1);
     expect(missedOctave.cards['find-fret:6:0']?.lapses).toBe(1);
   });
+
+  it('keeps same-day post-lapse stability flat until a cross-day recall', () => {
+    const pos = { stringNumber: 6 as const, fret: 5 };
+    const lapsed = updateCardProgress(
+      {
+        key: 'find-fret:6:5',
+        mode: 'find-fret',
+        position: pos,
+        stabilityDays: 10,
+        difficulty: 5,
+        lastReviewMs: 0,
+        reps: 4,
+        lapses: 0,
+        ewmaResponseMs: 1_200,
+        recentOutcomes: [true, true, true, true],
+      },
+      'find-fret',
+      pos,
+      {
+        correct: false,
+        responseMs: 2_000,
+        timestampMs: 5 * MS_PER_DAY,
+      },
+    );
+
+    const sameDayRecall = updateCardProgress(lapsed, 'find-fret', pos, {
+      correct: true,
+      responseMs: 900,
+      timestampMs: lapsed.lastReviewMs + 5 * 60_000,
+    });
+    expect(sameDayRecall.stabilityDays).toBe(lapsed.stabilityDays);
+
+    const nextDayRecall = updateCardProgress(sameDayRecall, 'find-fret', pos, {
+      correct: true,
+      responseMs: 900,
+      timestampMs: sameDayRecall.lastReviewMs + 2 * MS_PER_DAY,
+    });
+    expect(nextDayRecall.stabilityDays).toBeGreaterThan(lapsed.stabilityDays);
+  });
+
+  it('tracks accidentalExposure counts on find-fret accidental cards only', () => {
+    const accidentalPos = { stringNumber: 6 as const, fret: 4 }; // G# / Ab
+    const sharpCard = updateCardProgress(
+      undefined,
+      'find-fret',
+      accidentalPos,
+      {
+        correct: true,
+        responseMs: 1_200,
+        timestampMs: 1_000,
+        accidental: 'sharp',
+      },
+    );
+    expect(sharpCard.accidentalExposure).toEqual({ sharp: 1, flat: 0 });
+
+    const flatCard = updateCardProgress(sharpCard, 'find-fret', accidentalPos, {
+      correct: true,
+      responseMs: 1_200,
+      timestampMs: 2_000,
+      accidental: 'flat',
+    });
+    expect(flatCard.accidentalExposure).toEqual({ sharp: 1, flat: 1 });
+
+    // Omitting accidental preserves existing exposure.
+    const preserved = updateCardProgress(flatCard, 'find-fret', accidentalPos, {
+      correct: true,
+      responseMs: 1_200,
+      timestampMs: 3_000,
+    });
+    expect(preserved.accidentalExposure).toEqual({ sharp: 1, flat: 1 });
+
+    // Natural cards and name-note cards omit accidentalExposure.
+    const naturalCard = updateCardProgress(
+      undefined,
+      'find-fret',
+      { stringNumber: 6, fret: 3 },
+      {
+        correct: true,
+        responseMs: 1_200,
+        timestampMs: 4_000,
+        accidental: 'flat',
+      },
+    );
+    expect(naturalCard.accidentalExposure).toBeUndefined();
+
+    const nameCard = updateCardProgress(undefined, 'name-note', accidentalPos, {
+      correct: true,
+      responseMs: 1_200,
+      timestampMs: 5_000,
+      accidental: 'sharp',
+    });
+    expect(nameCard.accidentalExposure).toBeUndefined();
+  });
 });

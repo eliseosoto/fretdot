@@ -51,6 +51,27 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   expect(catalog.readout.emptySubtitle(0, 12).trim().length).toBeGreaterThan(0);
   expect(catalog.prompt.scoreRatio(3, 5).trim().length).toBeGreaterThan(0);
   expect(catalog.prompt.streak(4).trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.reveal.trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.revealLabel.trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.next.trim().length).toBeGreaterThan(0);
+  expect(catalog.prompt.anchorFretHint('A', 5).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(catalog.prompt.anchorOctaveHint(4, 2).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(
+    catalog.prompt.feedbackFindRevealed('G#', 4, 'near A').trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.prompt.feedbackFindRevealed('G#', 4, null).trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.prompt.feedbackNameRevealed('G# / A♭', 'octave').trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.prompt.feedbackNameRevealed('G# / A♭', null).trim().length,
+  ).toBeGreaterThan(0);
   expect(catalog.settings.fretRangePill(0, 12).trim().length).toBeGreaterThan(
     0,
   );
@@ -106,6 +127,9 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   ).toBeGreaterThan(0);
   expect(catalog.learn.inspectorReps(1).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.inspectorReps(3).trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.learn.inspectorNeedsDirection('Name').trim().length,
+  ).toBeGreaterThan(0);
   expect(
     catalog.learn.testOutSessionTitle('Ch 2').trim().length,
   ).toBeGreaterThan(0);

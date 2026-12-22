@@ -111,13 +111,26 @@ export const enUS = {
     feedbackFindCorrect: (noteLabel, fret) =>
       `Correct! ${noteLabel} · ${formatFret(fret)}`,
     feedbackFindWrong: (noteLabel) => `That's ${noteLabel} — try again`,
+    feedbackFindRevealed: (noteLabel, fret, anchorHint) =>
+      anchorHint
+        ? `${noteLabel} · ${formatFret(fret)} · ${anchorHint}`
+        : `${noteLabel} · ${formatFret(fret)}`,
     feedbackNameCorrect: (noteLabel) => `Correct! ${noteLabel}`,
     feedbackNameWrong: (noteLabel) => `Not ${noteLabel} — try again`,
+    feedbackNameRevealed: (noteLabel, anchorHint) =>
+      anchorHint ? `${noteLabel} · ${anchorHint}` : noteLabel,
+    anchorFretHint: (noteLabel, fret) =>
+      `near ${formatFret(fret)} (${noteLabel})`,
+    anchorOctaveHint: (stringNumber, fret) =>
+      `octave of ${formatString(stringNumber)} · ${formatFret(fret)}`,
     scoreLabel: 'Session score',
     scoreRatio: (correct, completed) =>
       `${formatInteger(correct, 'en-US')}/${formatInteger(completed, 'en-US')}`,
     streak: (count) => `×${formatInteger(count, 'en-US')}`,
     playTargetLabel: 'Play target note',
+    reveal: 'Reveal',
+    revealLabel: 'Reveal answer',
+    next: 'Next',
     skip: 'Skip',
   },
   picker: {
@@ -203,6 +216,7 @@ export const enUS = {
     inspectorEmptySubtitle: 'Inspect tier, accuracy, and recall speed',
     inspectorFindLabel: 'Find',
     inspectorNameLabel: 'Name',
+    inspectorNeedsDirection: (modeLabel) => `Needs ${modeLabel}`,
     inspectorReps: (count) =>
       selectPlural(count, 'en-US', {
         one: '1 review',

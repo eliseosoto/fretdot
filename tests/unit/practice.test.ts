@@ -33,6 +33,25 @@ describe('practice/config', () => {
     expect(resolveAccidentalForPrompt(8, 'flat', () => 0.1)).toBe('flat');
     expect(resolveAccidentalForPrompt(8, 'all', () => 0.2)).toBe('sharp');
     expect(resolveAccidentalForPrompt(8, 'all', () => 0.8)).toBe('flat');
+
+    // Exposure picks the less-seen spelling when filter is 'all'.
+    expect(
+      resolveAccidentalForPrompt(8, 'all', () => 0.9, { sharp: 1, flat: 3 }),
+    ).toBe('sharp');
+    expect(
+      resolveAccidentalForPrompt(8, 'all', () => 0.1, { sharp: 4, flat: 2 }),
+    ).toBe('flat');
+    // Balanced exposure falls back to random draw.
+    expect(
+      resolveAccidentalForPrompt(8, 'all', () => 0.8, { sharp: 2, flat: 2 }),
+    ).toBe('flat');
+    // Explicit sharp/flat filters and naturals ignore exposure.
+    expect(
+      resolveAccidentalForPrompt(8, 'sharp', () => 0.9, { sharp: 5, flat: 0 }),
+    ).toBe('sharp');
+    expect(
+      resolveAccidentalForPrompt(4, 'all', () => 0.9, { sharp: 5, flat: 0 }),
+    ).toBe('sharp');
   });
 });
 
@@ -152,6 +171,23 @@ describe('practice/generator', () => {
         allowedPositions: [],
       }),
     ).toThrow(RangeError);
+  });
+
+  it('uses getAccidentalExposure to balance sharp/flat find-fret prompts', () => {
+    const prompt = generatePrompt(
+      'find-fret',
+      {
+        strings: [6],
+        minFret: 4,
+        maxFret: 4,
+        accidentals: 'all',
+      },
+      {
+        random: () => 0.1,
+        getAccidentalExposure: () => ({ sharp: 3, flat: 0 }),
+      },
+    );
+    expect(prompt.accidental).toBe('flat');
   });
 });
 

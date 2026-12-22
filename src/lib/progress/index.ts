@@ -12,6 +12,7 @@ export {
   getTrackProgress,
   getUnlockedReviewPositions,
   positionListMirrorsOpenOctave,
+  syncStickyUnlocks,
   type DefaultChapterId,
 } from './curriculum';
 
@@ -51,6 +52,7 @@ export {
   getCardMasteryTier,
   getCardRetrievability,
   getCellMastery,
+  getLaggingDirection,
   getNeckMasterySummary,
   getRecentAccuracy,
   getWeakPositions,
@@ -67,6 +69,7 @@ export {
   completeGuidedSession,
   createGuidedSession,
   createOneNoteSweepPrompts,
+  revealSessionPrompt,
   selectAdaptivePrompt,
   submitSessionAttempt,
   summarizeSession,
@@ -95,6 +98,7 @@ export {
 export {
   PROGRESS_SCHEMA_VERSION,
   progressItemKey,
+  type AccidentalExposure,
   type CardProgress,
   type CellMastery,
   type ChapterDefinition,

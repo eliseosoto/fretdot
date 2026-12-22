@@ -7,9 +7,13 @@ import {
   createOneNoteSweepPrompts,
   getChapterById,
   getTrackProgress,
+  isCardDue,
   markChapterTestedOut,
+  progressItemKey,
+  revealSessionPrompt,
   submitSessionAttempt,
   summarizeSession,
+  type CardProgress,
   type GuidedSessionState,
 } from '$lib/progress';
 
@@ -430,5 +434,332 @@ describe('adaptive guided sessions', () => {
     );
     expect(outlierSummary.medianResponseMs).toBe(1_000);
     expect(outlierSummary.weakestPositions).toEqual([]);
+  });
+
+  it('keeps missed re-asks and lapsedCardKeys scaffold-only and preserves missed accidental spelling', () => {
+    const ch8 = getChapterById('bass-accidentals')!;
+    let progress = createEmptyProgressState();
+    let session = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch8,
+      focus: 'find-fret',
+      progress,
+      reviewRatio: 0,
+      random: () => 0.1,
+    });
+
+    const missedPrompt = session.currentPrompt!;
+    const missedCardKey = progressItemKey('find-fret', missedPrompt.position);
+    const missedAccidental = missedPrompt.accidental;
+
+    let res = submitSessionAttempt(
+      session,
+      {
+        promptId: missedPrompt.id,
+        mode: 'find-fret',
+        targetPosition: missedPrompt.position,
+        targetPitchClass: missedPrompt.note.pitchClass,
+        correct: false,
+        firstAttempt: true,
+        accidental: missedAccidental,
+        responseMs: 2_000,
+        timestampMs: 1_000,
+        tappedPosition: {
+          stringNumber: missedPrompt.position.stringNumber,
+          fret: 0,
+        },
+      },
+      progress,
+    );
+    progress = res.progress;
+    const cardAfterLapse = progress.cards[missedCardKey]!;
+    expect(cardAfterLapse.reps).toBe(1);
+    expect(cardAfterLapse.lapses).toBe(1);
+    expect(cardAfterLapse.recentOutcomes).toEqual([false]);
+    expect(isCardDue(cardAfterLapse, 1_000)).toBe(true);
+
+    // Advance through one filler prompt, then land on the queued re-ask.
+    session = advanceSessionPrompt(res.session, progress, {
+      nowMs: 2_000,
+      random: () => 0.5,
+    });
+    const filler = session.currentPrompt!;
+    res = submitSessionAttempt(
+      session,
+      {
+        promptId: filler.id,
+        mode: 'find-fret',
+        targetPosition: filler.position,
+        targetPitchClass: filler.note.pitchClass,
+        correct: true,
+        firstAttempt: true,
+        accidental: filler.accidental,
+        responseMs: 1_000,
+        timestampMs: 3_000,
+        tappedPosition: filler.position,
+      },
+      progress,
+    );
+    progress = res.progress;
+    session = advanceSessionPrompt(res.session, progress, {
+      nowMs: 4_000,
+      random: () => 0.9,
+    });
+
+    expect(session.currentPromptIsReask).toBe(true);
+    expect(session.currentPrompt?.key).toBe(missedPrompt.key);
+    expect(session.currentPrompt?.accidental).toBe(missedAccidental);
+
+    // Answering the re-ask right must NOT mutate FSRS or clear isDue.
+    const reaskRes = submitSessionAttempt(
+      session,
+      {
+        promptId: session.currentPrompt!.id,
+        mode: 'find-fret',
+        targetPosition: session.currentPrompt!.position,
+        targetPitchClass: session.currentPrompt!.note.pitchClass,
+        correct: true,
+        firstAttempt: true,
+        accidental: session.currentPrompt!.accidental,
+        responseMs: 900,
+        timestampMs: 5_000,
+        tappedPosition: session.currentPrompt!.position,
+      },
+      progress,
+    );
+    expect(reaskRes.progress).toBe(progress);
+    const cardAfterReask = reaskRes.progress.cards[missedCardKey]!;
+    expect(cardAfterReask.reps).toBe(1);
+    expect(cardAfterReask.lapses).toBe(1);
+    expect(cardAfterReask.recentOutcomes).toEqual([false]);
+    expect(cardAfterReask.stabilityDays).toBe(cardAfterLapse.stabilityDays);
+    expect(isCardDue(cardAfterReask, 5_000)).toBe(true);
+
+    // Even if a random non-reask picks a card still in lapsedCardKeys, FSRS stays unchanged.
+    const forcedRepickSession: GuidedSessionState = {
+      ...reaskRes.session,
+      currentPromptIsReask: false,
+      currentPromptAnswered: false,
+      currentPrompt: { ...missedPrompt, id: 999 },
+    };
+    const repickRes = submitSessionAttempt(
+      forcedRepickSession,
+      {
+        promptId: 999,
+        mode: 'find-fret',
+        targetPosition: missedPrompt.position,
+        targetPitchClass: missedPrompt.note.pitchClass,
+        correct: true,
+        firstAttempt: true,
+        responseMs: 800,
+        timestampMs: 6_000,
+        tappedPosition: missedPrompt.position,
+      },
+      reaskRes.progress,
+    );
+    expect(repickRes.progress).toBe(reaskRes.progress);
+  });
+
+  it('revealSessionPrompt logs one clean lapse, queues re-ask outside test-out, and counts against test-out 80%', () => {
+    const ch2 = getChapterById('string-6-naturals')!;
+    const empty = createEmptyProgressState();
+
+    // Chapter session: Reveal queues a re-ask and records a single lapse.
+    const chapterInit = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch2,
+      focus: 'find-fret',
+      progress: empty,
+      reviewRatio: 0,
+      random: () => 0.1,
+    });
+    const first = chapterInit.currentPrompt!;
+    const revealed = revealSessionPrompt(chapterInit, empty, {
+      responseMs: 1_500,
+      timestampMs: 1_000,
+    });
+    expect(revealed.session.currentPromptAnswered).toBe(true);
+    expect(revealed.session.missedQueue).toHaveLength(1);
+    expect(revealed.session.attempts).toHaveLength(1);
+    expect(revealed.session.attempts[0]?.correct).toBe(false);
+    expect(
+      revealed.progress.cards[progressItemKey('find-fret', first.position)]
+        ?.lapses,
+    ).toBe(1);
+
+    // Wrong tap followed by Reveal does NOT double-lapse.
+    const afterWrong = submitSessionAttempt(
+      chapterInit,
+      {
+        promptId: first.id,
+        mode: 'find-fret',
+        targetPosition: first.position,
+        targetPitchClass: first.note.pitchClass,
+        correct: false,
+        firstAttempt: true,
+        responseMs: 800,
+        timestampMs: 1_000,
+        tappedPosition: { stringNumber: 6, fret: 4 },
+      },
+      empty,
+    );
+    const revealAfterWrong = revealSessionPrompt(
+      afterWrong.session,
+      afterWrong.progress,
+      { responseMs: 1_800, timestampMs: 2_000 },
+    );
+    expect(revealAfterWrong.session.currentPromptAnswered).toBe(true);
+    expect(revealAfterWrong.session.attempts).toHaveLength(1);
+    expect(revealAfterWrong.progress).toBe(afterWrong.progress);
+
+    // Test-out: Reveal does NOT queue a re-ask and counts against the 80% threshold.
+    let testOut = createGuidedSession({
+      kind: 'test-out',
+      chapter: ch2,
+      progress: empty,
+      random: () => 0.2,
+    });
+    let testOutProgress = empty;
+    for (let i = 0; i < 10; i += 1) {
+      if (i < 3) {
+        const rev = revealSessionPrompt(testOut, testOutProgress, {
+          responseMs: 1_000,
+          timestampMs: i * 1_000,
+        });
+        expect(rev.session.missedQueue).toEqual([]);
+        testOut = rev.session;
+        testOutProgress = rev.progress;
+      } else {
+        const p = testOut.currentPrompt!;
+        const sub = submitSessionAttempt(
+          testOut,
+          p.mode === 'find-fret'
+            ? {
+                promptId: p.id,
+                mode: 'find-fret',
+                targetPosition: p.position,
+                targetPitchClass: p.note.pitchClass,
+                correct: true,
+                firstAttempt: true,
+                responseMs: 1_000,
+                timestampMs: i * 1_000,
+                tappedPosition: p.position,
+              }
+            : {
+                promptId: p.id,
+                mode: 'name-note',
+                targetPosition: p.position,
+                targetPitchClass: p.note.pitchClass,
+                correct: true,
+                firstAttempt: true,
+                responseMs: 1_000,
+                timestampMs: i * 1_000,
+                guessedPitchClass: p.note.pitchClass,
+              },
+          testOutProgress,
+        );
+        testOut = sub.session;
+        testOutProgress = sub.progress;
+      }
+      testOut = advanceSessionPrompt(testOut, testOutProgress, {
+        nowMs: i * 1_000,
+        random: () => 0.2,
+      });
+    }
+    const testOutResult = completeGuidedSession(
+      testOut,
+      empty,
+      testOutProgress,
+      20_000,
+    );
+    expect(testOutResult.summary.accuracy).toBeCloseTo(0.7, 5);
+    expect(testOutResult.summary.testOutPassed).toBe(false);
+  });
+
+  it('tilts weak-spots blocks toward the lagging direction and prioritizes unseen opposite-mode cards', () => {
+    const ch2 = getChapterById('string-6-naturals')!;
+    const cards: Record<string, CardProgress> = {};
+    for (const pos of ch2.positions) {
+      const key = progressItemKey('find-fret', pos);
+      cards[key] = {
+        key,
+        mode: 'find-fret',
+        position: pos,
+        stabilityDays: 10,
+        difficulty: 5,
+        lastReviewMs: 0,
+        reps: 4,
+        lapses: 0,
+        ewmaResponseMs: 1_500,
+        recentOutcomes: [true, true, true, true],
+      };
+    }
+    const skewedProgress = {
+      ...createEmptyProgressState(),
+      cards,
+    };
+
+    const weakSession = createGuidedSession({
+      kind: 'weak-spots',
+      focus: 'both',
+      progress: skewedProgress,
+      nowMs: 1_000,
+      random: () => 0.1,
+    });
+    expect(weakSession.blocks).toEqual([
+      { mode: 'name-note', targetCount: 8, completedCount: 0 },
+      { mode: 'find-fret', targetCount: 4, completedCount: 0 },
+    ]);
+    expect(weakSession.currentPrompt?.mode).toBe('name-note');
+  });
+
+  it('alternates sharp and flat spellings across consecutive accidental find-fret prompts in Chapter 8', () => {
+    const ch8 = getChapterById('bass-accidentals')!;
+    let progress = createEmptyProgressState();
+    const session = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch8,
+      focus: 'find-fret',
+      progress,
+      reviewRatio: 0,
+      random: () => 0.1, // Without exposure balancing, every prompt would be 'sharp'.
+    });
+
+    const first = session.currentPrompt!;
+    expect(first.accidental).toBe('sharp');
+    const submitted = submitSessionAttempt(
+      session,
+      {
+        promptId: first.id,
+        mode: 'find-fret',
+        targetPosition: first.position,
+        targetPitchClass: first.note.pitchClass,
+        correct: true,
+        firstAttempt: true,
+        accidental: first.accidental,
+        responseMs: 1_000,
+        timestampMs: 1_000,
+        tappedPosition: first.position,
+      },
+      progress,
+    );
+    progress = submitted.progress;
+    expect(
+      progress.cards[progressItemKey('find-fret', first.position)]
+        ?.accidentalExposure,
+    ).toEqual({ sharp: 1, flat: 0 });
+
+    // On a subsequent prompt for the same position (with random still preferring sharp),
+    // exposure balancing flips it to 'flat'.
+    const forcedSingle = {
+      ...submitted.session,
+      candidatePositions: [first.position],
+      currentPrompt: null,
+    };
+    const next = advanceSessionPrompt(forcedSingle, progress, {
+      nowMs: 2_000,
+      random: () => 0.1,
+    });
+    expect(next.currentPrompt?.accidental).toBe('flat');
   });
 });

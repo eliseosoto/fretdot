@@ -64,6 +64,7 @@ export function resolveAccidentalForPrompt(
   pc: PitchClass,
   filter: AccidentalFilter,
   random: () => number = Math.random,
+  exposure?: { readonly sharp: number; readonly flat: number },
 ): AccidentalPreference {
   if (!isAccidental(pc)) {
     return 'sharp';
@@ -73,6 +74,14 @@ export function resolveAccidentalForPrompt(
   }
   if (filter === 'sharp') {
     return 'sharp';
+  }
+  if (exposure) {
+    if (exposure.sharp < exposure.flat) {
+      return 'sharp';
+    }
+    if (exposure.flat < exposure.sharp) {
+      return 'flat';
+    }
   }
   return random() < 0.5 ? 'sharp' : 'flat';
 }

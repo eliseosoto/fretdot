@@ -989,4 +989,137 @@ describe('App', () => {
     );
     expect(nameCards.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('reveals Free Play answer with honest lapse, anchor hint, and Next focus', async () => {
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reveal answer' }),
+      );
+
+      const promptRegion = screen.getByRole('region', {
+        name: 'Practice prompt',
+      });
+      expect(promptRegion).toHaveAttribute('data-tone', 'revealed');
+      expect(promptRegion).toHaveTextContent('G · Fret 3 · near Fret 5 (A)');
+      expect(promptRegion).toHaveTextContent('0/1');
+
+      const stored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      const findCards = Object.values(stored.cards ?? {}) as Array<{
+        lapses: number;
+        recentOutcomes: boolean[];
+      }>;
+      expect(findCards.length).toBeGreaterThanOrEqual(1);
+      expect(findCards.some((card) => card.lapses === 1)).toBe(true);
+
+      const nextBtn = screen.getByRole('button', { name: 'Next' });
+      expect(nextBtn).toHaveFocus();
+      await fireEvent.click(nextBtn);
+      expect(promptRegion).not.toHaveAttribute('data-tone', 'revealed');
+      expect(promptRegion.querySelector('.question-row')).toHaveFocus();
+      expect(
+        screen.getByRole('button', { name: 'Reveal answer' }),
+      ).toBeInTheDocument();
+
+      // Name mode reveal highlights the target pitch class in NotePicker.
+      await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reveal answer' }),
+      );
+      expect(promptRegion).toHaveAttribute('data-tone', 'revealed');
+      const revealedKeys = screen
+        .getByRole('group', { name: 'Choose note name' })
+        .querySelectorAll('button[data-state="revealed"]');
+      expect(revealedKeys).toHaveLength(1);
+      expect(revealedKeys[0]).toBeDisabled();
+    } finally {
+      randSpy.mockRestore();
+    }
+  });
+
+  it('reveals Guided Session answer, logs one lapse, shows anchor hint, and advances on Next', async () => {
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(
+        chapterCards()[0]!.querySelector('.practice-btn') as HTMLButtonElement,
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Start session' }),
+      );
+      const total = Number(/^0\/(\d+)$/.exec(sessionPill())?.[1]);
+
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reveal answer' }),
+      );
+
+      const promptRegion = screen.getByRole('region', {
+        name: 'Practice prompt',
+      });
+      expect(promptRegion).toHaveAttribute('data-tone', 'revealed');
+      expect(promptRegion).toHaveTextContent(
+        'E · Open · octave of 6th string · Fret 12',
+      );
+      expect(promptRegion).toHaveTextContent('0/1');
+
+      const stored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      const findCards = Object.values(stored.cards ?? {}) as Array<{
+        lapses: number;
+      }>;
+      expect(findCards.some((card) => card.lapses === 1)).toBe(true);
+
+      const nextBtn = screen.getByRole('button', { name: 'Next' });
+      expect(nextBtn).toHaveFocus();
+      await fireEvent.click(nextBtn);
+      expect(sessionPill()).toBe(`1/${total}`);
+      expect(promptRegion).not.toHaveAttribute('data-tone', 'revealed');
+      expect(promptRegion.querySelector('.question-row')).toHaveFocus();
+    } finally {
+      randSpy.mockRestore();
+    }
+  });
+
+  it('shows Needs Name pill in HeatmapInspector when Find is Familiar+ and Name is Unseen', async () => {
+    window.localStorage.setItem(
+      'fretdot:progress:v1',
+      JSON.stringify({
+        version: 1,
+        cards: {
+          'find-fret:6:3': {
+            key: 'find-fret:6:3',
+            mode: 'find-fret',
+            position: { stringNumber: 6, fret: 3 },
+            stabilityDays: 10,
+            difficulty: 5,
+            lastReviewMs: Date.now(),
+            reps: 4,
+            lapses: 0,
+            ewmaResponseMs: 1_500,
+            recentOutcomes: [true, true, true, true],
+          },
+        },
+        testedOutChapterIds: [],
+        unlockedChapterIds: [],
+        seenLessonChapterIds: [],
+        totalSessionsCompleted: 0,
+        updatedAtMs: Date.now(),
+      }),
+    );
+
+    render(App);
+    await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+    await fireEvent.click(
+      screen.getByRole('button', { name: /String 6, fret 3/ }),
+    );
+    expect(screen.getByText('Needs Name')).toBeInTheDocument();
+  });
 });

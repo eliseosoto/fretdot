@@ -5,6 +5,7 @@
   import { APP_NAME, formatVersion } from '$lib/meta';
   import {
     MAX_FRET,
+    findNearestAnchor,
     formatPitchClass,
     getNoteAt,
     positionKey,
@@ -34,6 +35,7 @@
     createEmptyProgressState,
     createGuidedSession,
     getAllCellMasteries,
+    getCardFromState,
     getCellMastery,
     getChapterById,
     getNeckMasterySummary,
@@ -42,7 +44,9 @@
     markLessonSeen,
     recordProgressAttempt,
     resolveSummaryPrimaryAction,
+    revealSessionPrompt,
     submitSessionAttempt,
+    syncStickyUnlocks,
     type ChapterDefinition,
     type GuidedSessionState,
     type HeatmapModeFilter,
@@ -118,7 +122,12 @@
   let localePreference = $state<LocalePreference>(initialPrefs.locale);
   let notation = $state<NotationSystem>(initialPrefs.notation);
   let drillConfig = $state.raw<DrillConfig>(initialPrefs.drillConfig);
-  let progress = $state.raw<ProgressState>(loadProgress());
+  const rawInitialProgress = loadProgress();
+  const initialProgress = syncStickyUnlocks(rawInitialProgress, Date.now());
+  if (initialProgress !== rawInitialProgress) {
+    saveProgress(initialProgress);
+  }
+  let progress = $state.raw<ProgressState>(initialProgress);
   let selectedPosition = $state.raw<FretPosition | null>(null);
   let activeEngineId = $state(initialPrefs.audioEngineId);
   let muted = $state(initialPrefs.muted);
@@ -129,21 +138,27 @@
   let nextPromptId = 1;
   let hadWrongAttempt = $state(false);
   let promptSolved = $state(false);
+  let promptRevealed = $state(false);
   let feedback = $state.raw<DrillFeedback | null>(null);
   let drillCorrectPosition = $state.raw<FretPosition | null>(null);
   let drillWrongPosition = $state.raw<FretPosition | null>(null);
+  let drillAnchorPosition = $state.raw<FretPosition | null>(null);
   let correctPitchClass = $state<PitchClass | null>(null);
   let wrongPitchClasses = $state.raw<PitchClass[]>([]);
   let stats = $state.raw<SessionStats>(INITIAL_SESSION_STATS);
+  /** Move focus to the question after clicking Next on a revealed prompt. */
+  let freePlayFocusPrompt = $state(false);
 
   let guidedSession = $state.raw<GuidedSessionState | null>(null);
   let guidedBeforeProgress = $state.raw<ProgressState | null>(null);
   let guidedPromptStartedMs = 0;
   let guidedHadWrongAttempt = $state(false);
   let guidedPromptSolved = $state(false);
+  let guidedPromptRevealed = $state(false);
   let guidedFeedback = $state.raw<DrillFeedback | null>(null);
   let guidedDrillCorrectPosition = $state.raw<FretPosition | null>(null);
   let guidedDrillWrongPosition = $state.raw<FretPosition | null>(null);
+  let guidedAnchorPosition = $state.raw<FretPosition | null>(null);
   let guidedCorrectPitchClass = $state<PitchClass | null>(null);
   let guidedWrongPitchClasses = $state.raw<PitchClass[]>([]);
   let guidedStats = $state.raw<SessionStats>(INITIAL_SESSION_STATS);
@@ -196,7 +211,8 @@
       activeTab === 'free-play' &&
       mode !== 'explore' &&
       currentPrompt &&
-      !promptSolved
+      !promptSolved &&
+      !promptRevealed
     ) {
       promptStartedMs = performance.now();
     } else if (
@@ -204,7 +220,8 @@
       learnScreen.kind === 'session' &&
       guidedSession &&
       !guidedSession.blockTransitionPending &&
-      !guidedPromptSolved
+      !guidedPromptSolved &&
+      !guidedPromptRevealed
     ) {
       guidedPromptStartedMs = performance.now();
     }
@@ -289,7 +306,35 @@
           tone: 'wrong',
         });
       }
-      if (drillCorrectPosition) {
+      if (promptRevealed) {
+        const targetKey = positionKey(currentPrompt.position);
+        const wrongKey = drillWrongPosition
+          ? positionKey(drillWrongPosition)
+          : null;
+        if (drillAnchorPosition) {
+          const anchorKey = positionKey(drillAnchorPosition);
+          if (anchorKey !== targetKey && anchorKey !== wrongKey) {
+            const anchorNote = getNoteAt(
+              drillAnchorPosition.stringNumber,
+              drillAnchorPosition.fret,
+            );
+            list.push({
+              position: drillAnchorPosition,
+              label: formatPitchClass(anchorNote.pitchClass, notation, 'sharp'),
+              tone: 'preview',
+            });
+          }
+        }
+        list.push({
+          position: currentPrompt.position,
+          label: formatPitchClass(
+            currentPrompt.note.pitchClass,
+            notation,
+            currentPrompt.accidental,
+          ),
+          tone: 'accent',
+        });
+      } else if (drillCorrectPosition) {
         list.push({
           position: drillCorrectPosition,
           label: formatPitchClass(
@@ -316,6 +361,34 @@
           tone: 'correct',
         },
       ];
+    }
+
+    if (promptRevealed) {
+      const list: FretMarker[] = [];
+      if (
+        drillAnchorPosition &&
+        positionKey(drillAnchorPosition) !== positionKey(currentPrompt.position)
+      ) {
+        const anchorNote = getNoteAt(
+          drillAnchorPosition.stringNumber,
+          drillAnchorPosition.fret,
+        );
+        list.push({
+          position: drillAnchorPosition,
+          label: formatPitchClass(anchorNote.pitchClass, notation, 'sharp'),
+          tone: 'preview',
+        });
+      }
+      list.push({
+        position: currentPrompt.position,
+        label: formatPitchClass(
+          currentPrompt.note.pitchClass,
+          notation,
+          currentPrompt.accidental,
+        ),
+        tone: 'accent',
+      });
+      return list;
     }
 
     return [
@@ -360,6 +433,7 @@
   );
   const hasProgress = $derived(
     Object.keys(progress.cards).length > 0 ||
+      progress.unlockedChapterIds.length > 0 ||
       progress.testedOutChapterIds.length > 0 ||
       progress.seenLessonChapterIds.length > 0 ||
       progress.totalSessionsCompleted > 0,
@@ -409,7 +483,35 @@
           tone: 'wrong',
         });
       }
-      if (guidedDrillCorrectPosition) {
+      if (guidedPromptRevealed) {
+        const targetKey = positionKey(guidedActivePrompt.position);
+        const wrongKey = guidedDrillWrongPosition
+          ? positionKey(guidedDrillWrongPosition)
+          : null;
+        if (guidedAnchorPosition) {
+          const anchorKey = positionKey(guidedAnchorPosition);
+          if (anchorKey !== targetKey && anchorKey !== wrongKey) {
+            const anchorNote = getNoteAt(
+              guidedAnchorPosition.stringNumber,
+              guidedAnchorPosition.fret,
+            );
+            list.push({
+              position: guidedAnchorPosition,
+              label: formatPitchClass(anchorNote.pitchClass, notation, 'sharp'),
+              tone: 'preview',
+            });
+          }
+        }
+        list.push({
+          position: guidedActivePrompt.position,
+          label: formatPitchClass(
+            guidedActivePrompt.note.pitchClass,
+            notation,
+            guidedActivePrompt.accidental,
+          ),
+          tone: 'accent',
+        });
+      } else if (guidedDrillCorrectPosition) {
         list.push({
           position: guidedDrillCorrectPosition,
           label: formatPitchClass(
@@ -435,6 +537,35 @@
           tone: 'correct',
         },
       ];
+    }
+
+    if (guidedPromptRevealed) {
+      const list: FretMarker[] = [];
+      if (
+        guidedAnchorPosition &&
+        positionKey(guidedAnchorPosition) !==
+          positionKey(guidedActivePrompt.position)
+      ) {
+        const anchorNote = getNoteAt(
+          guidedAnchorPosition.stringNumber,
+          guidedAnchorPosition.fret,
+        );
+        list.push({
+          position: guidedAnchorPosition,
+          label: formatPitchClass(anchorNote.pitchClass, notation, 'sharp'),
+          tone: 'preview',
+        });
+      }
+      list.push({
+        position: guidedActivePrompt.position,
+        label: formatPitchClass(
+          guidedActivePrompt.note.pitchClass,
+          notation,
+          guidedActivePrompt.accidental,
+        ),
+        tone: 'accent',
+      });
+      return list;
     }
 
     return [
@@ -531,15 +662,23 @@
         drillConfig.minFret === 0 &&
         drillConfig.maxFret >= MAX_FRET,
     };
-    const next = recordProgressAttempt(progress, event, options);
+    const recorded = recordProgressAttempt(progress, event, options);
+    const next =
+      recorded === progress
+        ? progress
+        : syncStickyUnlocks(recorded, event.timestampMs);
     if (guidedBeforeProgress) {
       // A paused guided session diffs against this baseline when it completes;
       // move it too so Free Play gains are not credited to the session summary.
-      guidedBeforeProgress = recordProgressAttempt(
+      const recordedBefore = recordProgressAttempt(
         guidedBeforeProgress,
         event,
         options,
       );
+      guidedBeforeProgress =
+        recordedBefore === guidedBeforeProgress
+          ? guidedBeforeProgress
+          : syncStickyUnlocks(recordedBefore, event.timestampMs);
     }
     if (next !== progress) {
       progress = next;
@@ -556,15 +695,19 @@
     const prompt = generatePrompt(targetMode, drillConfig, {
       id: nextPromptId,
       previousKey: options.previousKey ?? null,
+      getAccidentalExposure: (pos) =>
+        getCardFromState(progress, 'find-fret', pos)?.accidentalExposure,
     });
     nextPromptId += 1;
     currentPrompt = prompt;
     promptStartedMs = performance.now();
     hadWrongAttempt = false;
     promptSolved = false;
+    promptRevealed = false;
     feedback = null;
     drillCorrectPosition = null;
     drillWrongPosition = null;
+    drillAnchorPosition = null;
     correctPitchClass = null;
     wrongPitchClasses = [];
 
@@ -587,9 +730,11 @@
     guidedPromptStartedMs = performance.now();
     guidedHadWrongAttempt = false;
     guidedPromptSolved = false;
+    guidedPromptRevealed = false;
     guidedFeedback = null;
     guidedDrillCorrectPosition = null;
     guidedDrillWrongPosition = null;
+    guidedAnchorPosition = null;
     guidedCorrectPitchClass = null;
     guidedWrongPitchClasses = [];
   }
@@ -634,6 +779,7 @@
     const nextSession = advanceSessionPrompt(guidedSession, progress, {
       nowMs,
     });
+    const wasRevealed = guidedPromptRevealed;
     resetGuidedPromptUi();
 
     if (nextSession.completed) {
@@ -660,9 +806,10 @@
     guidedSession = nextSession;
     if (
       !nextSession.blockTransitionPending &&
-      typeof document !== 'undefined' &&
-      (document.activeElement === null ||
-        document.activeElement === document.body)
+      (wasRevealed ||
+        (typeof document !== 'undefined' &&
+          (document.activeElement === null ||
+            document.activeElement === document.body)))
     ) {
       // The control that answered the prompt was disabled or re-rendered;
       // keep keyboard and screen-reader users anchored on the new prompt.
@@ -700,7 +847,7 @@
   function handleCloseSettings(): void {
     settingsOpen = false;
     if (activeTab === 'free-play' && mode !== 'explore' && currentPrompt) {
-      if (promptSolved) {
+      if (promptSolved || promptRevealed) {
         startPrompt(mode, {
           previousKey: currentPrompt.key,
           playOnStart: mode === 'name-note',
@@ -714,7 +861,7 @@
       guidedSession &&
       !guidedSession.blockTransitionPending
     ) {
-      if (guidedPromptSolved) {
+      if (guidedPromptSolved || guidedPromptRevealed) {
         advanceGuidedSession();
       } else {
         guidedPromptStartedMs = performance.now();
@@ -730,6 +877,9 @@
     mode = nextMode;
     if (nextMode === 'explore') {
       currentPrompt = null;
+      promptRevealed = false;
+      freePlayFocusPrompt = false;
+      drillAnchorPosition = null;
       feedback = null;
       return;
     }
@@ -768,7 +918,7 @@
     const tappedNote = getNoteAt(position.stringNumber, position.fret);
     audioPlayer.playFrequency(tappedNote.frequencyHz);
 
-    if (promptSolved) {
+    if (promptSolved || promptRevealed) {
       return;
     }
 
@@ -781,6 +931,7 @@
       targetPitchClass: currentPrompt.note.pitchClass,
       correct: result.correct,
       firstAttempt: isFirst,
+      accidental: currentPrompt.accidental,
       responseMs: Math.max(0, Math.round(performance.now() - promptStartedMs)),
       timestampMs: Date.now(),
       tappedPosition: position,
@@ -814,7 +965,8 @@
       mode !== 'name-note' ||
       !currentPrompt ||
       currentPrompt.mode !== 'name-note' ||
-      promptSolved
+      promptSolved ||
+      promptRevealed
     ) {
       return;
     }
@@ -855,6 +1007,66 @@
     }
   }
 
+  function handleReveal(): void {
+    if (!currentPrompt || promptSolved || promptRevealed) {
+      return;
+    }
+    audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
+    if (!hadWrongAttempt) {
+      const responseMs = Math.max(
+        0,
+        Math.round(performance.now() - promptStartedMs),
+      );
+      const timestampMs = Date.now();
+      if (currentPrompt.mode === 'find-fret') {
+        recordAttempt({
+          promptId: currentPrompt.id,
+          mode: 'find-fret',
+          targetPosition: currentPrompt.position,
+          targetPitchClass: currentPrompt.note.pitchClass,
+          correct: false,
+          firstAttempt: true,
+          revealed: true,
+          accidental: currentPrompt.accidental,
+          responseMs,
+          timestampMs,
+          tappedPosition: currentPrompt.position,
+        });
+      } else {
+        recordAttempt({
+          promptId: currentPrompt.id,
+          mode: 'name-note',
+          targetPosition: currentPrompt.position,
+          targetPitchClass: currentPrompt.note.pitchClass,
+          correct: false,
+          firstAttempt: true,
+          revealed: true,
+          responseMs,
+          timestampMs,
+          guessedPitchClass: currentPrompt.note.pitchClass,
+        });
+      }
+    }
+    const anchor = findNearestAnchor(currentPrompt.position);
+    promptRevealed = true;
+    drillAnchorPosition = anchor?.position ?? null;
+    stats = updateSessionStats(stats, false);
+    feedback =
+      currentPrompt.mode === 'find-fret'
+        ? {
+            kind: 'find-revealed',
+            pitchClass: currentPrompt.note.pitchClass,
+            accidental: currentPrompt.accidental,
+            fret: currentPrompt.position.fret,
+            anchor,
+          }
+        : {
+            kind: 'name-revealed',
+            pitchClass: currentPrompt.note.pitchClass,
+            anchor,
+          };
+  }
+
   function handleGuidedSelectFret(position: FretPosition): void {
     if (!guidedSession || !guidedActivePrompt) {
       return;
@@ -870,7 +1082,7 @@
     const tappedNote = getNoteAt(position.stringNumber, position.fret);
     audioPlayer.playFrequency(tappedNote.frequencyHz);
 
-    if (guidedPromptSolved) {
+    if (guidedPromptSolved || guidedPromptRevealed) {
       return;
     }
 
@@ -889,6 +1101,7 @@
         targetPitchClass: guidedActivePrompt.note.pitchClass,
         correct: result.correct,
         firstAttempt: isFirst,
+        accidental: guidedActivePrompt.accidental,
         responseMs: Math.max(
           0,
           Math.round(performance.now() - guidedPromptStartedMs),
@@ -933,7 +1146,8 @@
       !guidedSession ||
       !guidedActivePrompt ||
       guidedActivePrompt.mode !== 'name-note' ||
-      guidedPromptSolved
+      guidedPromptSolved ||
+      guidedPromptRevealed
     ) {
       return;
     }
@@ -988,6 +1202,50 @@
     }
   }
 
+  function handleGuidedReveal(): void {
+    if (
+      !guidedSession ||
+      !guidedActivePrompt ||
+      guidedPromptSolved ||
+      guidedPromptRevealed
+    ) {
+      return;
+    }
+    audioPlayer.playFrequency(guidedActivePrompt.note.frequencyHz);
+    const nowMs = Date.now();
+    const revealed = revealSessionPrompt(guidedSession, progress, {
+      responseMs: Math.max(
+        0,
+        Math.round(performance.now() - guidedPromptStartedMs),
+      ),
+      timestampMs: nowMs,
+    });
+    guidedSession = revealed.session;
+    if (revealed.progress !== progress) {
+      progress = revealed.progress;
+      progressClockMs = nowMs;
+      saveProgress(revealed.progress);
+    }
+    const anchor = findNearestAnchor(guidedActivePrompt.position);
+    guidedPromptRevealed = true;
+    guidedAnchorPosition = anchor?.position ?? null;
+    guidedStats = updateSessionStats(guidedStats, false);
+    guidedFeedback =
+      guidedActivePrompt.mode === 'find-fret'
+        ? {
+            kind: 'find-revealed',
+            pitchClass: guidedActivePrompt.note.pitchClass,
+            accidental: guidedActivePrompt.accidental,
+            fret: guidedActivePrompt.position.fret,
+            anchor,
+          }
+        : {
+            kind: 'name-revealed',
+            pitchClass: guidedActivePrompt.note.pitchClass,
+            anchor,
+          };
+  }
+
   function handleGuidedReplay(): void {
     if (guidedActivePrompt) {
       audioPlayer.playFrequency(guidedActivePrompt.note.frequencyHz);
@@ -1020,7 +1278,7 @@
   function handleExitGuidedSession(): void {
     if (
       guidedSession &&
-      guidedPromptSolved &&
+      (guidedPromptSolved || guidedPromptRevealed) &&
       !guidedSession.blockTransitionPending &&
       guidedSession.completedPrompts + 1 >= guidedSession.totalTargetPrompts
     ) {
@@ -1041,10 +1299,14 @@
     if (mode === 'explore' || !currentPrompt) {
       return;
     }
+    const wasRevealed = promptRevealed;
     startPrompt(mode, {
       previousKey: currentPrompt.key,
       playOnStart: mode === 'name-note',
     });
+    if (wasRevealed) {
+      freePlayFocusPrompt = true;
+    }
   }
 
   function handleClear(): void {
@@ -1154,6 +1416,7 @@
     clearAllTimers();
     activeTab = nextTab;
     hubFocusPending = false;
+    freePlayFocusPrompt = false;
     if (nextTab === 'learn') {
       progressClockMs = Date.now();
       if (
@@ -1161,7 +1424,7 @@
         guidedSession &&
         !guidedSession.blockTransitionPending
       ) {
-        if (guidedPromptSolved) {
+        if (guidedPromptSolved || guidedPromptRevealed) {
           advanceGuidedSession();
         } else {
           guidedPromptStartedMs = performance.now();
@@ -1170,7 +1433,7 @@
       return;
     }
     if (mode !== 'explore' && currentPrompt) {
-      if (promptSolved) {
+      if (promptSolved || promptRevealed) {
         startPrompt(mode, {
           previousKey: currentPrompt.key,
           playOnStart: mode === 'name-note',
@@ -1553,15 +1816,23 @@
           {stats}
           {feedback}
           {muted}
+          solved={promptSolved}
+          revealed={promptRevealed}
           onPlayPrompt={mode === 'name-note' ? handleReplay : undefined}
+          onReveal={handleReveal}
           onSkip={handleSkip}
+          focusOnMount={freePlayFocusPrompt}
+          onFocused={() => (freePlayFocusPrompt = false)}
         />
         {#if mode === 'name-note'}
           <NotePicker
             {notation}
             {correctPitchClass}
             {wrongPitchClasses}
-            disabled={promptSolved}
+            revealedPitchClass={promptRevealed
+              ? currentPrompt.note.pitchClass
+              : null}
+            disabled={promptSolved || promptRevealed}
             onPick={handlePickNote}
           />
         {/if}
@@ -1639,9 +1910,12 @@
             stats={guidedStats}
             feedback={guidedFeedback}
             {muted}
+            solved={guidedPromptSolved}
+            revealed={guidedPromptRevealed}
             onPlayPrompt={guidedActivePrompt.mode === 'name-note'
               ? handleGuidedReplay
               : undefined}
+            onReveal={handleGuidedReveal}
             onSkip={handleGuidedSkip}
             focusOnMount={guidedFocusPrompt}
             onFocused={() => (guidedFocusPrompt = false)}
@@ -1651,7 +1925,10 @@
               {notation}
               correctPitchClass={guidedCorrectPitchClass}
               wrongPitchClasses={guidedWrongPitchClasses}
-              disabled={guidedPromptSolved}
+              revealedPitchClass={guidedPromptRevealed
+                ? guidedActivePrompt.note.pitchClass
+                : null}
+              disabled={guidedPromptSolved || guidedPromptRevealed}
               onPick={handleGuidedPickNote}
             />
           {/if}

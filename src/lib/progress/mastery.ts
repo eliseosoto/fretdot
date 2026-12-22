@@ -4,6 +4,7 @@ import {
   positionKey,
   type FretPosition,
 } from '$lib/music';
+import type { ActiveDrillMode } from '$lib/practice';
 import { MS_PER_DAY, computeRetrievability } from './fsrs';
 import {
   progressItemKey,
@@ -324,13 +325,34 @@ export function getNeckMasterySummary(
   };
 }
 
-function weaknessScore(cell: CellMastery): number {
+/**
+ * Returns the skill direction lagging by at least two mastery tiers, if any.
+ */
+export function getLaggingDirection(
+  cell: Pick<CellMastery, 'findTier' | 'nameTier'>,
+): ActiveDrillMode | null {
+  const findRank = MASTERY_TIER_RANK[cell.findTier];
+  const nameRank = MASTERY_TIER_RANK[cell.nameTier];
+  if (findRank - nameRank >= 2) {
+    return 'name-note';
+  }
+  if (nameRank - findRank >= 2) {
+    return 'find-fret';
+  }
+  return null;
+}
+
+function weaknessScore(cell: CellMastery, filter: HeatmapModeFilter): number {
   const tierPenalty = (4 - MASTERY_TIER_RANK[cell.tier]) * 20;
   const duePenalty = cell.isDue ? 25 : 0;
   const accuracyPenalty = cell.accuracy === null ? 0 : (1 - cell.accuracy) * 35;
   const speedPenalty =
     cell.ewmaResponseMs === null ? 0 : Math.min(20, cell.ewmaResponseMs / 300);
-  return tierPenalty + duePenalty + accuracyPenalty + speedPenalty;
+  const imbalanceBonus =
+    filter === 'combined' && getLaggingDirection(cell) !== null ? 15 : 0;
+  return (
+    tierPenalty + duePenalty + accuracyPenalty + speedPenalty + imbalanceBonus
+  );
 }
 
 export function getWeakPositions(
@@ -352,7 +374,7 @@ export function getWeakPositions(
   });
 
   cells.sort((a, b) => {
-    const scoreDiff = weaknessScore(b) - weaknessScore(a);
+    const scoreDiff = weaknessScore(b, filter) - weaknessScore(a, filter);
     if (scoreDiff !== 0) {
       return scoreDiff;
     }

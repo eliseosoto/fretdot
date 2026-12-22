@@ -1,4 +1,9 @@
-import type { FretPosition, GuitarStringNumber, PitchClass } from '$lib/music';
+import type {
+  AccidentalPreference,
+  FretPosition,
+  GuitarStringNumber,
+  PitchClass,
+} from '$lib/music';
 import type {
   AccidentalFilter,
   ActiveDrillMode,
@@ -28,6 +33,11 @@ export type ChapterStatus =
 
 export type ChapterDrillKind = 'standard' | 'one-note-sweep';
 
+export interface AccidentalExposure {
+  readonly sharp: number;
+  readonly flat: number;
+}
+
 export interface CardProgress {
   readonly key: ProgressItemKey;
   readonly mode: ActiveDrillMode;
@@ -39,11 +49,13 @@ export interface CardProgress {
   readonly lapses: number;
   readonly ewmaResponseMs: number | null;
   readonly recentOutcomes: readonly boolean[];
+  readonly accidentalExposure?: AccidentalExposure;
 }
 
 export interface ProgressState {
   readonly version: typeof PROGRESS_SCHEMA_VERSION;
   readonly cards: Readonly<Record<ProgressItemKey, CardProgress>>;
+  readonly unlockedChapterIds: readonly string[];
   readonly testedOutChapterIds: readonly string[];
   readonly seenLessonChapterIds: readonly string[];
   readonly totalSessionsCompleted: number;
@@ -128,6 +140,7 @@ export interface MissedQueueEntry {
   readonly key: string;
   readonly position: FretPosition;
   readonly countdown: number;
+  readonly accidental?: AccidentalPreference;
 }
 
 export interface SweepQueueEntry {
@@ -163,6 +176,8 @@ export interface GuidedSessionState {
   readonly nextPromptId: number;
   readonly currentPrompt: DrillPrompt | null;
   readonly currentPromptAnswered: boolean;
+  readonly currentPromptIsReask: boolean;
+  readonly lapsedCardKeys: readonly ProgressItemKey[];
   readonly missedQueue: readonly MissedQueueEntry[];
   readonly sweepQueue: readonly SweepQueueEntry[];
   readonly attempts: readonly SessionAttemptRecord[];
