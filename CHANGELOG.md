@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.4.0...fretdot-v0.4.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **progress:** refine FSRS re-asks, sticky unlocks, reveal, and balance ([#24](https://github.com/eliseosoto/fretdot/issues/24)) ([f79ea96](https://github.com/eliseosoto/fretdot/commit/f79ea963eaf1d31c00823d1596fcfbc8f036e8b5))
+
 ## [0.4.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.3.0...fretdot-v0.4.0) (2026-12-21)
 
 
