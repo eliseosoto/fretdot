@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.4.1...fretdot-v0.5.0) (2026-12-22)
+
+
+### Features
+
+* **practice:** surface post-answer recall speed and structural error hints ([#26](https://github.com/eliseosoto/fretdot/issues/26)) ([7033709](https://github.com/eliseosoto/fretdot/commit/703370916105856f64d3445e44905d5433bb8480))
+
 ## [0.4.1](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.4.0...fretdot-v0.4.1) (2026-12-22)
 
 
