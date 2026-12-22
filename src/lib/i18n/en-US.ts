@@ -111,14 +111,32 @@ export const enUS = {
     feedbackFindCorrect: (noteLabel, fret) =>
       `Correct! ${noteLabel} · ${formatFret(fret)}`,
     feedbackFindWrong: (noteLabel) => `That's ${noteLabel} — try again`,
+    feedbackFindWrongWithHint: (noteLabel, hint) =>
+      `That's ${noteLabel} · ${hint}`,
     feedbackFindRevealed: (noteLabel, fret, anchorHint) =>
       anchorHint
         ? `${noteLabel} · ${formatFret(fret)} · ${anchorHint}`
         : `${noteLabel} · ${formatFret(fret)}`,
     feedbackNameCorrect: (noteLabel) => `Correct! ${noteLabel}`,
     feedbackNameWrong: (noteLabel) => `Not ${noteLabel} — try again`,
+    feedbackNameWrongWithHint: (noteLabel, hint) =>
+      `Not ${noteLabel} · ${hint}`,
     feedbackNameRevealed: (noteLabel, anchorHint) =>
       anchorHint ? `${noteLabel} · ${anchorHint}` : noteLabel,
+    speedSeconds: (ms) => formatSeconds(ms, 'en-US'),
+    speedInstant: 'Instant',
+    errorHalfStepHint: (lowerNote, upperNote) =>
+      `${lowerNote}–${upperNote} is a half step (1 fret)`,
+    errorOctaveBridgeHint: (stringNumber, fret) =>
+      `octave (+2 frets) from ${formatString(stringNumber)} · ${formatFret(fret)}`,
+    errorGbShiftHint: (lowerStringNote, upperStringNote, stringNumber, fret) =>
+      `${lowerStringNote}–${upperStringNote} shift (+3 frets) from ${formatString(stringNumber)} · ${formatFret(fret)}`,
+    showAnchor: 'Show anchor',
+    anchorNudgeFret: (noteLabel, fret) =>
+      fret === 0 ? `open ${noteLabel}` : `${formatFret(fret)} (${noteLabel})`,
+    anchorNudgeOctave: (stringNumber, fret) =>
+      `octave of ${formatString(stringNumber)} · ${formatFret(fret)}`,
+    feedbackAnchorHint: (anchorLabel) => `Anchor: ${anchorLabel}`,
     anchorFretHint: (noteLabel, fret) =>
       fret === 0
         ? `near open ${noteLabel}`

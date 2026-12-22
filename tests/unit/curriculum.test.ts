@@ -435,4 +435,39 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
     });
     expect(weakFind.map((cell) => cell.position)).toEqual([balancedPos]);
   });
+
+  it('applies mode-calibrated speed caps in getCardMasteryTier for name-note cards', () => {
+    const pos = { stringNumber: 6 as const, fret: 5 };
+    const base = {
+      reps: 5,
+      stabilityDays: 20,
+      recentOutcomes: [true, true, true, true, true],
+    };
+
+    expect(
+      getCardMasteryTier(
+        makeCard('name-note', pos, { ...base, ewmaResponseMs: 2_100 }),
+      ),
+    ).toBe('mastered');
+    expect(
+      getCardMasteryTier(
+        makeCard('find-fret', pos, { ...base, ewmaResponseMs: 2_100 }),
+      ),
+    ).toBe('fluent');
+    expect(
+      getCardMasteryTier(
+        makeCard('name-note', pos, { ...base, ewmaResponseMs: 2_700 }),
+      ),
+    ).toBe('fluent');
+    expect(
+      getCardMasteryTier(
+        makeCard('find-fret', pos, { ...base, ewmaResponseMs: 2_700 }),
+      ),
+    ).toBe('familiar');
+    expect(
+      getCardMasteryTier(
+        makeCard('name-note', pos, { ...base, ewmaResponseMs: 3_000 }),
+      ),
+    ).toBe('familiar');
+  });
 });

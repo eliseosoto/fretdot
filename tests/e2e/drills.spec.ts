@@ -143,3 +143,75 @@ test('reveals answers with anchor hints and zero clipping in Find and Name modes
   ).toBeDisabled();
   await assertNoClip();
 });
+
+test('shows post-answer speed cue, structural error hints, and Show anchor nudge without clipping', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+  });
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.evaluate(() => document.fonts.ready);
+
+  const assertNoClip = async () => {
+    const metrics = await page.evaluate(() => {
+      const workspace = document.querySelector('.workspace')!;
+      const neck = document.querySelector('.neck')!;
+      const lastFret = document
+        .querySelector('button[data-pos="6:12"]')!
+        .getBoundingClientRect();
+      return {
+        docX:
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth,
+        docY: document.documentElement.scrollHeight <= window.innerHeight,
+        workspaceY: workspace.scrollHeight <= workspace.clientHeight + 1,
+        neckY: neck.scrollHeight <= neck.clientHeight + 1,
+        lastFretVisible: lastFret.bottom <= window.innerHeight + 1,
+      };
+    });
+    expect(metrics).toEqual({
+      docX: true,
+      docY: true,
+      workspaceY: true,
+      neckY: true,
+      lastFretVisible: true,
+    });
+  };
+
+  const prompt = page.getByRole('region', { name: 'Practice prompt' });
+
+  // 1) Half-step E–F hint on 6:0 (tap 6:1 = F), then Solfège (Mi–Fa), then 2-miss Show anchor.
+  await page.getByRole('button', { name: 'Find' }).click();
+  await page
+    .getByRole('button', { name: 'String 6, fret 1', exact: true })
+    .click();
+  await expect(prompt).toContainText('E–F is a half step (1 fret)');
+  await assertNoClip();
+
+  await page.getByRole('button', { name: 'Solfège' }).click();
+  await expect(prompt).toContainText('Mi–Fa is a half step (1 fret)');
+  await assertNoClip();
+
+  await page.getByRole('button', { name: 'EN', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'String 6, fret 3', exact: true })
+    .click();
+  const showAnchorBtn = page.getByRole('button', { name: 'Show anchor' });
+  await expect(showAnchorBtn).toBeVisible();
+  await assertNoClip();
+
+  await showAnchorBtn.click();
+  await expect(prompt).toHaveAttribute('data-tone', 'hint');
+  await expect(prompt).toContainText('Anchor: Fret 5 (A)');
+  await expect(prompt.locator('.question-row')).toBeFocused();
+  await assertNoClip();
+
+  // 2) Fast first-try answer in Name mode shows calm post-answer latency cue.
+  await page.getByRole('button', { name: 'Name' }).click();
+  await page.getByRole('button', { name: 'E', exact: true }).click();
+  await expect(prompt).toContainText('Correct! E');
+  await expect(prompt.locator('.latency-cue')).toBeVisible();
+  await assertNoClip();
+});

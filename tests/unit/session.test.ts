@@ -1255,4 +1255,60 @@ describe('adaptive guided sessions', () => {
     expect(nextSharpReview.fromReview).toBe(true);
     expect(nextSharpReview.prompt.accidental).toBe('sharp');
   });
+
+  it('uses mode-calibrated Easy speed budgets when flagging weakestPositions in summarizeSession', () => {
+    const posName = { stringNumber: 6 as const, fret: 3 };
+    const posFind = { stringNumber: 6 as const, fret: 5 };
+    const empty = createEmptyProgressState();
+    const session = {
+      kind: 'chapter' as const,
+      trackId: 'standard',
+      chapterId: 'open-landmarks',
+      focus: 'both' as const,
+      drillKind: 'standard' as const,
+      candidatePositions: [posName, posFind],
+      reviewPositions: [],
+      accidentalFilter: 'natural' as const,
+      blocks: [],
+      currentBlockIndex: 0,
+      blockTransitionPending: false,
+      completed: true,
+      nextPromptId: 3,
+      currentPrompt: null,
+      currentPromptAnswered: false,
+      currentPromptIsReask: false,
+      lapsedCardKeys: [],
+      missedQueue: [],
+      sweepQueue: [],
+      attempts: [
+        {
+          promptId: 1,
+          promptKey: 'name:6:3',
+          mode: 'name-note' as const,
+          position: posName,
+          pitchClass: 7 as const,
+          correct: true,
+          responseMs: 2_000,
+          inputSource: 'touch' as const,
+        },
+        {
+          promptId: 2,
+          promptKey: 'find:6:5',
+          mode: 'find-fret' as const,
+          position: posFind,
+          pitchClass: 9 as const,
+          correct: true,
+          responseMs: 2_000,
+          inputSource: 'touch' as const,
+        },
+      ],
+      reviewRatio: 0,
+      totalTargetPrompts: 2,
+      completedPrompts: 2,
+      startedAtMs: 0,
+    };
+
+    const summary = summarizeSession(session, empty, empty, 1_000);
+    expect(summary.weakestPositions).toEqual([posFind]);
+  });
 });

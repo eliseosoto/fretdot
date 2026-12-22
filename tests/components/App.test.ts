@@ -1407,4 +1407,306 @@ describe('App', () => {
     );
     expect(inspector.querySelector('.imbalance-pill')).not.toBeInTheDocument();
   });
+
+  it('shows calm post-answer speed cues calibrated by mode and omits them on distracted or retry answers', async () => {
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    let nowMs = 1_000;
+    const perfSpy = vi
+      .spyOn(performance, 'now')
+      .mockImplementation(() => nowMs);
+    try {
+      render(App);
+
+      // Find mode: 1.1s first try -> shows latency + Instant.
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      nowMs = 2_100;
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3' }),
+      );
+      const promptRegion = screen.getByRole('region', {
+        name: 'Practice prompt',
+      });
+      expect(promptRegion).toHaveTextContent('1.1 s');
+      expect(promptRegion).toHaveTextContent('Instant');
+
+      // Find mode: 2.0s first try -> shows latency WITHOUT Instant.
+      randSpy.mockReturnValue(0);
+      await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+      nowMs += 2_000;
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, open' }),
+      );
+      expect(promptRegion).toHaveTextContent('2.0 s');
+      expect(promptRegion).not.toHaveTextContent('Instant');
+
+      // Name mode: 2.0s first try -> Instant (because +400ms mode budget).
+      randSpy.mockReturnValue(0.05);
+      await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+      nowMs += 2_000;
+      await fireEvent.click(screen.getByRole('button', { name: 'G' }));
+      expect(promptRegion).toHaveTextContent('2.0 s');
+      expect(promptRegion).toHaveTextContent('Instant');
+
+      // Distracted (>15s): omits latency cue.
+      randSpy.mockReturnValue(0);
+      await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+      nowMs += 16_000;
+      await fireEvent.click(screen.getByRole('button', { name: 'E' }));
+      expect(promptRegion).toHaveTextContent('Correct! E');
+      expect(
+        promptRegion.querySelector('.latency-cue'),
+      ).not.toBeInTheDocument();
+      expect(promptRegion).not.toHaveTextContent(/\d\.\d s/);
+      expect(promptRegion).not.toHaveTextContent('Instant');
+
+      // Retry after miss: omits latency cue (6:0 excluded -> 6:3 is index 2 of 77).
+      randSpy.mockReturnValue(2.5 / 77);
+      await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+      nowMs += 500;
+      await fireEvent.click(screen.getByRole('button', { name: 'C' }));
+      nowMs += 400;
+      await fireEvent.click(screen.getByRole('button', { name: 'G' }));
+      expect(promptRegion).toHaveTextContent('Correct! G');
+      expect(
+        promptRegion.querySelector('.latency-cue'),
+      ).not.toBeInTheDocument();
+      expect(promptRegion).not.toHaveTextContent(/\d\.\d s/);
+      expect(promptRegion).not.toHaveTextContent('Instant');
+    } finally {
+      randSpy.mockRestore();
+      perfSpy.mockRestore();
+    }
+  });
+
+  it('surfaces half-step, octave bridge, and G–B shift hints in EN and Solfège without spoiling Name mode', async () => {
+    // 0 -> 6:0 (E), 33.5/78 -> 4:7 (A), 60.5/78 -> 2:8 (G)
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      render(App);
+
+      // 1) Half-step E–F hint on 6:0 (tapping 6:1 = F) in EN and Solfège.
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 1' }),
+      );
+      const promptRegion = screen.getByRole('region', {
+        name: 'Practice prompt',
+      });
+      expect(promptRegion).toHaveTextContent('E–F is a half step (1 fret)');
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Solfège' }));
+      expect(promptRegion).toHaveTextContent('Mi–Fa is a half step (1 fret)');
+      await fireEvent.click(screen.getByRole('button', { name: 'EN' }));
+
+      // 2) Octave bridge on 4:7 (A) pulses 6:5 labeled 'A' in Find and unlabeled in Name.
+      // Skip removes 6:0 from 72 find-fret candidates -> 4:7 is index 30 of 71.
+      randSpy.mockReturnValue(30.5 / 71);
+      await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+      expect(promptRegion).toHaveTextContent('Find A on the 4th string');
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 4, fret 5' }),
+      );
+      expect(promptRegion).toHaveTextContent(
+        'octave (+2 frets) from 6th string · Fret 5',
+      );
+      const findBridgeBtn = screen.getByRole('button', {
+        name: 'String 6, fret 5, A, Octave',
+      });
+      expect(findBridgeBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(findBridgeBtn.querySelector('.marker')).toHaveAttribute(
+        'data-tone',
+        'octave',
+      );
+      expect(findBridgeBtn.querySelector('.marker')).toHaveAttribute(
+        'data-pulse',
+        'true',
+      );
+
+      // Name mode on 4:7 (A, 78 candidates -> index 26 + 7 = 33): bridge marker MUST be unlabeled.
+      randSpy.mockReturnValue(33.5 / 78);
+      await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+      expect(promptRegion).toHaveTextContent('Name note: 4th string · Fret 7');
+      await fireEvent.click(screen.getByRole('button', { name: 'C' }));
+      expect(promptRegion).toHaveTextContent(
+        'octave (+2 frets) from 6th string · Fret 5',
+      );
+      const nameBridgeBtn = screen.getByRole('button', {
+        name: 'String 6, fret 5, Octave',
+      });
+      expect(nameBridgeBtn).toHaveTextContent('');
+      expect(nameBridgeBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(nameBridgeBtn.querySelector('.marker')).toHaveAttribute(
+        'data-tone',
+        'octave',
+      );
+      expect(nameBridgeBtn.querySelector('.marker')).toHaveAttribute(
+        'data-pulse',
+        'true',
+      );
+
+      // 3) G–B shift bridge on 2:8 (G): Skip removes 4:7 (index 33) from 78 -> index 59 of 77.
+      randSpy.mockReturnValue(59.5 / 77);
+      await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+      expect(promptRegion).toHaveTextContent('Name note: 2nd string · Fret 8');
+      await fireEvent.click(screen.getByRole('button', { name: 'C' }));
+      expect(promptRegion).toHaveTextContent(
+        'G–B shift (+3 frets) from 4th string · Fret 5',
+      );
+      await fireEvent.click(screen.getByRole('button', { name: 'Solfège' }));
+      expect(promptRegion).toHaveTextContent(
+        'Sol–Si shift (+3 frets) from 4th string · Fret 5',
+      );
+    } finally {
+      randSpy.mockRestore();
+    }
+  });
+
+  it('offers Show anchor after 2 misses without extra lapse, clears colliding wrong marker, and restores focus', async () => {
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      const promptRegion = screen.getByRole('region', {
+        name: 'Practice prompt',
+      });
+      expect(
+        screen.queryByRole('button', { name: 'Show anchor' }),
+      ).not.toBeInTheDocument();
+
+      // Miss #1 on 6:5 (A, which collides with the nearest landmark anchor for 6:3 G).
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 5' }),
+      );
+      expect(
+        screen.queryByRole('button', { name: 'Show anchor' }),
+      ).not.toBeInTheDocument();
+
+      // Miss #2 unlocks the Show anchor nudge.
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 4' }),
+      );
+      const showAnchorBtn = screen.getByRole('button', { name: 'Show anchor' });
+      expect(showAnchorBtn).toBeInTheDocument();
+
+      await fireEvent.click(showAnchorBtn);
+      expect(promptRegion).toHaveAttribute('data-tone', 'hint');
+      expect(promptRegion).toHaveTextContent('Anchor: Fret 5 (A)');
+      expect(
+        screen.queryByRole('button', { name: 'Show anchor' }),
+      ).not.toBeInTheDocument();
+      expect(promptRegion.querySelector('.question-row')).toHaveFocus();
+
+      // Anchor marker replaced the colliding wrong marker at 6:5.
+      const anchorBtn = screen.getByRole('button', {
+        name: 'String 6, fret 5, A, Anchor',
+      });
+      expect(anchorBtn.querySelector('.marker')).toHaveAttribute(
+        'data-tone',
+        'preview',
+      );
+      expect(anchorBtn.querySelector('.marker')).toHaveAttribute(
+        'data-pulse',
+        'true',
+      );
+
+      // Showing anchor does not log an extra lapse or rep.
+      const stored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(stored.cards['find-fret:6:3']?.lapses).toBe(1);
+      expect(stored.cards['find-fret:6:3']?.reps).toBe(1);
+    } finally {
+      randSpy.mockRestore();
+    }
+  });
+
+  it('shows Guided Session post-answer speed cue and 2-miss Show anchor nudge without extra lapse', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+    let nowMs = 1_000;
+    const perfSpy = vi
+      .spyOn(performance, 'now')
+      .mockImplementation(() => nowMs);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(
+        chapterCards()[0]!.querySelector('.practice-btn') as HTMLButtonElement,
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Start session' }),
+      );
+
+      const promptRegion = screen.getByRole('region', {
+        name: 'Practice prompt',
+      });
+      // First prompt: fast first try shows speed cue + Instant.
+      nowMs += 900;
+      await answerGuidedPrompt(true);
+      expect(promptRegion).toHaveTextContent('0.9 s');
+      expect(promptRegion).toHaveTextContent('Instant');
+
+      // Advance to next prompt.
+      await vi.advanceTimersByTimeAsync(900);
+      expect(
+        promptRegion.querySelector('.latency-cue'),
+      ).not.toBeInTheDocument();
+
+      // Determine two distinct wrong frets on the current guided Find prompt.
+      const text = promptRegion.textContent ?? '';
+      const match = /Find ([A-G]) on the (\d)(?:st|nd|rd|th) string/.exec(text);
+      expect(match).not.toBeNull();
+      const s = Number(match![2]) as GuitarStringNumber;
+      const targetName = findFretButtonName(match![1]!, s);
+      const wrongFrets: string[] = [];
+      for (let f = 1; f <= 12 && wrongFrets.length < 2; f += 1) {
+        if (NATURAL_LABELS[getNoteAt(s, f).pitchClass] !== match![1]) {
+          wrongFrets.push(`String ${s}, fret ${f}`);
+        }
+      }
+
+      await fireEvent.click(
+        screen.getByRole('button', { name: wrongFrets[0]! }),
+      );
+      expect(
+        screen.queryByRole('button', { name: 'Show anchor' }),
+      ).not.toBeInTheDocument();
+      await fireEvent.click(
+        screen.getByRole('button', { name: wrongFrets[1]! }),
+      );
+
+      const lapsesBefore = Object.values(
+        (
+          JSON.parse(
+            window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+          ) as { cards?: Record<string, { lapses?: number }> }
+        ).cards ?? {},
+      ).reduce((sum, card) => sum + (card.lapses ?? 0), 0);
+
+      const showAnchorBtn = screen.getByRole('button', { name: 'Show anchor' });
+      await fireEvent.click(showAnchorBtn);
+      expect(promptRegion).toHaveAttribute('data-tone', 'hint');
+      expect(promptRegion.querySelector('.question-row')).toHaveFocus();
+
+      const lapsesAfter = Object.values(
+        (
+          JSON.parse(
+            window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+          ) as { cards?: Record<string, { lapses?: number }> }
+        ).cards ?? {},
+      ).reduce((sum, card) => sum + (card.lapses ?? 0), 0);
+      expect(lapsesAfter).toBe(lapsesBefore);
+
+      // Answering correctly after Show anchor omits the speed cue.
+      await fireEvent.click(screen.getByRole('button', { name: targetName }));
+      expect(
+        promptRegion.querySelector('.latency-cue'),
+      ).not.toBeInTheDocument();
+    } finally {
+      randSpy.mockRestore();
+      perfSpy.mockRestore();
+    }
+  });
 });

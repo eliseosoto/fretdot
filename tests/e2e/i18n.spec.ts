@@ -115,6 +115,56 @@ test.describe('es-MX browser locale', () => {
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
+
+  test('renders es-MX structural error hints and Ver guía nudge without clipping', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Math.random = () => 0;
+    });
+    await page.goto('/');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.evaluate(() => document.fonts.ready);
+
+    const prompt = page.getByRole('region', { name: 'Ejercicio de práctica' });
+    await page.getByRole('button', { name: 'Buscar' }).click();
+    await page
+      .getByRole('button', { name: 'Cuerda 6, traste 1', exact: true })
+      .click();
+    await expect(prompt).toContainText('E–F es medio tono (1 traste)');
+
+    await page
+      .getByRole('button', { name: 'Cuerda 6, traste 3', exact: true })
+      .click();
+    const showAnchorBtn = page.getByRole('button', { name: 'Ver guía' });
+    await expect(showAnchorBtn).toBeVisible();
+    await showAnchorBtn.click();
+    await expect(prompt).toContainText('Guía: Traste 5 (A)');
+
+    const overflow = await page.evaluate(() => {
+      const workspace = document.querySelector('.workspace')!;
+      const neck = document.querySelector('.neck')!;
+      const lastFret = document
+        .querySelector('button[data-pos="6:12"]')!
+        .getBoundingClientRect();
+      return {
+        x:
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+        y: document.documentElement.scrollHeight > window.innerHeight,
+        workspaceClipped: workspace.scrollHeight > workspace.clientHeight + 1,
+        neckClipped: neck.scrollHeight > neck.clientHeight + 1,
+        lastFretClipped: lastFret.bottom > window.innerHeight + 1,
+      };
+    });
+    expect(overflow).toEqual({
+      x: false,
+      y: false,
+      workspaceClipped: false,
+      neckClipped: false,
+      lastFretClipped: false,
+    });
+  });
 });
 
 test('persists manual language switch across reload and returns to English', async ({

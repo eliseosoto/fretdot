@@ -27,6 +27,7 @@ export {
   MAX_FRET,
   SINGLE_INLAY_FRETS,
   STANDARD_TUNING,
+  findLowerOctaveBridge,
   findNearestAnchor,
   getFretRowWeights,
   getNoteAt,
@@ -37,6 +38,7 @@ export {
   type FretPosition,
   type GuitarStringNumber,
   type GuitarStringSpec,
+  type LowerOctaveBridge,
   type PositionsFilter,
   type ResolvedNote,
 } from './fretboard';

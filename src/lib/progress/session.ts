@@ -26,7 +26,7 @@ import {
 import {
   DISTRACTION_CUTOFF_MS,
   EWMA_MAX_RESPONSE_MS,
-  TOUCH_EASY_MS,
+  getSpeedBudget,
   normalizeResponseMs,
 } from './fsrs';
 import {
@@ -1186,7 +1186,12 @@ export function summarizeSession(
 
   const weakScoreByKey = new Map<
     string,
-    { position: FretPosition; misses: number; slowestMs: number }
+    {
+      position: FretPosition;
+      misses: number;
+      slowestMs: number;
+      hadSlowRecall: boolean;
+    }
   >();
   for (const attempt of session.attempts) {
     const key = positionKey(attempt.position);
@@ -1194,8 +1199,12 @@ export function summarizeSession(
       position: attempt.position,
       misses: 0,
       slowestMs: 0,
+      hadSlowRecall: false,
     };
     const sample = validResponseMs(attempt);
+    const isSlow =
+      sample !== null &&
+      sample > getSpeedBudget(attempt.mode, attempt.inputSource).easyMs;
     weakScoreByKey.set(key, {
       position: attempt.position,
       misses: existing.misses + (attempt.correct ? 0 : 1),
@@ -1203,10 +1212,11 @@ export function summarizeSession(
         sample === null
           ? existing.slowestMs
           : Math.max(existing.slowestMs, sample),
+      hadSlowRecall: existing.hadSlowRecall || isSlow,
     });
   }
   const weakestPositions = Array.from(weakScoreByKey.values())
-    .filter((entry) => entry.misses > 0 || entry.slowestMs > TOUCH_EASY_MS)
+    .filter((entry) => entry.misses > 0 || entry.hadSlowRecall)
     .sort((a, b) => {
       if (b.misses !== a.misses) {
         return b.misses - a.misses;

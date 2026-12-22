@@ -9,14 +9,18 @@
     formatPitchClass,
     getNoteAt,
     positionKey,
+    type AnchorHint,
     type FretPosition,
     type NotationSystem,
     type PitchClass,
   } from '$lib/music';
   import {
     INITIAL_SESSION_STATS,
+    analyzeFindFretError,
+    analyzeNameNoteError,
     evaluateFindFret,
     evaluateNameNote,
+    findAnchorForHint,
     generatePrompt,
     updateSessionStats,
     type ActiveDrillMode,
@@ -31,6 +35,7 @@
     DEFAULT_CURRICULUM_TRACK,
     acknowledgeBlockTransition,
     advanceSessionPrompt,
+    buildRecallSpeedCue,
     completeGuidedSession,
     createEmptyProgressState,
     createGuidedSession,
@@ -136,12 +141,14 @@
   let currentPrompt = $state.raw<DrillPrompt | null>(null);
   let promptStartedMs = 0;
   let nextPromptId = 1;
-  let hadWrongAttempt = $state(false);
+  let wrongAttemptCount = $state(0);
   let promptSolved = $state(false);
   let promptRevealed = $state(false);
   let feedback = $state.raw<DrillFeedback | null>(null);
   let drillCorrectPosition = $state.raw<FretPosition | null>(null);
   let drillWrongPosition = $state.raw<FretPosition | null>(null);
+  let drillErrorBridge = $state.raw<FretPosition | null>(null);
+  let drillHintAnchor = $state.raw<AnchorHint | null>(null);
   let drillAnchorPosition = $state.raw<FretPosition | null>(null);
   let correctPitchClass = $state<PitchClass | null>(null);
   let wrongPitchClasses = $state.raw<PitchClass[]>([]);
@@ -152,12 +159,14 @@
   let guidedSession = $state.raw<GuidedSessionState | null>(null);
   let guidedBeforeProgress = $state.raw<ProgressState | null>(null);
   let guidedPromptStartedMs = 0;
-  let guidedHadWrongAttempt = $state(false);
+  let guidedWrongAttemptCount = $state(0);
   let guidedPromptSolved = $state(false);
   let guidedPromptRevealed = $state(false);
   let guidedFeedback = $state.raw<DrillFeedback | null>(null);
   let guidedDrillCorrectPosition = $state.raw<FretPosition | null>(null);
   let guidedDrillWrongPosition = $state.raw<FretPosition | null>(null);
+  let guidedErrorBridge = $state.raw<FretPosition | null>(null);
+  let guidedHintAnchor = $state.raw<AnchorHint | null>(null);
   let guidedAnchorPosition = $state.raw<FretPosition | null>(null);
   let guidedCorrectPitchClass = $state<PitchClass | null>(null);
   let guidedWrongPitchClasses = $state.raw<PitchClass[]>([]);
@@ -268,6 +277,61 @@
         },
   );
 
+  function buildBridgeMarker(
+    position: FretPosition,
+    prompt: DrillPrompt,
+  ): FretMarker {
+    if (prompt.mode === 'name-note') {
+      return {
+        position,
+        label: '',
+        tone: 'octave',
+        ariaLabel: i18n.messages.learn.lessonRoles.octave,
+        pressed: false,
+        pulse: true,
+      };
+    }
+    const label = formatPitchClass(
+      prompt.note.pitchClass,
+      notation,
+      prompt.accidental,
+    );
+    return {
+      position,
+      label,
+      tone: 'octave',
+      ariaLabel: `${label}, ${i18n.messages.learn.lessonRoles.octave}`,
+      pressed: false,
+      pulse: true,
+    };
+  }
+
+  function buildHintMarker(
+    anchor: AnchorHint,
+    prompt: DrillPrompt,
+  ): FretMarker {
+    if (anchor.relation === 'octave') {
+      return buildBridgeMarker(anchor.position, prompt);
+    }
+    const anchorNote = getNoteAt(
+      anchor.position.stringNumber,
+      anchor.position.fret,
+    );
+    const anchorLabel = formatPitchClass(
+      anchorNote.pitchClass,
+      notation,
+      'sharp',
+    );
+    return {
+      position: anchor.position,
+      label: anchorLabel,
+      tone: 'preview',
+      ariaLabel: `${anchorLabel}, ${i18n.messages.learn.lessonRoles.anchor}`,
+      pressed: false,
+      pulse: true,
+    };
+  }
+
   const markers = $derived.by<FretMarker[]>(() => {
     if (mode === 'explore') {
       return selectedNote
@@ -291,6 +355,9 @@
 
     if (mode === 'find-fret') {
       const list: FretMarker[] = [];
+      const wrongKey = drillWrongPosition
+        ? positionKey(drillWrongPosition)
+        : null;
       if (drillWrongPosition) {
         const wrongNote = getNoteAt(
           drillWrongPosition.stringNumber,
@@ -308,9 +375,6 @@
       }
       if (promptRevealed) {
         const targetKey = positionKey(currentPrompt.position);
-        const wrongKey = drillWrongPosition
-          ? positionKey(drillWrongPosition)
-          : null;
         if (drillAnchorPosition) {
           const anchorKey = positionKey(drillAnchorPosition);
           if (anchorKey !== targetKey && anchorKey !== wrongKey) {
@@ -353,6 +417,19 @@
           ),
           tone: 'correct',
         });
+      } else {
+        const bridgeKey = drillErrorBridge
+          ? positionKey(drillErrorBridge)
+          : null;
+        if (drillErrorBridge && bridgeKey !== wrongKey) {
+          list.push(buildBridgeMarker(drillErrorBridge, currentPrompt));
+        }
+        if (drillHintAnchor) {
+          const hintKey = positionKey(drillHintAnchor.position);
+          if (hintKey !== wrongKey && hintKey !== bridgeKey) {
+            list.push(buildHintMarker(drillHintAnchor, currentPrompt));
+          }
+        }
       }
       return list;
     }
@@ -409,13 +486,25 @@
       return list;
     }
 
-    return [
+    const list: FretMarker[] = [
       {
         position: currentPrompt.position,
         label: '?',
         tone: 'target',
       },
     ];
+    const targetKey = positionKey(currentPrompt.position);
+    const bridgeKey = drillErrorBridge ? positionKey(drillErrorBridge) : null;
+    if (drillErrorBridge && bridgeKey !== targetKey) {
+      list.push(buildBridgeMarker(drillErrorBridge, currentPrompt));
+    }
+    if (drillHintAnchor) {
+      const hintKey = positionKey(drillHintAnchor.position);
+      if (hintKey !== targetKey && hintKey !== bridgeKey) {
+        list.push(buildHintMarker(drillHintAnchor, currentPrompt));
+      }
+    }
+    return list;
   });
 
   const combinedNeckSummary = $derived(
@@ -486,6 +575,9 @@
     }
     if (guidedActivePrompt.mode === 'find-fret') {
       const list: FretMarker[] = [];
+      const wrongKey = guidedDrillWrongPosition
+        ? positionKey(guidedDrillWrongPosition)
+        : null;
       if (guidedDrillWrongPosition) {
         const wrongNote = getNoteAt(
           guidedDrillWrongPosition.stringNumber,
@@ -503,9 +595,6 @@
       }
       if (guidedPromptRevealed) {
         const targetKey = positionKey(guidedActivePrompt.position);
-        const wrongKey = guidedDrillWrongPosition
-          ? positionKey(guidedDrillWrongPosition)
-          : null;
         if (guidedAnchorPosition) {
           const anchorKey = positionKey(guidedAnchorPosition);
           if (anchorKey !== targetKey && anchorKey !== wrongKey) {
@@ -548,6 +637,19 @@
           ),
           tone: 'correct',
         });
+      } else {
+        const bridgeKey = guidedErrorBridge
+          ? positionKey(guidedErrorBridge)
+          : null;
+        if (guidedErrorBridge && bridgeKey !== wrongKey) {
+          list.push(buildBridgeMarker(guidedErrorBridge, guidedActivePrompt));
+        }
+        if (guidedHintAnchor) {
+          const hintKey = positionKey(guidedHintAnchor.position);
+          if (hintKey !== wrongKey && hintKey !== bridgeKey) {
+            list.push(buildHintMarker(guidedHintAnchor, guidedActivePrompt));
+          }
+        }
       }
       return list;
     }
@@ -604,13 +706,25 @@
       return list;
     }
 
-    return [
+    const list: FretMarker[] = [
       {
         position: guidedActivePrompt.position,
         label: '?',
         tone: 'target',
       },
     ];
+    const targetKey = positionKey(guidedActivePrompt.position);
+    const bridgeKey = guidedErrorBridge ? positionKey(guidedErrorBridge) : null;
+    if (guidedErrorBridge && bridgeKey !== targetKey) {
+      list.push(buildBridgeMarker(guidedErrorBridge, guidedActivePrompt));
+    }
+    if (guidedHintAnchor) {
+      const hintKey = positionKey(guidedHintAnchor.position);
+      if (hintKey !== targetKey && hintKey !== bridgeKey) {
+        list.push(buildHintMarker(guidedHintAnchor, guidedActivePrompt));
+      }
+    }
+    return list;
   });
 
   const lessonPreviewNote = $derived(
@@ -737,12 +851,14 @@
     nextPromptId += 1;
     currentPrompt = prompt;
     promptStartedMs = performance.now();
-    hadWrongAttempt = false;
+    wrongAttemptCount = 0;
     promptSolved = false;
     promptRevealed = false;
     feedback = null;
     drillCorrectPosition = null;
     drillWrongPosition = null;
+    drillErrorBridge = null;
+    drillHintAnchor = null;
     drillAnchorPosition = null;
     correctPitchClass = null;
     wrongPitchClasses = [];
@@ -764,12 +880,14 @@
 
   function resetGuidedPromptUi(): void {
     guidedPromptStartedMs = performance.now();
-    guidedHadWrongAttempt = false;
+    guidedWrongAttemptCount = 0;
     guidedPromptSolved = false;
     guidedPromptRevealed = false;
     guidedFeedback = null;
     guidedDrillCorrectPosition = null;
     guidedDrillWrongPosition = null;
+    guidedErrorBridge = null;
+    guidedHintAnchor = null;
     guidedAnchorPosition = null;
     guidedCorrectPitchClass = null;
     guidedWrongPitchClasses = [];
@@ -913,8 +1031,11 @@
     mode = nextMode;
     if (nextMode === 'explore') {
       currentPrompt = null;
+      wrongAttemptCount = 0;
       promptRevealed = false;
       freePlayFocusPrompt = false;
+      drillErrorBridge = null;
+      drillHintAnchor = null;
       drillAnchorPosition = null;
       feedback = null;
       return;
@@ -959,7 +1080,11 @@
     }
 
     const result = evaluateFindFret(currentPrompt, position, drillConfig);
-    const isFirst = !hadWrongAttempt;
+    const isFirst = wrongAttemptCount === 0;
+    const responseMs = Math.max(
+      0,
+      Math.round(performance.now() - promptStartedMs),
+    );
     recordAttempt({
       promptId: currentPrompt.id,
       mode: 'find-fret',
@@ -971,7 +1096,7 @@
         drillConfig.accidentals === 'all'
           ? currentPrompt.accidental
           : undefined,
-      responseMs: Math.max(0, Math.round(performance.now() - promptStartedMs)),
+      responseMs,
       timestampMs: Date.now(),
       tappedPosition: position,
     });
@@ -979,6 +1104,8 @@
     if (result.correct) {
       promptSolved = true;
       drillWrongPosition = null;
+      drillErrorBridge = null;
+      drillHintAnchor = null;
       drillCorrectPosition = position;
       stats = updateSessionStats(stats, isFirst);
       feedback = {
@@ -986,15 +1113,25 @@
         pitchClass: currentPrompt.note.pitchClass,
         accidental: currentPrompt.accidental,
         fret: position.fret,
+        speedCue: isFirst ? buildRecallSpeedCue(responseMs, 'find-fret') : null,
       };
       scheduleAdvance('find-fret', currentPrompt.key);
     } else {
-      hadWrongAttempt = true;
+      wrongAttemptCount += 1;
       drillWrongPosition = position;
+      const hint = analyzeFindFretError(currentPrompt, position, {
+        minFret: drillConfig.minFret,
+        maxFret: drillConfig.maxFret,
+      });
+      drillErrorBridge =
+        hint && (hint.kind === 'octave-bridge' || hint.kind === 'gb-shift')
+          ? hint.anchorPosition
+          : null;
       feedback = {
         kind: 'find-wrong',
         pitchClass: tappedNote.pitchClass,
         accidental: currentPrompt.accidental,
+        hint,
       };
     }
   }
@@ -1011,7 +1148,11 @@
     }
 
     const result = evaluateNameNote(currentPrompt, pitchClass);
-    const isFirst = !hadWrongAttempt;
+    const isFirst = wrongAttemptCount === 0;
+    const responseMs = Math.max(
+      0,
+      Math.round(performance.now() - promptStartedMs),
+    );
     recordAttempt({
       promptId: currentPrompt.id,
       mode: 'name-note',
@@ -1019,31 +1160,71 @@
       targetPitchClass: currentPrompt.note.pitchClass,
       correct: result.correct,
       firstAttempt: isFirst,
-      responseMs: Math.max(0, Math.round(performance.now() - promptStartedMs)),
+      responseMs,
       timestampMs: Date.now(),
       guessedPitchClass: pitchClass,
     });
 
     if (result.correct) {
       promptSolved = true;
+      drillErrorBridge = null;
+      drillHintAnchor = null;
       correctPitchClass = pitchClass;
       stats = updateSessionStats(stats, isFirst);
       audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
       feedback = {
         kind: 'name-correct',
         pitchClass,
+        speedCue: isFirst ? buildRecallSpeedCue(responseMs, 'name-note') : null,
       };
       scheduleAdvance('name-note', currentPrompt.key);
     } else {
-      hadWrongAttempt = true;
+      wrongAttemptCount += 1;
       if (!wrongPitchClasses.includes(pitchClass)) {
         wrongPitchClasses = [...wrongPitchClasses, pitchClass];
       }
+      const hint = analyzeNameNoteError(currentPrompt, pitchClass);
+      drillErrorBridge =
+        hint && (hint.kind === 'octave-bridge' || hint.kind === 'gb-shift')
+          ? hint.anchorPosition
+          : null;
       feedback = {
         kind: 'name-wrong',
         pitchClass,
+        hint,
       };
     }
+  }
+
+  function handleShowAnchor(): void {
+    if (
+      !currentPrompt ||
+      promptSolved ||
+      promptRevealed ||
+      wrongAttemptCount < 2 ||
+      drillHintAnchor !== null
+    ) {
+      return;
+    }
+    const anchor = findAnchorForHint(currentPrompt, {
+      bounds: {
+        minFret: drillConfig.minFret,
+        maxFret: drillConfig.maxFret,
+      },
+      existingBridge: drillErrorBridge,
+    });
+    if (!anchor) {
+      return;
+    }
+    drillHintAnchor = anchor;
+    if (
+      drillWrongPosition &&
+      positionKey(drillWrongPosition) === positionKey(anchor.position)
+    ) {
+      drillWrongPosition = null;
+    }
+    feedback = { kind: 'anchor-hint', anchor };
+    freePlayFocusPrompt = true;
   }
 
   function handleReveal(): void {
@@ -1051,7 +1232,7 @@
       return;
     }
     audioPlayer.playFrequency(currentPrompt.note.frequencyHz);
-    if (!hadWrongAttempt) {
+    if (wrongAttemptCount === 0) {
       const responseMs = Math.max(
         0,
         Math.round(performance.now() - promptStartedMs),
@@ -1094,6 +1275,8 @@
       maxFret: drillConfig.maxFret,
     });
     promptRevealed = true;
+    drillErrorBridge = null;
+    drillHintAnchor = null;
     drillAnchorPosition = anchor?.position ?? null;
     stats = updateSessionStats(stats, false);
     feedback =
@@ -1135,7 +1318,11 @@
       minFret: 0,
       maxFret: MAX_FRET,
     });
-    const isFirst = !guidedHadWrongAttempt;
+    const isFirst = guidedWrongAttemptCount === 0;
+    const responseMs = Math.max(
+      0,
+      Math.round(performance.now() - guidedPromptStartedMs),
+    );
     const nowMs = Date.now();
     const submitted = submitSessionAttempt(
       guidedSession,
@@ -1150,10 +1337,7 @@
           guidedSession.accidentalFilter === 'all'
             ? guidedActivePrompt.accidental
             : undefined,
-        responseMs: Math.max(
-          0,
-          Math.round(performance.now() - guidedPromptStartedMs),
-        ),
+        responseMs,
         timestampMs: nowMs,
         tappedPosition: position,
       },
@@ -1169,6 +1353,8 @@
     if (result.correct) {
       guidedPromptSolved = true;
       guidedDrillWrongPosition = null;
+      guidedErrorBridge = null;
+      guidedHintAnchor = null;
       guidedDrillCorrectPosition = position;
       guidedStats = updateSessionStats(guidedStats, isFirst);
       guidedFeedback = {
@@ -1176,15 +1362,25 @@
         pitchClass: guidedActivePrompt.note.pitchClass,
         accidental: guidedActivePrompt.accidental,
         fret: position.fret,
+        speedCue: isFirst ? buildRecallSpeedCue(responseMs, 'find-fret') : null,
       };
       scheduleGuidedAdvance();
     } else {
-      guidedHadWrongAttempt = true;
+      guidedWrongAttemptCount += 1;
       guidedDrillWrongPosition = position;
+      const hint = analyzeFindFretError(guidedActivePrompt, position, {
+        minFret: 0,
+        maxFret: MAX_FRET,
+      });
+      guidedErrorBridge =
+        hint && (hint.kind === 'octave-bridge' || hint.kind === 'gb-shift')
+          ? hint.anchorPosition
+          : null;
       guidedFeedback = {
         kind: 'find-wrong',
         pitchClass: tappedNote.pitchClass,
         accidental: guidedActivePrompt.accidental,
+        hint,
       };
     }
   }
@@ -1201,7 +1397,11 @@
     }
 
     const result = evaluateNameNote(guidedActivePrompt, pitchClass);
-    const isFirst = !guidedHadWrongAttempt;
+    const isFirst = guidedWrongAttemptCount === 0;
+    const responseMs = Math.max(
+      0,
+      Math.round(performance.now() - guidedPromptStartedMs),
+    );
     const nowMs = Date.now();
     const submitted = submitSessionAttempt(
       guidedSession,
@@ -1212,10 +1412,7 @@
         targetPitchClass: guidedActivePrompt.note.pitchClass,
         correct: result.correct,
         firstAttempt: isFirst,
-        responseMs: Math.max(
-          0,
-          Math.round(performance.now() - guidedPromptStartedMs),
-        ),
+        responseMs,
         timestampMs: nowMs,
         guessedPitchClass: pitchClass,
       },
@@ -1230,24 +1427,62 @@
 
     if (result.correct) {
       guidedPromptSolved = true;
+      guidedErrorBridge = null;
+      guidedHintAnchor = null;
       guidedCorrectPitchClass = pitchClass;
       guidedStats = updateSessionStats(guidedStats, isFirst);
       audioPlayer.playFrequency(guidedActivePrompt.note.frequencyHz);
       guidedFeedback = {
         kind: 'name-correct',
         pitchClass,
+        speedCue: isFirst ? buildRecallSpeedCue(responseMs, 'name-note') : null,
       };
       scheduleGuidedAdvance();
     } else {
-      guidedHadWrongAttempt = true;
+      guidedWrongAttemptCount += 1;
       if (!guidedWrongPitchClasses.includes(pitchClass)) {
         guidedWrongPitchClasses = [...guidedWrongPitchClasses, pitchClass];
       }
+      const hint = analyzeNameNoteError(guidedActivePrompt, pitchClass);
+      guidedErrorBridge =
+        hint && (hint.kind === 'octave-bridge' || hint.kind === 'gb-shift')
+          ? hint.anchorPosition
+          : null;
       guidedFeedback = {
         kind: 'name-wrong',
         pitchClass,
+        hint,
       };
     }
+  }
+
+  function handleGuidedShowAnchor(): void {
+    if (
+      !guidedSession ||
+      !guidedActivePrompt ||
+      guidedPromptSolved ||
+      guidedPromptRevealed ||
+      guidedWrongAttemptCount < 2 ||
+      guidedHintAnchor !== null
+    ) {
+      return;
+    }
+    const anchor = findAnchorForHint(guidedActivePrompt, {
+      bounds: { minFret: 0, maxFret: MAX_FRET },
+      existingBridge: guidedErrorBridge,
+    });
+    if (!anchor) {
+      return;
+    }
+    guidedHintAnchor = anchor;
+    if (
+      guidedDrillWrongPosition &&
+      positionKey(guidedDrillWrongPosition) === positionKey(anchor.position)
+    ) {
+      guidedDrillWrongPosition = null;
+    }
+    guidedFeedback = { kind: 'anchor-hint', anchor };
+    guidedFocusPrompt = true;
   }
 
   function handleGuidedReveal(): void {
@@ -1276,6 +1511,8 @@
     }
     const anchor = findNearestAnchor(guidedActivePrompt.position);
     guidedPromptRevealed = true;
+    guidedErrorBridge = null;
+    guidedHintAnchor = null;
     guidedAnchorPosition = anchor?.position ?? null;
     guidedStats = updateSessionStats(guidedStats, false);
     guidedFeedback =
@@ -1866,7 +2103,9 @@
           {muted}
           solved={promptSolved}
           revealed={promptRevealed}
+          showAnchorNudge={wrongAttemptCount >= 2 && drillHintAnchor === null}
           onPlayPrompt={mode === 'name-note' ? handleReplay : undefined}
+          onShowAnchor={handleShowAnchor}
           onReveal={handleReveal}
           onSkip={handleSkip}
           focusOnMount={freePlayFocusPrompt}
@@ -1960,9 +2199,12 @@
             {muted}
             solved={guidedPromptSolved}
             revealed={guidedPromptRevealed}
+            showAnchorNudge={guidedWrongAttemptCount >= 2 &&
+              guidedHintAnchor === null}
             onPlayPrompt={guidedActivePrompt.mode === 'name-note'
               ? handleGuidedReplay
               : undefined}
+            onShowAnchor={handleGuidedShowAnchor}
             onReveal={handleGuidedReveal}
             onSkip={handleGuidedSkip}
             focusOnMount={guidedFocusPrompt}

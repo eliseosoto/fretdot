@@ -4,7 +4,11 @@ import {
   type AccidentalPreference,
   type FretPosition,
 } from '$lib/music';
-import type { ActiveDrillMode, AttemptInputSource } from '$lib/practice';
+import type {
+  ActiveDrillMode,
+  AttemptInputSource,
+  RecallSpeedCue,
+} from '$lib/practice';
 import {
   progressItemKey,
   type AccidentalExposure,
@@ -19,7 +23,13 @@ export const EWMA_ALPHA = 0.35;
 export const RECENT_WINDOW_SIZE = 6;
 export const TOUCH_EASY_MS = 1_800;
 export const TOUCH_GOOD_MS = 3_500;
+export const NAME_NOTE_LATENCY_OFFSET_MS = 400;
 export const MIC_LATENCY_OFFSET_MS = 500;
+
+export interface SpeedBudget {
+  readonly easyMs: number;
+  readonly goodMs: number;
+}
 
 const SAME_DAY_THRESHOLD_DAYS = 0.5;
 const MIN_STABILITY_DAYS = 0.15;
@@ -91,10 +101,23 @@ export function normalizeResponseMs(
   return responseMs;
 }
 
+export function getSpeedBudget(
+  mode: ActiveDrillMode = 'find-fret',
+  inputSource: AttemptInputSource = 'touch',
+): SpeedBudget {
+  const modeOffset = mode === 'name-note' ? NAME_NOTE_LATENCY_OFFSET_MS : 0;
+  const inputOffset = inputSource === 'mic' ? MIC_LATENCY_OFFSET_MS : 0;
+  return {
+    easyMs: TOUCH_EASY_MS + modeOffset + inputOffset,
+    goodMs: TOUCH_GOOD_MS + modeOffset + inputOffset,
+  };
+}
+
 export function gradeAttempt(
   correct: boolean,
   responseMs: number,
   inputSource: AttemptInputSource = 'touch',
+  mode: ActiveDrillMode = 'find-fret',
 ): AttemptGrade {
   if (!correct) {
     return { rating: 1, distracted: false };
@@ -102,14 +125,36 @@ export function gradeAttempt(
   if (!Number.isFinite(responseMs) || responseMs > DISTRACTION_CUTOFF_MS) {
     return { rating: 3, distracted: true };
   }
-  const normalized = normalizeResponseMs(responseMs, inputSource);
-  if (normalized <= TOUCH_EASY_MS) {
+  const budget = getSpeedBudget(mode, inputSource);
+  const safeResponseMs = Math.max(0, responseMs);
+  if (safeResponseMs <= budget.easyMs) {
     return { rating: 4, distracted: false };
   }
-  if (normalized <= TOUCH_GOOD_MS) {
+  if (safeResponseMs <= budget.goodMs) {
     return { rating: 3, distracted: false };
   }
   return { rating: 2, distracted: false };
+}
+
+export function buildRecallSpeedCue(
+  responseMs: number,
+  mode: ActiveDrillMode,
+  inputSource: AttemptInputSource = 'touch',
+): RecallSpeedCue | null {
+  const { rating, distracted } = gradeAttempt(
+    true,
+    responseMs,
+    inputSource,
+    mode,
+  );
+  if (distracted) {
+    return null;
+  }
+  const pace = rating === 4 ? 'instant' : rating === 3 ? 'steady' : 'slow';
+  return {
+    responseMs: Math.round(normalizeResponseMs(responseMs, inputSource)),
+    pace,
+  };
 }
 
 /** FSRS-5 power forgetting curve: returns exactly 0.9 at elapsed === stability. */
@@ -181,6 +226,7 @@ export function updateCardProgress(
     input.correct,
     input.responseMs,
     inputSource,
+    mode,
   );
   const key = progressItemKey(mode, position);
 

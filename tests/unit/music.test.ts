@@ -1,6 +1,7 @@
 import {
   A4_HZ,
   A4_MIDI,
+  findLowerOctaveBridge,
   findNearestAnchor,
   formatFrequency,
   formatMidiNote,
@@ -394,5 +395,44 @@ describe('music/fretboard', () => {
     expect(findNearestAnchor({ stringNumber: 6, fret: -1 })).toBeNull();
     expect(findNearestAnchor({ stringNumber: 6, fret: 13 })).toBeNull();
     expect(findNearestAnchor({ stringNumber: 6, fret: 2.5 })).toBeNull();
+  });
+
+  it('finds lower-string octave and G–B shift bridges across all 78 positions', () => {
+    for (const spec of STANDARD_TUNING) {
+      for (let fret = 0; fret <= 12; fret += 1) {
+        const source = { stringNumber: spec.stringNumber, fret };
+        const bridge = findLowerOctaveBridge(source);
+        if (spec.stringNumber === 4 && fret >= 2) {
+          expect(bridge).toEqual({
+            position: { stringNumber: 6, fret: fret - 2 },
+            kind: 'octave-bridge',
+          });
+        } else if (spec.stringNumber === 3 && fret >= 2) {
+          expect(bridge).toEqual({
+            position: { stringNumber: 5, fret: fret - 2 },
+            kind: 'octave-bridge',
+          });
+        } else if (spec.stringNumber === 2 && fret >= 3) {
+          expect(bridge).toEqual({
+            position: { stringNumber: 4, fret: fret - 3 },
+            kind: 'gb-shift',
+          });
+        } else {
+          expect(bridge).toBeNull();
+          continue;
+        }
+        const srcNote = getNoteAt(source.stringNumber, source.fret);
+        const ancNote = getNoteAt(
+          bridge!.position.stringNumber,
+          bridge!.position.fret,
+        );
+        expect(ancNote.pitchClass).toBe(srcNote.pitchClass);
+        expect(srcNote.midi - ancNote.midi).toBe(12);
+      }
+    }
+
+    expect(findLowerOctaveBridge({ stringNumber: 4, fret: -1 })).toBeNull();
+    expect(findLowerOctaveBridge({ stringNumber: 3, fret: 13 })).toBeNull();
+    expect(findLowerOctaveBridge({ stringNumber: 2, fret: 3.5 })).toBeNull();
   });
 });

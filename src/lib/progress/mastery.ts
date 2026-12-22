@@ -5,7 +5,11 @@ import {
   type FretPosition,
 } from '$lib/music';
 import type { ActiveDrillMode } from '$lib/practice';
-import { MS_PER_DAY, computeRetrievability } from './fsrs';
+import {
+  MS_PER_DAY,
+  NAME_NOTE_LATENCY_OFFSET_MS,
+  computeRetrievability,
+} from './fsrs';
 import {
   progressItemKey,
   type CardProgress,
@@ -90,12 +94,14 @@ export function getCardMasteryTier(
   }
   const accuracy = getRecentAccuracy(card) ?? 0;
   const ewma = card.ewmaResponseMs;
+  const modeOffset =
+    card.mode === 'name-note' ? NAME_NOTE_LATENCY_OFFSET_MS : 0;
 
   if (
     card.reps >= MASTERED_MIN_REPS &&
     accuracy >= MASTERED_MIN_ACCURACY &&
     ewma !== null &&
-    ewma <= MASTERED_MAX_RESPONSE_MS &&
+    ewma <= MASTERED_MAX_RESPONSE_MS + modeOffset &&
     card.stabilityDays >= MASTERED_MIN_STABILITY_DAYS
   ) {
     return 'mastered';
@@ -105,7 +111,7 @@ export function getCardMasteryTier(
     card.reps >= FLUENT_MIN_REPS &&
     accuracy >= FLUENT_MIN_ACCURACY &&
     ewma !== null &&
-    ewma <= FLUENT_MAX_RESPONSE_MS &&
+    ewma <= FLUENT_MAX_RESPONSE_MS + modeOffset &&
     card.stabilityDays >= FLUENT_MIN_STABILITY_DAYS
   ) {
     return 'fluent';
