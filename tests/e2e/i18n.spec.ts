@@ -136,10 +136,16 @@ test.describe('es-MX browser locale', () => {
     await page
       .getByRole('button', { name: 'Cuerda 6, traste 3', exact: true })
       .click();
-    const showAnchorBtn = page.getByRole('button', { name: 'Ver guía' });
+    const showAnchorBtn = page.getByRole('button', { name: 'Ver ancla' });
     await expect(showAnchorBtn).toBeVisible();
     await showAnchorBtn.click();
-    await expect(prompt).toContainText('Guía: Traste 5 (A)');
+    await expect(prompt).toContainText('Ancla: Traste 5 (A)');
+
+    // Also verify fast first-try Name answer renders Al instante without clipping.
+    await page.getByRole('button', { name: 'Nombrar' }).click();
+    await page.getByRole('button', { name: 'E', exact: true }).click();
+    await expect(prompt).toContainText('¡Correcto! E');
+    await expect(prompt).toContainText('Al instante');
 
     const overflow = await page.evaluate(() => {
       const workspace = document.querySelector('.workspace')!;

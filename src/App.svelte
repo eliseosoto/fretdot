@@ -280,6 +280,7 @@
   function buildBridgeMarker(
     position: FretPosition,
     prompt: DrillPrompt,
+    pulseKey: number,
   ): FretMarker {
     if (prompt.mode === 'name-note') {
       return {
@@ -289,6 +290,7 @@
         ariaLabel: i18n.messages.learn.lessonRoles.octave,
         pressed: false,
         pulse: true,
+        pulseKey,
       };
     }
     const label = formatPitchClass(
@@ -303,15 +305,17 @@
       ariaLabel: `${label}, ${i18n.messages.learn.lessonRoles.octave}`,
       pressed: false,
       pulse: true,
+      pulseKey,
     };
   }
 
   function buildHintMarker(
     anchor: AnchorHint,
     prompt: DrillPrompt,
+    pulseKey: number,
   ): FretMarker {
     if (anchor.relation === 'octave') {
-      return buildBridgeMarker(anchor.position, prompt);
+      return buildBridgeMarker(anchor.position, prompt, pulseKey);
     }
     const anchorNote = getNoteAt(
       anchor.position.stringNumber,
@@ -329,6 +333,7 @@
       ariaLabel: `${anchorLabel}, ${i18n.messages.learn.lessonRoles.anchor}`,
       pressed: false,
       pulse: true,
+      pulseKey,
     };
   }
 
@@ -422,12 +427,24 @@
           ? positionKey(drillErrorBridge)
           : null;
         if (drillErrorBridge && bridgeKey !== wrongKey) {
-          list.push(buildBridgeMarker(drillErrorBridge, currentPrompt));
+          list.push(
+            buildBridgeMarker(
+              drillErrorBridge,
+              currentPrompt,
+              wrongAttemptCount,
+            ),
+          );
         }
         if (drillHintAnchor) {
           const hintKey = positionKey(drillHintAnchor.position);
           if (hintKey !== wrongKey && hintKey !== bridgeKey) {
-            list.push(buildHintMarker(drillHintAnchor, currentPrompt));
+            list.push(
+              buildHintMarker(
+                drillHintAnchor,
+                currentPrompt,
+                wrongAttemptCount,
+              ),
+            );
           }
         }
       }
@@ -496,12 +513,16 @@
     const targetKey = positionKey(currentPrompt.position);
     const bridgeKey = drillErrorBridge ? positionKey(drillErrorBridge) : null;
     if (drillErrorBridge && bridgeKey !== targetKey) {
-      list.push(buildBridgeMarker(drillErrorBridge, currentPrompt));
+      list.push(
+        buildBridgeMarker(drillErrorBridge, currentPrompt, wrongAttemptCount),
+      );
     }
     if (drillHintAnchor) {
       const hintKey = positionKey(drillHintAnchor.position);
       if (hintKey !== targetKey && hintKey !== bridgeKey) {
-        list.push(buildHintMarker(drillHintAnchor, currentPrompt));
+        list.push(
+          buildHintMarker(drillHintAnchor, currentPrompt, wrongAttemptCount),
+        );
       }
     }
     return list;
@@ -642,12 +663,24 @@
           ? positionKey(guidedErrorBridge)
           : null;
         if (guidedErrorBridge && bridgeKey !== wrongKey) {
-          list.push(buildBridgeMarker(guidedErrorBridge, guidedActivePrompt));
+          list.push(
+            buildBridgeMarker(
+              guidedErrorBridge,
+              guidedActivePrompt,
+              guidedWrongAttemptCount,
+            ),
+          );
         }
         if (guidedHintAnchor) {
           const hintKey = positionKey(guidedHintAnchor.position);
           if (hintKey !== wrongKey && hintKey !== bridgeKey) {
-            list.push(buildHintMarker(guidedHintAnchor, guidedActivePrompt));
+            list.push(
+              buildHintMarker(
+                guidedHintAnchor,
+                guidedActivePrompt,
+                guidedWrongAttemptCount,
+              ),
+            );
           }
         }
       }
@@ -716,12 +749,24 @@
     const targetKey = positionKey(guidedActivePrompt.position);
     const bridgeKey = guidedErrorBridge ? positionKey(guidedErrorBridge) : null;
     if (guidedErrorBridge && bridgeKey !== targetKey) {
-      list.push(buildBridgeMarker(guidedErrorBridge, guidedActivePrompt));
+      list.push(
+        buildBridgeMarker(
+          guidedErrorBridge,
+          guidedActivePrompt,
+          guidedWrongAttemptCount,
+        ),
+      );
     }
     if (guidedHintAnchor) {
       const hintKey = positionKey(guidedHintAnchor.position);
       if (hintKey !== targetKey && hintKey !== bridgeKey) {
-        list.push(buildHintMarker(guidedHintAnchor, guidedActivePrompt));
+        list.push(
+          buildHintMarker(
+            guidedHintAnchor,
+            guidedActivePrompt,
+            guidedWrongAttemptCount,
+          ),
+        );
       }
     }
     return list;

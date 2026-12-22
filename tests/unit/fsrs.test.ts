@@ -472,6 +472,33 @@ describe('Hybrid FSRS and progress recording', () => {
       responseMs: 1_800,
       pace: 'instant',
     });
+    expect(gradeAttempt(true, 2_700, 'mic', 'name-note')).toEqual({
+      rating: 4,
+      distracted: false,
+    });
+    expect(gradeAttempt(true, 2_701, 'mic', 'name-note')).toEqual({
+      rating: 3,
+      distracted: false,
+    });
+    expect(buildRecallSpeedCue(2_700, 'name-note', 'mic')).toEqual({
+      responseMs: 2_200,
+      pace: 'instant',
+    });
+    expect(buildRecallSpeedCue(1_149.6, 'find-fret')).toEqual({
+      responseMs: 1_150,
+      pace: 'instant',
+    });
+    // Exact DISTRACTION_CUTOFF_MS is NOT distracted.
+    expect(
+      gradeAttempt(true, DISTRACTION_CUTOFF_MS, 'touch', 'find-fret'),
+    ).toEqual({
+      rating: 2,
+      distracted: false,
+    });
+    expect(buildRecallSpeedCue(DISTRACTION_CUTOFF_MS, 'find-fret')).toEqual({
+      responseMs: DISTRACTION_CUTOFF_MS,
+      pace: 'slow',
+    });
     expect(
       buildRecallSpeedCue(DISTRACTION_CUTOFF_MS + 1, 'find-fret'),
     ).toBeNull();

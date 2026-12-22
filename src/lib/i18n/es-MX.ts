@@ -120,17 +120,17 @@ export const esMX = {
     errorHalfStepHint: (lowerNote, upperNote) =>
       `${lowerNote}–${upperNote} es medio tono (1 traste)`,
     errorOctaveBridgeHint: (stringNumber, fret) =>
-      `octava (+2 trastes) de la ${formatString(stringNumber)} · ${formatFret(fret)}`,
+      `octava (+2 trastes) desde la ${formatString(stringNumber)} · ${formatFret(fret)}`,
     errorGbShiftHint: (lowerStringNote, upperStringNote, stringNumber, fret) =>
-      `salto ${lowerStringNote}–${upperStringNote} (+3 trastes) de la ${formatString(stringNumber)} · ${formatFret(fret)}`,
-    showAnchor: 'Ver guía',
+      `salto ${lowerStringNote}–${upperStringNote} (+3 trastes) desde la ${formatString(stringNumber)} · ${formatFret(fret)}`,
+    showAnchor: 'Ver ancla',
     anchorNudgeFret: (noteLabel, fret) =>
       fret === 0
-        ? `cuerda al aire (${noteLabel})`
+        ? `Cuerda al aire (${noteLabel})`
         : `${formatFret(fret)} (${noteLabel})`,
     anchorNudgeOctave: (stringNumber, fret) =>
-      `octava de la ${formatString(stringNumber)} · ${formatFret(fret)}`,
-    feedbackAnchorHint: (anchorLabel) => `Guía: ${anchorLabel}`,
+      `Octava de la ${formatString(stringNumber)} · ${formatFret(fret)}`,
+    feedbackAnchorHint: (anchorLabel) => `Ancla: ${anchorLabel}`,
     anchorFretHint: (noteLabel, fret) =>
       fret === 0
         ? `cerca de la cuerda al aire (${noteLabel})`

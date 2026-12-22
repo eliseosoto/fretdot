@@ -23,12 +23,13 @@ const LANDMARK_FRETS_STRING_2: readonly number[] = [0, 5, MAX_FRET];
 function detectHalfStepPair(
   targetPc: PitchClass,
   wrongPc: PitchClass,
+  includeSharpToNaturalUndershoot: boolean,
 ): HalfStepPair | null {
   if (
     (targetPc === 4 && wrongPc === 5) ||
     (targetPc === 5 && wrongPc === 4) ||
     (targetPc === 5 && wrongPc === 6) ||
-    (targetPc === 6 && wrongPc === 5)
+    (includeSharpToNaturalUndershoot && targetPc === 6 && wrongPc === 5)
   ) {
     return 'E-F';
   }
@@ -36,7 +37,7 @@ function detectHalfStepPair(
     (targetPc === 11 && wrongPc === 0) ||
     (targetPc === 0 && wrongPc === 11) ||
     (targetPc === 0 && wrongPc === 1) ||
-    (targetPc === 1 && wrongPc === 0)
+    (includeSharpToNaturalUndershoot && targetPc === 1 && wrongPc === 0)
   ) {
     return 'B-C';
   }
@@ -92,6 +93,7 @@ export function analyzeFindFretError(
     const pair = detectHalfStepPair(
       prompt.note.pitchClass,
       tappedNote.pitchClass,
+      false,
     );
     if (pair) {
       return { kind: 'half-step', pair };
@@ -119,7 +121,11 @@ export function analyzeNameNoteError(
     return null;
   }
 
-  const pair = detectHalfStepPair(prompt.note.pitchClass, guessedPitchClass);
+  const pair = detectHalfStepPair(
+    prompt.note.pitchClass,
+    guessedPitchClass,
+    true,
+  );
   if (pair) {
     return { kind: 'half-step', pair };
   }
@@ -214,7 +220,7 @@ export function findAnchorForHint(
     existingBridge &&
     positionKey(anchor.position) === positionKey(existingBridge)
   ) {
-    return nearestOtherLandmark(prompt.position, isFind, bounds);
+    return nearestOtherLandmark(prompt.position, true, bounds);
   }
   return anchor;
 }

@@ -446,9 +446,14 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
 
     expect(
       getCardMasteryTier(
-        makeCard('name-note', pos, { ...base, ewmaResponseMs: 2_100 }),
+        makeCard('name-note', pos, { ...base, ewmaResponseMs: 2_200 }),
       ),
     ).toBe('mastered');
+    expect(
+      getCardMasteryTier(
+        makeCard('name-note', pos, { ...base, ewmaResponseMs: 2_201 }),
+      ),
+    ).toBe('fluent');
     expect(
       getCardMasteryTier(
         makeCard('find-fret', pos, { ...base, ewmaResponseMs: 2_100 }),
@@ -456,18 +461,42 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
     ).toBe('fluent');
     expect(
       getCardMasteryTier(
-        makeCard('name-note', pos, { ...base, ewmaResponseMs: 2_700 }),
+        makeCard('name-note', pos, { ...base, ewmaResponseMs: 2_900 }),
       ),
     ).toBe('fluent');
+    expect(
+      getCardMasteryTier(
+        makeCard('name-note', pos, { ...base, ewmaResponseMs: 2_901 }),
+      ),
+    ).toBe('familiar');
     expect(
       getCardMasteryTier(
         makeCard('find-fret', pos, { ...base, ewmaResponseMs: 2_700 }),
       ),
     ).toBe('familiar');
+
+    // Under combined filter, weaknessScore calibrates name-note speed by -400ms
+    // so a slower-relative find-fret cell (2100ms) outranks an Instant name-note cell (2200ms).
+    const findPos = { stringNumber: 6 as const, fret: 3 };
+    const namePos = { stringNumber: 5 as const, fret: 3 };
+    const state = withCards([
+      makeCard('find-fret', findPos, {
+        reps: 3,
+        stabilityDays: 5,
+        ewmaResponseMs: 2_100,
+        recentOutcomes: [true, true, true],
+      }),
+      makeCard('name-note', namePos, {
+        reps: 3,
+        stabilityDays: 5,
+        ewmaResponseMs: 2_200,
+        recentOutcomes: [true, true, true],
+      }),
+    ]);
     expect(
-      getCardMasteryTier(
-        makeCard('name-note', pos, { ...base, ewmaResponseMs: 3_000 }),
+      getWeakPositions(state, { filter: 'combined', nowMs: 0, limit: 2 }).map(
+        (cell) => cell.position,
       ),
-    ).toBe('familiar');
+    ).toEqual([findPos, namePos]);
   });
 });

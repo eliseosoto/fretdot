@@ -26,6 +26,7 @@ import {
 import {
   DISTRACTION_CUTOFF_MS,
   EWMA_MAX_RESPONSE_MS,
+  NAME_NOTE_LATENCY_OFFSET_MS,
   getSpeedBudget,
   normalizeResponseMs,
 } from './fsrs';
@@ -1189,7 +1190,7 @@ export function summarizeSession(
     {
       position: FretPosition;
       misses: number;
-      slowestMs: number;
+      slowestCalibratedMs: number;
       hadSlowRecall: boolean;
     }
   >();
@@ -1198,20 +1199,29 @@ export function summarizeSession(
     const existing = weakScoreByKey.get(key) ?? {
       position: attempt.position,
       misses: 0,
-      slowestMs: 0,
+      slowestCalibratedMs: 0,
       hadSlowRecall: false,
     };
     const sample = validResponseMs(attempt);
+    // validResponseMs already subtracted MIC_LATENCY_OFFSET_MS, so compare
+    // against the 'touch' Easy budget to avoid forgiving mic latency twice.
     const isSlow =
-      sample !== null &&
-      sample > getSpeedBudget(attempt.mode, attempt.inputSource).easyMs;
+      sample !== null && sample > getSpeedBudget(attempt.mode, 'touch').easyMs;
+    const calibratedSample =
+      sample === null
+        ? null
+        : Math.max(
+            0,
+            sample -
+              (attempt.mode === 'name-note' ? NAME_NOTE_LATENCY_OFFSET_MS : 0),
+          );
     weakScoreByKey.set(key, {
       position: attempt.position,
       misses: existing.misses + (attempt.correct ? 0 : 1),
-      slowestMs:
-        sample === null
-          ? existing.slowestMs
-          : Math.max(existing.slowestMs, sample),
+      slowestCalibratedMs:
+        calibratedSample === null
+          ? existing.slowestCalibratedMs
+          : Math.max(existing.slowestCalibratedMs, calibratedSample),
       hadSlowRecall: existing.hadSlowRecall || isSlow,
     });
   }
@@ -1221,7 +1231,7 @@ export function summarizeSession(
       if (b.misses !== a.misses) {
         return b.misses - a.misses;
       }
-      return b.slowestMs - a.slowestMs;
+      return b.slowestCalibratedMs - a.slowestCalibratedMs;
     })
     .slice(0, 3)
     .map((entry) => entry.position);

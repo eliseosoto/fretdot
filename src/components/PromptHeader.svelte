@@ -231,6 +231,7 @@
     class="question-row"
     aria-live="polite"
     aria-atomic="true"
+    aria-describedby={feedbackTone === 'hint' ? feedbackId : undefined}
     tabindex="-1"
     data-focus-target
     {@attach focusOnMount && focusQuestion}
@@ -253,7 +254,8 @@
       <p
         id={feedbackId}
         class="feedback"
-        aria-live={revealed ? 'off' : 'polite'}
+        aria-live={revealed || feedbackTone === 'hint' ? 'off' : 'polite'}
+        aria-atomic="true"
         data-tone={feedbackTone}
       >
         {#if feedbackText}
@@ -378,9 +380,20 @@
 
     &[data-tone='revealed'] {
       border-color: oklch(from var(--color-accent) l c h / 55%);
+    }
 
+    &:is(
+      [data-tone='correct'],
+      [data-tone='wrong'],
+      [data-tone='hint'],
+      [data-tone='revealed']
+    ) {
       & .prompt-actions {
         grid-row: 1;
+      }
+
+      & .action-stack {
+        flex-direction: row;
       }
 
       & .meta-row {
@@ -491,6 +504,7 @@
     font-size: 0.7rem;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     color: var(--color-text-muted);
 
     &[data-pace='instant'] {
@@ -515,8 +529,8 @@
   .anchor-nudge-btn {
     min-block-size: 1.5rem;
     padding: 0.16rem 0.48rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid oklch(from var(--color-accent) l c h / 45%);
+    border-radius: var(--radius-sm);
+    border: 1px solid oklch(from var(--color-accent) l c h / 55%);
     background: var(--color-accent-soft);
     color: var(--color-accent-strong);
     font-size: 0.68rem;

@@ -26,6 +26,8 @@
     readonly pressed?: boolean;
     /** Gently pulse the marker to draw attention to an error bridge or anchor. */
     readonly pulse?: boolean;
+    /** Incrementing key that restarts the pulse animation when the marker is reused. */
+    readonly pulseKey?: number;
   }
 
   export interface FretRange {
@@ -378,13 +380,15 @@
         onclick={() => handleSelect(stringNumber, fret)}
       >
         {#if marker}
-          <span
-            class="marker"
-            data-tone={marker.tone}
-            data-pulse={marker.pulse ? 'true' : undefined}
-          >
-            {marker.label ?? ''}
-          </span>
+          {#key marker.pulseKey ?? 0}
+            <span
+              class="marker"
+              data-tone={marker.tone}
+              data-pulse={marker.pulse ? 'true' : undefined}
+            >
+              {marker.label ?? ''}
+            </span>
+          {/key}
         {:else if heatCell}
           <span
             class="heat-dot"

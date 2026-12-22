@@ -133,9 +133,9 @@ export const enUS = {
       `${lowerStringNote}–${upperStringNote} shift (+3 frets) from ${formatString(stringNumber)} · ${formatFret(fret)}`,
     showAnchor: 'Show anchor',
     anchorNudgeFret: (noteLabel, fret) =>
-      fret === 0 ? `open ${noteLabel}` : `${formatFret(fret)} (${noteLabel})`,
+      fret === 0 ? `Open ${noteLabel}` : `${formatFret(fret)} (${noteLabel})`,
     anchorNudgeOctave: (stringNumber, fret) =>
-      `octave of ${formatString(stringNumber)} · ${formatFret(fret)}`,
+      `Octave of ${formatString(stringNumber)} · ${formatFret(fret)}`,
     feedbackAnchorHint: (anchorLabel) => `Anchor: ${anchorLabel}`,
     anchorFretHint: (noteLabel, fret) =>
       fret === 0
