@@ -166,8 +166,32 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   expect(catalog.learn.blockLabel(1, 2, 'Find').trim().length).toBeGreaterThan(
     0,
   );
+  expect(catalog.learn.interleavedLabel('Find').trim().length).toBeGreaterThan(
+    0,
+  );
   expect(catalog.learn.promptProgress(3, 16).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.sweepLabel('G').trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.sweepLabel('G', '1→6').trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.learn.sweepFourthsLabel('C', '6→1').trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.learn.sweepAntiPatternLabel('1→6').trim().length,
+  ).toBeGreaterThan(0);
+  for (const orderLabel of Object.values(catalog.learn.sessionOrderLabels)) {
+    expect(orderLabel.trim().length).toBeGreaterThan(0);
+  }
+  for (const patternLabel of Object.values(catalog.learn.sweepPatternLabels)) {
+    expect(patternLabel.trim().length).toBeGreaterThan(0);
+  }
+  for (const dirLabel of Object.values(catalog.learn.sweepDirectionLabels)) {
+    expect(dirLabel.trim().length).toBeGreaterThan(0);
+  }
+  expect(catalog.learn.sessionOrderGroupLabel.trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.sweepPatternGroupLabel.trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.sweepDirectionGroupLabel.trim().length).toBeGreaterThan(
+    0,
+  );
   expect(
     catalog.learn.blockTransitionNext('Name').trim().length,
   ).toBeGreaterThan(0);
@@ -186,6 +210,7 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   for (const focusLabel of Object.values(catalog.learn.sessionFocusLabels)) {
     expect(focusLabel.trim().length).toBeGreaterThan(0);
   }
+  expect(Object.keys(catalog.learn.chapters)).toHaveLength(11);
   for (const [chapterId, copy] of Object.entries(catalog.learn.chapters)) {
     expect(
       copy.title.trim().length,

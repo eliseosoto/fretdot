@@ -8,6 +8,9 @@ import type {
   MasteryTier,
   MicroLessonHighlight,
   SessionFocus,
+  SessionOrderPreference,
+  SweepDirection,
+  SweepPattern,
 } from '$lib/progress';
 
 export const SUPPORTED_LOCALES = ['en-US', 'es-MX'] as const;
@@ -204,6 +207,10 @@ export interface MessageCatalog {
     readonly chaptersTitle: string;
     readonly sessionFocusGroupLabel: string;
     readonly sessionFocusLabels: Readonly<Record<SessionFocus, string>>;
+    readonly sessionOrderGroupLabel: string;
+    readonly sessionOrderLabels: Readonly<
+      Record<SessionOrderPreference, string>
+    >;
     readonly chapterOrder: (order: number) => string;
     readonly chapterStatusLabels: Readonly<Record<ChapterStatus, string>>;
     readonly chapterProgressRatio: (familiar: number, total: number) => string;
@@ -245,9 +252,19 @@ export interface MessageCatalog {
       total: number,
       modeLabel: string,
     ) => string;
+    readonly interleavedLabel: (modeLabel: string) => string;
     readonly promptProgress: (completed: number, total: number) => string;
     readonly promptProgressLabel: (completed: number, total: number) => string;
-    readonly sweepLabel: (noteLabel: string) => string;
+    readonly sweepPatternGroupLabel: string;
+    readonly sweepPatternLabels: Readonly<Record<SweepPattern, string>>;
+    readonly sweepDirectionGroupLabel: string;
+    readonly sweepDirectionLabels: Readonly<Record<SweepDirection, string>>;
+    readonly sweepLabel: (noteLabel: string, directionLabel?: string) => string;
+    readonly sweepFourthsLabel: (
+      noteLabel: string,
+      directionLabel: string,
+    ) => string;
+    readonly sweepAntiPatternLabel: (directionLabel: string) => string;
     readonly sweepProgressLabel: (done: number, total: number) => string;
     readonly blockTransitionTitle: (completedBlock: number) => string;
     readonly blockTransitionNext: (modeLabel: string) => string;

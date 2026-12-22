@@ -199,6 +199,12 @@ export const enUS = {
       'find-fret': 'Find',
       'name-note': 'Name',
     },
+    sessionOrderGroupLabel: 'Session order',
+    sessionOrderLabels: {
+      auto: 'Auto',
+      blocked: 'Blocked',
+      interleaved: 'Mixed',
+    },
     chapterOrder: (order) => String(order).padStart(2, '0'),
     chapterStatusLabels: {
       locked: 'Locked',
@@ -260,6 +266,7 @@ export const enUS = {
     testOutThresholdHint: '80% accuracy to unlock',
     blockLabel: (current, total, modeLabel) =>
       `Block ${formatInteger(current, 'en-US')}/${formatInteger(total, 'en-US')} · ${modeLabel}`,
+    interleavedLabel: (modeLabel) => `Mixed · ${modeLabel}`,
     promptProgress: (completed, total) =>
       `${formatInteger(completed, 'en-US')}/${formatInteger(total, 'en-US')}`,
     promptProgressLabel: (completed, total) =>
@@ -267,7 +274,26 @@ export const enUS = {
         one: `${formatInteger(completed, 'en-US')} of 1 prompt done`,
         other: `${formatInteger(completed, 'en-US')} of ${formatInteger(total, 'en-US')} prompts done`,
       }),
-    sweepLabel: (noteLabel) => `Find ${noteLabel} across all 6 strings`,
+    sweepPatternGroupLabel: 'Sweep pattern',
+    sweepPatternLabels: {
+      'one-note': 'One note',
+      'circle-of-fourths': '4ths',
+      'anti-pattern': 'Anti-pattern',
+    },
+    sweepDirectionGroupLabel: 'String direction',
+    sweepDirectionLabels: {
+      ascending: '6→1',
+      descending: '1→6',
+      shuffled: 'Shuffle',
+    },
+    sweepLabel: (noteLabel, directionLabel) =>
+      directionLabel
+        ? `Find ${noteLabel} across all 6 strings (${directionLabel})`
+        : `Find ${noteLabel} across all 6 strings`,
+    sweepFourthsLabel: (noteLabel, directionLabel) =>
+      `4ths · Find ${noteLabel} (${directionLabel})`,
+    sweepAntiPatternLabel: (directionLabel) =>
+      `Anti-pattern sweep (${directionLabel})`,
     sweepProgressLabel: (done, total) =>
       selectPlural(total, 'en-US', {
         one: `${formatInteger(done, 'en-US')} of 1 string done`,
@@ -298,17 +324,29 @@ export const enUS = {
     summaryRetryTestOut: 'Retry test-out',
     summaryBackToLearn: 'Back to Learn',
     chapters: {
-      'open-landmarks': {
-        title: 'Open Strings & Landmarks',
-        subtitle: 'Natural anchors at frets 0, 5, 7, and 12',
+      'open-octaves': {
+        title: 'Open Strings & 12th Fret',
+        subtitle: 'E–A–D–G–B–E open and octave twins',
         takeaway:
-          'Lock in E–A–D–G–B–E open, fret 12 octaves, and the frets 5 & 7 tuning anchors (skipping F# on string 2 fret 7) so every new note sits near a landmark.',
+          'Lock in the 6 open string names first. Every note at fret 12 repeats its open string exactly one octave higher.',
+      },
+      'fret-landmarks': {
+        title: 'Frets 5 & 7 Landmarks',
+        subtitle: 'Natural tuning anchors across the middle neck',
+        takeaway:
+          'Add the frets 5 & 7 anchors across all strings (skipping F# on string 2 fret 7) so every new note sits close to a known landmark.',
       },
       'string-6-naturals': {
         title: 'Low E String (6th)',
         subtitle: 'Natural notes and E–F / B–C half steps',
         takeaway:
           'Most natural notes sit a whole step (2 frets) apart. Only E–F (frets 0–1) and B–C (frets 7–8) are half steps right next to each other.',
+      },
+      'string-1-mirror': {
+        title: 'High E Mirror (1st)',
+        subtitle: 'Fret-for-fret match with the 6th string',
+        takeaway:
+          'The 1st string repeats the 6th string note-for-note two octaves higher. Pair each shape immediately for a fast double win.',
       },
       'string-5-naturals': {
         title: 'A String (5th)',
@@ -328,17 +366,17 @@ export const enUS = {
         takeaway:
           'The same +2 strings, +2 frets octave shape maps the 5th string onto the 3rd string. Use C at 5:3 → 3:5 and D at 5:5 → 3:7 as instant bridges.',
       },
-      'strings-2-1-naturals': {
-        title: 'B & High E Strings (2nd & 1st)',
-        subtitle: 'G–B tuning shift and E-string mirror',
+      'string-2-naturals': {
+        title: 'B String (2nd)',
+        subtitle: 'Dedicated focus on the +3 fret G–B shift',
         takeaway:
-          'Octave shapes that cross the G–B pair shift +3 frets instead of +2 (4th → 2nd, 3rd → 1st) because G–B is a major third. String 1 mirrors string 6 fret-for-fret.',
+          'Because G–B is a major third, octaves from the 4th string onto the 2nd shift +3 frets instead of +2 (4:5 G → 2:8 G, 4:7 A → 2:10 A). Drill string 2 on its own until it feels effortless.',
       },
       'full-neck-naturals': {
         title: 'Full-Neck Naturals',
-        subtitle: 'One note everywhere across all 6 strings',
+        subtitle: 'Multi-note sweeps across all 6 strings',
         takeaway:
-          'Find one target letter on every string from 6th down to 1st without lingering on chromatic walks. This builds true cross-string neck vision.',
+          'Sweep notes across every string — ascending, descending, in 4ths, or with a fresh note per string — to break octave-shape crutches and build true neck vision.',
       },
       'bass-accidentals': {
         title: 'Sharps & Flats (Strings 6–4)',

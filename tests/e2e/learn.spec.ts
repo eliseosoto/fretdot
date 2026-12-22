@@ -156,7 +156,7 @@ test('displays Learn path and mastery heatmap, scopes chapters, drills weak spot
   ).toContainText('6/78 frets');
   await expect(
     page.getByRole('region', { name: 'Fretboard path' }).getByRole('listitem'),
-  ).toHaveCount(9);
+  ).toHaveCount(11);
 
   const pathOverflowX = await page.evaluate(
     () =>
@@ -309,7 +309,7 @@ test('displays Learn path and mastery heatmap, scopes chapters, drills weak spot
   expect(pageErrors).toEqual([]);
 });
 
-test('passes Chapter 2 Test-Out, shows summary card, and persists unlocked chapters across reload', async ({
+test('passes interleaved Chapter 3 Test-Out, shows summary card, and persists unlocked chapters across reload', async ({
   page,
 }) => {
   const string6NaturalFrets: Record<string, number> = {
@@ -354,11 +354,11 @@ test('passes Chapter 2 Test-Out, shows summary card, and persists unlocked chapt
   const chapters = page
     .getByRole('region', { name: 'Fretboard path' })
     .getByRole('listitem');
-  await chapters.nth(1).getByRole('button', { name: 'Test out' }).click();
+  await chapters.nth(2).getByRole('button', { name: 'Test out' }).click();
 
   const banner = page.getByRole('region', { name: 'Guided session' });
   const promptRegion = page.getByRole('region', { name: 'Practice prompt' });
-  await expect(banner).toContainText('Block 1/2 · Find');
+  await expect(banner).toContainText('Mixed · Find');
 
   const advancePerf = async (ms: number) => {
     await page.evaluate((delta) => {
@@ -368,73 +368,68 @@ test('passes Chapter 2 Test-Out, shows summary card, and persists unlocked chapt
     }, ms);
   };
 
-  const answerFindPrompt = async (deliberateMiss: boolean) => {
+  const answerActivePrompt = async (
+    deliberateMiss: boolean,
+  ): Promise<'find-fret' | 'name-note'> => {
     const text = (await promptRegion.textContent()) ?? '';
-    const match = /Find ([A-G]) on the 6th string/.exec(text);
-    if (!match) {
-      throw new Error(`Unexpected Find prompt: ${text}`);
+    const findMatch = /Find ([A-G]) on the 6th string/.exec(text);
+    if (findMatch) {
+      const targetFret = string6NaturalFrets[findMatch[1]!]!;
+      const buttonName =
+        targetFret === 0 ? 'String 6, open' : `String 6, fret ${targetFret}`;
+      await advancePerf(1200);
+      if (deliberateMiss) {
+        const wrongFret = targetFret === 1 ? 2 : 1;
+        await page
+          .getByRole('button', {
+            name: `String 6, fret ${wrongFret}`,
+            exact: true,
+          })
+          .click();
+      }
+      await page.getByRole('button', { name: buttonName, exact: true }).click();
+      return 'find-fret';
     }
-    const targetFret = string6NaturalFrets[match[1]!]!;
-    const buttonName =
-      targetFret === 0 ? 'String 6, open' : `String 6, fret ${targetFret}`;
-    await advancePerf(1200);
-    if (deliberateMiss) {
-      const wrongFret = targetFret === 1 ? 2 : 1;
-      await page
-        .getByRole('button', {
-          name: `String 6, fret ${wrongFret}`,
-          exact: true,
-        })
-        .click();
+    const nameMatch = /Name note: 6th string · (Open|Fret (\d+))/.exec(text);
+    if (nameMatch) {
+      const fret = nameMatch[2] ? Number(nameMatch[2]) : 0;
+      const noteLabel = string6NoteByFret[fret]!;
+      await advancePerf(1200);
+      await page.getByRole('button', { name: noteLabel, exact: true }).click();
+      return 'name-note';
     }
-    await page.getByRole('button', { name: buttonName, exact: true }).click();
+    throw new Error(`Unexpected prompt: ${text}`);
   };
 
-  const answerNamePrompt = async () => {
+  let prevMode: 'find-fret' | 'name-note' | null = null;
+  let checkedNameOverflow = false;
+  for (let i = 0; i < 10; i += 1) {
     const text = (await promptRegion.textContent()) ?? '';
-    const match = /Name note: 6th string · (Open|Fret (\d+))/.exec(text);
-    if (!match) {
-      throw new Error(`Unexpected Name prompt: ${text}`);
+    const curMode: 'find-fret' | 'name-note' = text.includes('Name note')
+      ? 'name-note'
+      : 'find-fret';
+    if (prevMode !== null && curMode !== prevMode) {
+      await expect(promptRegion.locator('.question-row')).toBeFocused();
     }
-    const fret = match[2] ? Number(match[2]) : 0;
-    const noteLabel = string6NoteByFret[fret]!;
-    await advancePerf(1200);
-    await page.getByRole('button', { name: noteLabel, exact: true }).click();
-  };
-
-  for (let i = 0; i < 5; i += 1) {
-    await answerFindPrompt(i === 0);
-    await expect(
-      banner.getByText(`${i + 1}/10`, { exact: true }),
-    ).toBeVisible();
-  }
-
-  const continueBtn = page.getByRole('button', { name: 'Continue' });
-  await expect(continueBtn).toBeVisible();
-  await expect(continueBtn).toBeFocused();
-  await continueBtn.click();
-  await expect(continueBtn).toBeHidden();
-  await expect(banner).toContainText('Block 2/2 · Name');
-  await expect(
-    page.getByRole('region', { name: 'Practice prompt' }),
-  ).toContainText('Name note');
-
-  const nameSessionOverflow = await page.evaluate(() => ({
-    x:
-      document.documentElement.scrollWidth >
-      document.documentElement.clientWidth,
-    y: document.documentElement.scrollHeight > window.innerHeight,
-  }));
-  expect(nameSessionOverflow).toEqual({ x: false, y: false });
-
-  for (let i = 0; i < 5; i += 1) {
-    await answerNamePrompt();
-    if (i < 4) {
+    if (curMode === 'name-note' && !checkedNameOverflow) {
+      await expect(banner).toContainText('Mixed · Name');
+      const nameSessionOverflow = await page.evaluate(() => ({
+        x:
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+        y: document.documentElement.scrollHeight > window.innerHeight,
+      }));
+      expect(nameSessionOverflow).toEqual({ x: false, y: false });
+      checkedNameOverflow = true;
+    }
+    prevMode = await answerActivePrompt(i === 0);
+    if (i < 9) {
       await expect(
-        banner.getByText(`${i + 6}/10`, { exact: true }),
+        banner.getByText(`${i + 1}/10`, { exact: true }),
       ).toBeVisible();
     }
   }
+  expect(checkedNameOverflow).toBe(true);
 
   const summary = page.getByRole('region', { name: 'Session summary' });
   await expect(
@@ -445,7 +440,7 @@ test('passes Chapter 2 Test-Out, shows summary card, and persists unlocked chapt
   await expect(summary).toContainText('90%');
   await expect(summary).toContainText('1.2 s');
   await expect(
-    summary.getByRole('button', { name: 'Next: A String (5th)' }),
+    summary.getByRole('button', { name: 'Next: High E Mirror (1st)' }),
   ).toBeVisible();
 
   const summaryOverflowX = await page.evaluate(
@@ -463,14 +458,14 @@ test('passes Chapter 2 Test-Out, shows summary card, and persists unlocked chapt
   ).toBeFocused();
   const statusOf = (index: number) =>
     chapters.nth(index).locator('.status-badge');
-  await expect(statusOf(1)).toHaveAttribute('data-status', 'familiar');
-  await expect(statusOf(2)).toHaveAttribute('data-status', 'available');
+  await expect(statusOf(2)).toHaveAttribute('data-status', 'familiar');
+  await expect(statusOf(3)).toHaveAttribute('data-status', 'available');
 
   await page.reload();
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.getByRole('button', { name: 'Learn' }).click();
-  await expect(statusOf(1)).toHaveAttribute('data-status', 'familiar');
-  await expect(statusOf(2)).toHaveAttribute('data-status', 'available');
+  await expect(statusOf(2)).toHaveAttribute('data-status', 'familiar');
+  await expect(statusOf(3)).toHaveAttribute('data-status', 'available');
 });
 
 test('keeps Learn heatmap sticky and viewport-capped on short desktop screens', async ({
@@ -680,19 +675,21 @@ test.describe('Guided Name es-MX + Solfège wrapped hint layout', () => {
           cards: {},
           testedOutChapterIds: [],
           unlockedChapterIds: [
+            'fret-landmarks',
             'string-6-naturals',
+            'string-1-mirror',
             'string-5-naturals',
             'string-4-octaves',
             'string-3-octaves',
-            'strings-2-1-naturals',
+            'string-2-naturals',
           ],
-          seenLessonChapterIds: ['strings-2-1-naturals'],
+          seenLessonChapterIds: ['string-2-naturals'],
           totalSessionsCompleted: 0,
           updatedAtMs: Date.now(),
         }),
       );
-      // 0.35 * 16 = 5.6 -> index 5 of NATURAL_POSITIONS([2, 1]) -> 2:8 (G).
-      Math.random = () => 0.35;
+      // 0.65 * 8 = 5.2 -> index 5 of NATURAL_POSITIONS([2]) -> 2:8 (G).
+      Math.random = () => 0.65;
     });
 
     await page.goto('/');
@@ -708,7 +705,7 @@ test.describe('Guided Name es-MX + Solfège wrapped hint layout', () => {
     await page
       .getByRole('region', { name: 'Ruta del diapasón' })
       .getByRole('listitem')
-      .nth(5)
+      .nth(7)
       .locator('.practice-btn')
       .click();
 
@@ -747,4 +744,137 @@ test.describe('Guided Name es-MX + Solfège wrapped hint layout', () => {
       lastFretClipped: false,
     });
   });
+});
+
+test('migrates legacy v0.5.0 progress cleanly and runs Chapter 9 sweep controls without overflow', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'fretdot:progress:v1',
+      JSON.stringify({
+        version: 1,
+        cards: {
+          'find-fret:6:5': {
+            key: 'find-fret:6:5',
+            mode: 'find-fret',
+            position: { stringNumber: 6, fret: 5 },
+            stabilityDays: 5,
+            difficulty: 5,
+            lastReviewMs: Date.now(),
+            reps: 2,
+            lapses: 0,
+            ewmaResponseMs: 2_500,
+            recentOutcomes: [true, true],
+          },
+        },
+        unlockedChapterIds: [
+          'open-landmarks',
+          'string-6-naturals',
+          'string-5-naturals',
+          'string-4-octaves',
+          'string-3-octaves',
+          'strings-2-1-naturals',
+          'full-neck-naturals',
+        ],
+        testedOutChapterIds: ['open-landmarks'],
+        seenLessonChapterIds: ['open-landmarks', 'strings-2-1-naturals'],
+        totalSessionsCompleted: 3,
+        updatedAtMs: Date.now(),
+      }),
+    );
+    Math.random = () => 0.1;
+  });
+
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.evaluate(() => document.fonts.ready);
+
+  const migrated = await page.evaluate(() =>
+    JSON.parse(window.localStorage.getItem('fretdot:progress:v1') ?? '{}'),
+  );
+  expect(migrated.cards['find-fret:6:5']).toBeTruthy();
+  expect(migrated.testedOutChapterIds).toEqual([
+    'open-octaves',
+    'fret-landmarks',
+  ]);
+  expect(migrated.unlockedChapterIds).toContain('full-neck-naturals');
+
+  await page.getByRole('button', { name: 'Learn' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Fretboard mastery' }),
+  ).toContainText('1/78 frets');
+
+  const pathOverflowX = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth >
+      document.documentElement.clientWidth,
+  );
+  expect(pathOverflowX).toBe(false);
+
+  // Open Chapter 9 (index 8) micro-lesson, pick 4ths + 1->6, and start sweep session.
+  const ch9Card = page
+    .getByRole('region', { name: 'Fretboard path' })
+    .getByRole('listitem')
+    .nth(8);
+  await ch9Card.locator('.practice-btn').click();
+  await expect(
+    page.getByRole('group', { name: 'Sweep pattern' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('group', { name: 'String direction' }),
+  ).toBeVisible();
+  await page
+    .getByRole('group', { name: 'Sweep pattern' })
+    .getByRole('button', { name: '4ths' })
+    .click();
+  await page
+    .getByRole('group', { name: 'String direction' })
+    .getByRole('button', { name: '1→6' })
+    .click();
+  await page.getByRole('button', { name: 'Start session' }).click();
+
+  const banner = page.getByRole('region', { name: 'Guided session' });
+  await expect(banner).toContainText('Block 1/2 · Find');
+  await expect(banner).toContainText('0/18');
+  await expect(banner).toContainText('4ths · Find');
+  await expect(banner).toContainText('(1→6)');
+
+  const sweepOverflow = await page.evaluate(() => {
+    const workspace = document.querySelector('.workspace')!;
+    const neck = document.querySelector('.neck')!;
+    const lastFret = document
+      .querySelector('button[data-pos="6:12"]')!
+      .getBoundingClientRect();
+    return {
+      docX:
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+      docY: document.documentElement.scrollHeight > window.innerHeight,
+      workspaceY: workspace.scrollHeight > workspace.clientHeight + 1,
+      neckY: neck.scrollHeight > neck.clientHeight + 1,
+      lastFretClipped: lastFret.bottom > window.innerHeight + 1,
+    };
+  });
+  expect(sweepOverflow).toEqual({
+    docX: false,
+    docY: false,
+    workspaceY: false,
+    neckY: false,
+    lastFretClipped: false,
+  });
+
+  // Return to hub and check Anti-pattern + Shuffle via Lesson.
+  await page.getByRole('button', { name: 'End guided session' }).click();
+  await ch9Card.getByRole('button', { name: 'Lesson', exact: true }).click();
+  await page
+    .getByRole('group', { name: 'Sweep pattern' })
+    .getByRole('button', { name: 'Anti-pattern' })
+    .click();
+  await page
+    .getByRole('group', { name: 'String direction' })
+    .getByRole('button', { name: 'Shuffle' })
+    .click();
+  await page.getByRole('button', { name: 'Start session' }).click();
+  await expect(banner).toContainText('Anti-pattern sweep');
 });

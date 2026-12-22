@@ -45,7 +45,7 @@ describe('progress storage persistence', () => {
       timestampMs: 500,
       tappedPosition: { stringNumber: 6, fret: 3 },
     });
-    state = markChapterTestedOut(state, 'open-landmarks', 600);
+    state = markChapterTestedOut(state, 'open-octaves', 600);
     state = markLessonSeen(state, 'string-6-naturals', 700);
     state = recordCompletedSession(state, 800);
 
@@ -58,7 +58,7 @@ describe('progress storage persistence', () => {
     expect(loadProgress({ storage })).toEqual(createEmptyProgressState());
   });
 
-  it('normalizes partial/corrupted payloads while keeping valid cards', () => {
+  it('normalizes partial/corrupted payloads while keeping valid cards and migrating legacy chapter IDs', () => {
     const storage = createMemoryStorage();
     storage.setItem(PROGRESS_STORAGE_KEY, '{not valid json');
     expect(loadProgress({ storage })).toEqual(createEmptyProgressState());
@@ -83,8 +83,9 @@ describe('progress storage persistence', () => {
           position: { stringNumber: 9, fret: 99 },
         },
       },
+      unlockedChapterIds: ['string-6-naturals', 'strings-2-1-naturals'],
       testedOutChapterIds: [' open-landmarks ', '', 'open-landmarks', 42],
-      seenLessonChapterIds: ['string-6-naturals'],
+      seenLessonChapterIds: ['strings-2-1-naturals', 'string-6-naturals'],
       totalSessionsCompleted: -5,
       updatedAtMs: 500,
     });
@@ -96,18 +97,46 @@ describe('progress storage persistence', () => {
     expect(card.difficulty).toBe(1);
     expect(card.ewmaResponseMs).toBe(1_234);
     expect(card.recentOutcomes).toEqual([false, true, true, true, true, false]);
-    expect(normalized.testedOutChapterIds).toEqual(['open-landmarks']);
+    expect(normalized.testedOutChapterIds).toEqual([
+      'open-octaves',
+      'fret-landmarks',
+    ]);
+    expect(normalized.unlockedChapterIds).toEqual([
+      'string-6-naturals',
+      'string-1-mirror',
+      'string-2-naturals',
+      'fret-landmarks',
+    ]);
+    expect(normalized.seenLessonChapterIds).toEqual([
+      'string-1-mirror',
+      'string-2-naturals',
+      'string-6-naturals',
+    ]);
     expect(normalized.totalSessionsCompleted).toBe(0);
   });
 
   it('exports and imports progress JSON with version checks', () => {
     const state = markLessonSeen(
       createEmptyProgressState(42),
-      'open-landmarks',
+      'open-octaves',
       99,
     );
     const json = exportProgressJson(state);
     expect(importProgressJson(json)).toEqual(state);
+    const legacyJson = JSON.stringify({
+      ...state,
+      seenLessonChapterIds: ['open-landmarks'],
+      testedOutChapterIds: ['strings-2-1-naturals'],
+    });
+    const migratedImport = importProgressJson(legacyJson);
+    expect(migratedImport?.seenLessonChapterIds).toEqual([
+      'open-octaves',
+      'fret-landmarks',
+    ]);
+    expect(migratedImport?.testedOutChapterIds).toEqual([
+      'string-1-mirror',
+      'string-2-naturals',
+    ]);
     expect(importProgressJson('not json')).toBeNull();
     expect(importProgressJson('[]')).toBeNull();
     expect(
@@ -162,7 +191,7 @@ describe('progress storage persistence', () => {
     });
     state = {
       ...state,
-      unlockedChapterIds: ['string-6-naturals'],
+      unlockedChapterIds: ['fret-landmarks', 'string-6-naturals'],
     };
 
     expect(saveProgress(state, storage)).toBe(true);
@@ -261,7 +290,11 @@ describe('progress storage persistence', () => {
         },
       },
     });
-    expect(sanitizedUnlocks.unlockedChapterIds).toEqual(['string-6-naturals']);
+    // string-6-naturals unlocked without test-out bridges its new fret-landmarks prerequisite.
+    expect(sanitizedUnlocks.unlockedChapterIds).toEqual([
+      'string-6-naturals',
+      'fret-landmarks',
+    ]);
     expect(sanitizedUnlocks.cards['name-note:6:4']?.lastLapseMs).toBe(900);
     expect(
       sanitizedUnlocks.cards['name-note:6:4']?.accidentalExposure,
@@ -284,5 +317,62 @@ describe('progress storage persistence', () => {
     expect(
       sanitizedUnlocks.cards['find-fret:6:8']?.accidentalExposure,
     ).toBeUndefined();
+  });
+
+  it('persists legacy chapter migrations only when persistMigration is true', () => {
+    const storage = createMemoryStorage();
+    const setItemSpy = vi.spyOn(storage, 'setItem');
+    const legacyPayload = JSON.stringify({
+      version: PROGRESS_SCHEMA_VERSION,
+      cards: {},
+      unlockedChapterIds: ['open-landmarks', 'strings-2-1-naturals'],
+      testedOutChapterIds: ['open-landmarks'],
+      seenLessonChapterIds: ['open-landmarks', 'strings-2-1-naturals'],
+      totalSessionsCompleted: 1,
+      updatedAtMs: 1_000,
+    });
+    storage.setItem(PROGRESS_STORAGE_KEY, legacyPayload);
+    setItemSpy.mockClear();
+
+    const readOnly = loadProgress({ storage });
+    expect(readOnly.testedOutChapterIds).toEqual([
+      'open-octaves',
+      'fret-landmarks',
+    ]);
+    expect(readOnly.unlockedChapterIds).toEqual([
+      'fret-landmarks',
+      'string-1-mirror',
+      'string-2-naturals',
+    ]);
+    expect(readOnly.seenLessonChapterIds).toEqual([
+      'open-octaves',
+      'fret-landmarks',
+      'string-1-mirror',
+      'string-2-naturals',
+    ]);
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    const migrated = loadProgress({ storage, persistMigration: true });
+    expect(migrated).toEqual(readOnly);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(storage.getItem(PROGRESS_STORAGE_KEY) ?? '{}')).toEqual(
+      migrated,
+    );
+
+    setItemSpy.mockClear();
+    const secondLoad = loadProgress({ storage, persistMigration: true });
+    expect(secondLoad).toEqual(migrated);
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    const emptyStorage = createMemoryStorage();
+    const emptySetSpy = vi.spyOn(emptyStorage, 'setItem');
+    loadProgress({ storage: emptyStorage, persistMigration: true });
+    expect(emptySetSpy).not.toHaveBeenCalled();
+
+    const corruptStorage = createMemoryStorage();
+    corruptStorage.setItem(PROGRESS_STORAGE_KEY, '{invalid json');
+    const corruptSetSpy = vi.spyOn(corruptStorage, 'setItem');
+    loadProgress({ storage: corruptStorage, persistMigration: true });
+    expect(corruptSetSpy).not.toHaveBeenCalled();
   });
 });

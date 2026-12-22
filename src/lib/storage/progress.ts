@@ -11,6 +11,7 @@ import {
   PROGRESS_SCHEMA_VERSION,
   RECENT_WINDOW_SIZE,
   createEmptyProgressState,
+  migrateLegacyProgressChapters,
   progressItemKey,
   type AccidentalExposure,
   type CardProgress,
@@ -33,6 +34,7 @@ const VALID_STRINGS = new Set<number>(
 
 export interface ProgressStorageOptions {
   readonly storage?: StorageLike | null;
+  readonly persistMigration?: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -207,9 +209,12 @@ function normalizeCard(raw: unknown): CardProgress | null {
   };
 }
 
-export function normalizeProgress(raw: unknown): ProgressState {
+function normalizeProgressWithMeta(raw: unknown): {
+  state: ProgressState;
+  migrated: boolean;
+} {
   if (!isRecord(raw)) {
-    return createEmptyProgressState();
+    return { state: createEmptyProgressState(), migrated: false };
   }
 
   const cards: Record<ProgressItemKey, CardProgress> = {};
@@ -249,7 +254,7 @@ export function normalizeProgress(raw: unknown): ProgressState {
       ? rawUpdatedAtMs
       : 0;
 
-  return {
+  const base: ProgressState = {
     version: PROGRESS_SCHEMA_VERSION,
     cards,
     unlockedChapterIds,
@@ -258,6 +263,12 @@ export function normalizeProgress(raw: unknown): ProgressState {
     totalSessionsCompleted,
     updatedAtMs,
   };
+  const state = migrateLegacyProgressChapters(base);
+  return { state, migrated: state !== base };
+}
+
+export function normalizeProgress(raw: unknown): ProgressState {
+  return normalizeProgressWithMeta(raw).state;
 }
 
 export function loadProgress(
@@ -275,7 +286,11 @@ export function loadProgress(
       return createEmptyProgressState();
     }
     const parsed: unknown = JSON.parse(raw);
-    return normalizeProgress(parsed);
+    const { state, migrated } = normalizeProgressWithMeta(parsed);
+    if (options.persistMigration && migrated) {
+      saveProgress(state, storage);
+    }
+    return state;
   } catch {
     return createEmptyProgressState();
   }

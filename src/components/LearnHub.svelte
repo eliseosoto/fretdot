@@ -6,6 +6,7 @@
     ChapterProgressSummary,
     NeckMasterySummary,
     SessionFocus,
+    SessionOrderPreference,
   } from '$lib/progress';
   import { i18n } from '../state/i18n.svelte';
 
@@ -15,7 +16,9 @@
     weakSpotCount: number;
     selectedChapterId: string | null;
     sessionFocus: SessionFocus;
+    sessionOrder?: SessionOrderPreference;
     onChangeSessionFocus: (focus: SessionFocus) => void;
+    onChangeSessionOrder?: (order: SessionOrderPreference) => void;
     onSelectChapterMap: (chapterId: string | null) => void;
     onOpenLesson: (chapter: ChapterDefinition) => void;
     onTestOutChapter: (chapter: ChapterDefinition) => void;
@@ -32,7 +35,9 @@
     weakSpotCount,
     selectedChapterId,
     sessionFocus,
+    sessionOrder = 'auto',
     onChangeSessionFocus,
+    onChangeSessionOrder,
     onSelectChapterMap,
     onOpenLesson,
     onTestOutChapter,
@@ -48,6 +53,11 @@
   };
 
   const FOCUS_IDS: readonly SessionFocus[] = ['both', 'find-fret', 'name-note'];
+  const ORDER_IDS: readonly SessionOrderPreference[] = [
+    'auto',
+    'blocked',
+    'interleaved',
+  ];
 
   function chapterCopy(chapterId: string) {
     return getChapterCopy(i18n.messages, chapterId);
@@ -175,21 +185,41 @@
       >
         {i18n.messages.learn.chaptersTitle}
       </h2>
-      <div
-        class="focus-toggle"
-        role="group"
-        aria-label={i18n.messages.learn.sessionFocusGroupLabel}
-      >
-        {#each FOCUS_IDS as focusId (focusId)}
-          <button
-            type="button"
-            class="focus-btn"
-            aria-pressed={sessionFocus === focusId}
-            onclick={() => onChangeSessionFocus(focusId)}
+      <div class="chapters-controls">
+        <div
+          class="focus-toggle"
+          role="group"
+          aria-label={i18n.messages.learn.sessionFocusGroupLabel}
+        >
+          {#each FOCUS_IDS as focusId (focusId)}
+            <button
+              type="button"
+              class="focus-btn"
+              aria-pressed={sessionFocus === focusId}
+              onclick={() => onChangeSessionFocus(focusId)}
+            >
+              {i18n.messages.learn.sessionFocusLabels[focusId]}
+            </button>
+          {/each}
+        </div>
+        {#if sessionFocus === 'both' && onChangeSessionOrder}
+          <div
+            class="focus-toggle"
+            role="group"
+            aria-label={i18n.messages.learn.sessionOrderGroupLabel}
           >
-            {i18n.messages.learn.sessionFocusLabels[focusId]}
-          </button>
-        {/each}
+            {#each ORDER_IDS as orderId (orderId)}
+              <button
+                type="button"
+                class="focus-btn"
+                aria-pressed={sessionOrder === orderId}
+                onclick={() => onChangeSessionOrder(orderId)}
+              >
+                {i18n.messages.learn.sessionOrderLabels[orderId]}
+              </button>
+            {/each}
+          </div>
+        {/if}
       </div>
     </div>
 
@@ -723,6 +753,13 @@
       background: var(--color-surface-elevated);
       color: var(--color-text-subtle);
     }
+  }
+
+  .chapters-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.32rem;
   }
 
   .focus-toggle {

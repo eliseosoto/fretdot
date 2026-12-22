@@ -13,18 +13,21 @@ import SessionBanner from '../../src/components/SessionBanner.svelte';
 import SessionSummaryCard from '../../src/components/SessionSummaryCard.svelte';
 
 describe('MicroLessonCard', () => {
-  it('renders chapter takeaway, filtered role legend, preview chip, and action callbacks', async () => {
-    const ch4 = DEFAULT_CURRICULUM_TRACK.chapters[3]!;
+  it('renders chapter takeaway, filtered role legend, preview chip, order/sweep controls, and callbacks', async () => {
+    const ch6 = DEFAULT_CURRICULUM_TRACK.chapters[5]!;
     const onChangeFocus = vi.fn();
+    const onChangeOrder = vi.fn();
     const onStart = vi.fn();
     const onBack = vi.fn();
 
-    const { rerender } = render(MicroLessonCard, {
-      chapter: ch4,
+    const { rerender, unmount } = render(MicroLessonCard, {
+      chapter: ch6,
       notation: 'english',
       sessionFocus: 'both',
+      sessionOrder: 'auto',
       previewNote: null,
       onChangeFocus,
+      onChangeOrder,
       onStart,
       onBack,
     });
@@ -33,7 +36,7 @@ describe('MicroLessonCard', () => {
       name: 'D String (4th) via Octaves',
     });
     expect(heading).toHaveFocus();
-    expect(screen.getByText('04')).toBeInTheDocument();
+    expect(screen.getByText('06')).toBeInTheDocument();
 
     const legend = screen.getByRole('list', { name: 'Highlight roles' });
     expect(within(legend).getByText('Anchor')).toBeInTheDocument();
@@ -43,6 +46,12 @@ describe('MicroLessonCard', () => {
     expect(
       screen.getByText('Tap any fret on the neck to hear it'),
     ).toBeInTheDocument();
+
+    const orderGroup = screen.getByRole('group', { name: 'Session order' });
+    await fireEvent.click(
+      within(orderGroup).getByRole('button', { name: 'Blocked' }),
+    );
+    expect(onChangeOrder).toHaveBeenCalledWith('blocked');
 
     await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
     expect(onChangeFocus).toHaveBeenCalledWith('find-fret');
@@ -58,16 +67,53 @@ describe('MicroLessonCard', () => {
     await rerender({ previewNote: getNoteAt(4, 5) });
     expect(screen.getByText('4th string · Fret 5')).toBeInTheDocument();
     expect(screen.getByText('G')).toBeInTheDocument();
+    unmount();
+
+    // Chapter 9 sweep chapter shows Sweep pattern and String direction controls.
+    const ch9 = DEFAULT_CURRICULUM_TRACK.chapters[8]!;
+    const onChangeSweepPattern = vi.fn();
+    const onChangeSweepDirection = vi.fn();
+    render(MicroLessonCard, {
+      chapter: ch9,
+      notation: 'english',
+      sessionFocus: 'both',
+      sweepPattern: 'one-note',
+      sweepDirection: 'ascending',
+      previewNote: null,
+      onChangeFocus: vi.fn(),
+      onChangeSweepPattern,
+      onChangeSweepDirection,
+      onStart: vi.fn(),
+      onBack: vi.fn(),
+    });
+    expect(
+      screen.queryByRole('group', { name: 'Session order' }),
+    ).not.toBeInTheDocument();
+    await fireEvent.click(
+      within(screen.getByRole('group', { name: 'Sweep pattern' })).getByRole(
+        'button',
+        { name: '4ths' },
+      ),
+    );
+    expect(onChangeSweepPattern).toHaveBeenCalledWith('circle-of-fourths');
+    await fireEvent.click(
+      within(screen.getByRole('group', { name: 'String direction' })).getByRole(
+        'button',
+        { name: '1→6' },
+      ),
+    );
+    expect(onChangeSweepDirection).toHaveBeenCalledWith('descending');
   });
 });
 
 describe('SessionBanner', () => {
   it('shows block progress, mute/end actions, and auto-focuses Continue on block transition', async () => {
-    const ch2 = DEFAULT_CURRICULUM_TRACK.chapters[1]!;
+    const ch3 = DEFAULT_CURRICULUM_TRACK.chapters[2]!;
     const baseSession = createGuidedSession({
       kind: 'test-out',
-      chapter: ch2,
+      chapter: ch3,
       focus: 'both',
+      orderPreference: 'blocked',
       progress: createEmptyProgressState(),
       nowMs: 1_000,
       random: () => 0.2,
@@ -127,40 +173,47 @@ describe('SessionBanner', () => {
     expect(onContinueBlock).toHaveBeenCalledOnce();
   });
 
-  it('displays the 6-string sweep indicator strip for Chapter 7 Find prompts', () => {
-    const ch7 = DEFAULT_CURRICULUM_TRACK.chapters[6]!;
-    const session = createGuidedSession({
+  it('displays interleaved Mixed subtitle and direction/pattern-aware Chapter 9 sweep strips', () => {
+    const ch3 = DEFAULT_CURRICULUM_TRACK.chapters[2]!;
+    const mixed = createGuidedSession({
+      kind: 'test-out',
+      chapter: ch3,
+      focus: 'both',
+      progress: createEmptyProgressState(),
+      nowMs: 1_000,
+      random: () => 0,
+    });
+    expect(mixed.order).toBe('interleaved');
+    const mixedView = render(SessionBanner, {
+      session: mixed,
+      chapterTitle: 'Low E String (6th)',
+      notation: 'english',
+      muted: false,
+      onToggleMute: vi.fn(),
+      onExit: vi.fn(),
+      onContinueBlock: vi.fn(),
+    });
+    expect(screen.getByText(/Mixed · Find/)).toBeInTheDocument();
+    mixedView.unmount();
+
+    const ch9 = DEFAULT_CURRICULUM_TRACK.chapters[8]!;
+    const descFourths = createGuidedSession({
       kind: 'chapter',
-      chapter: ch7,
+      chapter: ch9,
       focus: 'find-fret',
+      sweepPattern: 'circle-of-fourths',
+      sweepDirection: 'descending',
       progress: createEmptyProgressState(),
       nowMs: 1_000,
       random: () => 0.1,
     });
-    const prompt = session.currentPrompt!;
-    const activeString = prompt.position.stringNumber;
-    const otherString = activeString === 6 ? 5 : 6;
-    const withAttempt = {
-      ...session,
-      sweepQueue: session.sweepQueue.filter(
-        (entry) => entry.position.stringNumber !== otherString,
-      ),
-      attempts: [
-        {
-          promptId: 1,
-          promptKey: `find:${otherString}:${prompt.note.pitchClass}`,
-          mode: 'find-fret' as const,
-          position: { stringNumber: otherString as 5 | 6, fret: 3 },
-          pitchClass: prompt.note.pitchClass,
-          correct: true,
-          responseMs: 900,
-          inputSource: 'touch' as const,
-        },
-      ],
-    };
-
-    const { container } = render(SessionBanner, {
-      session: withAttempt,
+    const advanced = advanceSessionPrompt(
+      descFourths,
+      createEmptyProgressState(),
+      { nowMs: 1_000, random: () => 0.1 },
+    );
+    const { container, unmount } = render(SessionBanner, {
+      session: advanced,
       chapterTitle: 'Full-Neck Naturals',
       notation: 'english',
       muted: false,
@@ -169,26 +222,42 @@ describe('SessionBanner', () => {
       onContinueBlock: vi.fn(),
     });
 
-    expect(screen.getByText(/across all 6 strings/)).toBeInTheDocument();
-    const dots = container.querySelectorAll('.sweep-dot');
-    expect(dots).toHaveLength(6);
-    const activeDot = Array.from(dots).find(
-      (dot) => dot.textContent?.trim() === String(activeString),
-    );
-    const doneDot = Array.from(dots).find(
-      (dot) => dot.textContent?.trim() === String(otherString),
-    );
-    expect(activeDot).toHaveAttribute('data-state', 'active');
-    expect(doneDot).toHaveAttribute('data-state', 'done');
-    const pendingDots = Array.from(dots).filter(
-      (dot) => dot !== activeDot && dot !== doneDot,
-    );
-    expect(pendingDots).toHaveLength(4);
-    for (const dot of pendingDots) {
-      expect(dot).toHaveAttribute('data-state', 'pending');
-    }
-    // Colour-only dots get a text equivalent for screen readers.
+    expect(screen.getByText(/4ths · Find .+ \(1→6\)/)).toBeInTheDocument();
+    const dots = Array.from(container.querySelectorAll('.sweep-dot'));
+    expect(dots.map((d) => d.textContent?.trim())).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+    ]);
+    expect(dots[0]).toHaveAttribute('data-state', 'done');
+    expect(dots[1]).toHaveAttribute('data-state', 'active');
+    expect(dots[2]).toHaveAttribute('data-state', 'pending');
     expect(screen.getByText(/1 of 6 strings done/)).toBeInTheDocument();
+    unmount();
+
+    const anti = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch9,
+      focus: 'find-fret',
+      sweepPattern: 'anti-pattern',
+      sweepDirection: 'descending',
+      progress: createEmptyProgressState(),
+      nowMs: 1_000,
+      random: () => 0.1,
+    });
+    render(SessionBanner, {
+      session: anti,
+      chapterTitle: 'Full-Neck Naturals',
+      notation: 'english',
+      muted: false,
+      onToggleMute: vi.fn(),
+      onExit: vi.fn(),
+      onContinueBlock: vi.fn(),
+    });
+    expect(screen.getByText(/Anti-pattern sweep \(1→6\)/)).toBeInTheDocument();
   });
 });
 
@@ -258,7 +327,7 @@ describe('SessionSummaryCard', () => {
       chapterTitle: 'Low E String (6th)',
       primaryAction: {
         kind: 'next-chapter',
-        chapter: DEFAULT_CURRICULUM_TRACK.chapters[2]!,
+        chapter: DEFAULT_CURRICULUM_TRACK.chapters[4]!,
       },
       notation: 'english',
       selectedPosition: { stringNumber: 6, fret: 8 },

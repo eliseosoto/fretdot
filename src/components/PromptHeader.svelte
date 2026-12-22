@@ -85,19 +85,19 @@
     if (!feedback) {
       return 'neutral';
     }
-    if (feedback.kind === 'find-correct' || feedback.kind === 'name-correct') {
-      return 'correct';
+    switch (feedback.kind) {
+      case 'find-correct':
+      case 'name-correct':
+        return 'correct';
+      case 'find-revealed':
+      case 'name-revealed':
+        return 'revealed';
+      case 'anchor-hint':
+        return 'hint';
+      case 'find-wrong':
+      case 'name-wrong':
+        return 'wrong';
     }
-    if (
-      feedback.kind === 'find-revealed' ||
-      feedback.kind === 'name-revealed'
-    ) {
-      return 'revealed';
-    }
-    if (feedback.kind === 'anchor-hint') {
-      return 'hint';
-    }
-    return 'wrong';
   });
 
   const speedCue = $derived.by<RecallSpeedCue | null>(() => {
