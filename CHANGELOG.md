@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.5.0...fretdot-v0.6.0) (2026-12-22)
+
+
+### Features
+
+* **learn:** rebalance curriculum, upgrade sweeps, and add interleaved sessions ([#28](https://github.com/eliseosoto/fretdot/issues/28)) ([e68b149](https://github.com/eliseosoto/fretdot/commit/e68b1492e60d6c347152784b576e08f91ad3191a))
+
 ## [0.5.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.4.1...fretdot-v0.5.0) (2026-12-22)
 
 
