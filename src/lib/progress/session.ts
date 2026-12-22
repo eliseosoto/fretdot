@@ -266,10 +266,32 @@ export function selectAdaptivePrompt(
   }
 
   const nextQueue = (options.missedQueue ?? []).map((entry) => ({ ...entry }));
-  const readyIdx = nextQueue.findIndex(
+  const waitingKeys = new Set(
+    nextQueue.filter((entry) => entry.mode === mode).map((entry) => entry.key),
+  );
+  const reviewCandidates = dedupeCandidates(mode, reviewPositions).filter(
+    (item) => item.key !== previousKey,
+  );
+  const reviewWithoutWaiting =
+    waitingKeys.size > 0
+      ? reviewCandidates.filter((item) => !waitingKeys.has(item.key))
+      : reviewCandidates;
+  const reviewPool =
+    reviewWithoutWaiting.length > 0 ? reviewWithoutWaiting : reviewCandidates;
+
+  let readyIdx = nextQueue.findIndex(
     (entry) =>
       entry.mode === mode && entry.countdown <= 0 && entry.key !== previousKey,
   );
+  if (
+    readyIdx < 0 &&
+    baseCandidates.every((item) => item.key === previousKey) &&
+    reviewPool.length === 0
+  ) {
+    readyIdx = nextQueue.findIndex(
+      (entry) => entry.mode === mode && entry.countdown <= 0,
+    );
+  }
   if (readyIdx >= 0) {
     const [ready] = nextQueue.splice(readyIdx, 1);
     if (ready) {
@@ -290,9 +312,6 @@ export function selectAdaptivePrompt(
     }
   }
 
-  const reviewPool = dedupeCandidates(mode, reviewPositions).filter(
-    (item) => item.key !== previousKey,
-  );
   const useReview =
     reviewPool.length > 0 && reviewRatio > 0 && random() < reviewRatio;
   if (useReview) {
@@ -325,9 +344,6 @@ export function selectAdaptivePrompt(
   const freshPool =
     withoutExcluded.length > 0 ? withoutExcluded : baseCandidates;
 
-  const waitingKeys = new Set(
-    nextQueue.filter((entry) => entry.mode === mode).map((entry) => entry.key),
-  );
   const withoutWaiting =
     waitingKeys.size > 0
       ? freshPool.filter((item) => !waitingKeys.has(item.key))
@@ -465,12 +481,15 @@ function resolveWeakSpotPositions(
   progress: ProgressState,
   nowMs: number,
   track: CurriculumTrack,
-): FretPosition[] {
+): {
+  readonly positions: FretPosition[];
+  readonly weakPositions: FretPosition[];
+} {
   const weak = getWeakPositions(progress, { nowMs, limit: 12 }).map(
     (cell) => cell.position,
   );
   if (weak.length >= 4) {
-    return weak;
+    return { positions: weak, weakPositions: weak };
   }
 
   const seen = new Set(weak.map((pos) => positionKey(pos)));
@@ -488,7 +507,7 @@ function resolveWeakSpotPositions(
       }
     }
   }
-  return combined;
+  return { positions: combined, weakPositions: weak };
 }
 
 export function createGuidedSession(
@@ -505,6 +524,7 @@ export function createGuidedSession(
   } = options;
 
   let candidatePositions: readonly FretPosition[];
+  let weakPositionsForTilt: readonly FretPosition[] = [];
   let reviewPositions: readonly FretPosition[] = [];
   let accidentalFilter: AccidentalFilter = 'all';
   let drillKind: GuidedSessionState['drillKind'] = 'standard';
@@ -537,16 +557,23 @@ export function createGuidedSession(
       );
     }
   } else {
-    candidatePositions = resolveWeakSpotPositions(progress, nowMs, track);
+    const resolvedWeak = resolveWeakSpotPositions(progress, nowMs, track);
+    candidatePositions = resolvedWeak.positions;
+    weakPositionsForTilt = resolvedWeak.weakPositions;
     totalTargetPrompts = DEFAULT_WEAK_SPOT_SESSION_LENGTH;
     reviewRatio = 0;
   }
 
   let blocks = buildBlocks(focus, totalTargetPrompts);
-  if (kind === 'weak-spots' && focus === 'both' && totalTargetPrompts > 1) {
+  if (
+    kind === 'weak-spots' &&
+    focus === 'both' &&
+    totalTargetPrompts > 1 &&
+    weakPositionsForTilt.length > 0
+  ) {
     let nameLagging = 0;
     let findLagging = 0;
-    for (const pos of candidatePositions) {
+    for (const pos of weakPositionsForTilt) {
       const lagging = getLaggingDirection(
         getCellMastery(progress, pos, 'combined', nowMs),
       );
@@ -556,7 +583,7 @@ export function createGuidedSession(
         findLagging += 1;
       }
     }
-    const minTilt = Math.max(1, Math.ceil(candidatePositions.length / 3));
+    const minTilt = Math.max(1, Math.ceil(weakPositionsForTilt.length / 3));
     const primaryCount = Math.round((totalTargetPrompts * 2) / 3);
     const secondaryCount = totalTargetPrompts - primaryCount;
     if (nameLagging > findLagging && nameLagging >= minTilt) {
@@ -711,9 +738,11 @@ export function submitSessionAttempt(
   session: GuidedSessionState,
   event: AttemptEvent,
   progress: ProgressState,
+  track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
 ): { session: GuidedSessionState; progress: ProgressState } {
   if (
     session.completed ||
+    session.blockTransitionPending ||
     !session.currentPrompt ||
     session.currentPromptAnswered ||
     event.promptId !== session.currentPrompt.id ||
@@ -761,14 +790,23 @@ export function submitSessionAttempt(
 
   // In-session missed re-asks are scaffold-only retrieval practice: never let
   // them clear the lapse's isDue flag, bump reps, or grow stability.
-  const nextProgress = isInSessionLapsed
-    ? progress
-    : syncStickyUnlocks(
-        recordProgressAttempt(progress, event, {
-          mirrorOpenOctave: mirrorsOpen,
-        }),
-        event.timestampMs,
-      );
+  let nextProgress: ProgressState;
+  if (isInSessionLapsed) {
+    nextProgress = progress;
+  } else {
+    // Pre-sync before a miss so legacy/imported states never re-lock an
+    // already-satisfied chapter on the first lapse.
+    const baseProgress = event.correct
+      ? progress
+      : syncStickyUnlocks(progress, event.timestampMs, track);
+    nextProgress = syncStickyUnlocks(
+      recordProgressAttempt(baseProgress, event, {
+        mirrorOpenOctave: mirrorsOpen,
+      }),
+      event.timestampMs,
+      track,
+    );
+  }
 
   const record: SessionAttemptRecord = {
     promptId: event.promptId,
@@ -779,6 +817,7 @@ export function submitSessionAttempt(
     correct: event.correct,
     responseMs: event.responseMs,
     inputSource: event.inputSource ?? 'touch',
+    ...(event.revealed ? { revealed: true } : {}),
   };
 
   let nextLapsedCardKeys = session.lapsedCardKeys;
@@ -839,10 +878,16 @@ export function revealSessionPrompt(
     readonly responseMs: number;
     readonly timestampMs: number;
     readonly inputSource?: AttemptInputSource;
+    readonly track?: CurriculumTrack;
   },
 ): { session: GuidedSessionState; progress: ProgressState } {
   const prompt = session.currentPrompt;
-  if (session.completed || !prompt || session.currentPromptAnswered) {
+  if (
+    session.completed ||
+    session.blockTransitionPending ||
+    !prompt ||
+    session.currentPromptAnswered
+  ) {
     return { session, progress };
   }
   if (session.attempts.some((attempt) => attempt.promptId === prompt.id)) {
@@ -865,7 +910,8 @@ export function revealSessionPrompt(
           timestampMs: options.timestampMs,
           inputSource: options.inputSource,
           revealed: true,
-          accidental: prompt.accidental,
+          accidental:
+            session.accidentalFilter === 'all' ? prompt.accidental : undefined,
           tappedPosition: prompt.position,
         }
       : {
@@ -882,7 +928,12 @@ export function revealSessionPrompt(
           guessedPitchClass: prompt.note.pitchClass,
         };
 
-  const submitted = submitSessionAttempt(session, event, progress);
+  const submitted = submitSessionAttempt(
+    session,
+    event,
+    progress,
+    options.track,
+  );
   return {
     session: { ...submitted.session, currentPromptAnswered: true },
     progress: submitted.progress,
@@ -1099,6 +1150,9 @@ export function summarizeSession(
 
   const responseSamples: number[] = [];
   for (const attempt of session.attempts) {
+    if (!attempt.correct) {
+      continue;
+    }
     const sample = validResponseMs(attempt);
     if (sample !== null) {
       responseSamples.push(sample);

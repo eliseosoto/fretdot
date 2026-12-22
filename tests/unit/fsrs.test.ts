@@ -267,7 +267,7 @@ describe('Hybrid FSRS and progress recording', () => {
     expect(missedOctave.cards['find-fret:6:0']?.lapses).toBe(1);
   });
 
-  it('keeps same-day post-lapse stability flat until a cross-day recall', () => {
+  it('keeps same-day post-lapse stability and difficulty flat until a cross-day recall', () => {
     const pos = { stringNumber: 6 as const, fret: 5 };
     const lapsed = updateCardProgress(
       {
@@ -290,18 +290,42 @@ describe('Hybrid FSRS and progress recording', () => {
         timestampMs: 5 * MS_PER_DAY,
       },
     );
+    expect(lapsed.lastLapseMs).toBe(5 * MS_PER_DAY);
 
-    const sameDayRecall = updateCardProgress(lapsed, 'find-fret', pos, {
-      correct: true,
-      responseMs: 900,
-      timestampMs: lapsed.lastReviewMs + 5 * 60_000,
+    let sameDay = lapsed;
+    for (let i = 1; i <= 3; i += 1) {
+      sameDay = updateCardProgress(sameDay, 'find-fret', pos, {
+        correct: true,
+        responseMs: 900,
+        timestampMs: lapsed.lastReviewMs + i * 5 * 60_000,
+      });
+      expect(sameDay.stabilityDays).toBe(lapsed.stabilityDays);
+      expect(sameDay.difficulty).toBe(lapsed.difficulty);
+    }
+
+    // A second same-day lapse still shrinks stability and updates lastLapseMs.
+    const secondLapse = updateCardProgress(sameDay, 'find-fret', pos, {
+      correct: false,
+      responseMs: 2_000,
+      timestampMs: lapsed.lastReviewMs + 20 * 60_000,
     });
-    expect(sameDayRecall.stabilityDays).toBe(lapsed.stabilityDays);
+    expect(secondLapse.stabilityDays).toBeLessThan(lapsed.stabilityDays);
+    expect(secondLapse.lastLapseMs).toBe(lapsed.lastReviewMs + 20 * 60_000);
 
-    const nextDayRecall = updateCardProgress(sameDayRecall, 'find-fret', pos, {
+    // Legacy card without lastLapseMs falls back to recentOutcomes.at(-1) === false.
+    const legacyLapsed = { ...lapsed };
+    delete (legacyLapsed as { lastLapseMs?: number }).lastLapseMs;
+    const legacyRecall = updateCardProgress(legacyLapsed, 'find-fret', pos, {
       correct: true,
       responseMs: 900,
-      timestampMs: sameDayRecall.lastReviewMs + 2 * MS_PER_DAY,
+      timestampMs: lapsed.lastReviewMs + 60_000,
+    });
+    expect(legacyRecall.stabilityDays).toBe(lapsed.stabilityDays);
+
+    const nextDayRecall = updateCardProgress(sameDay, 'find-fret', pos, {
+      correct: true,
+      responseMs: 900,
+      timestampMs: sameDay.lastReviewMs + 2 * MS_PER_DAY,
     });
     expect(nextDayRecall.stabilityDays).toBeGreaterThan(lapsed.stabilityDays);
   });

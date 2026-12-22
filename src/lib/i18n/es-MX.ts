@@ -113,9 +113,11 @@ export const esMX = {
     feedbackNameRevealed: (noteLabel, anchorHint) =>
       anchorHint ? `${noteLabel} · ${anchorHint}` : noteLabel,
     anchorFretHint: (noteLabel, fret) =>
-      `cerca de ${formatFret(fret)} (${noteLabel})`,
+      fret === 0
+        ? `cerca de la cuerda al aire (${noteLabel})`
+        : `cerca del traste ${formatInteger(fret, 'es-MX')} (${noteLabel})`,
     anchorOctaveHint: (stringNumber, fret) =>
-      `octava de ${formatString(stringNumber)} · ${formatFret(fret)}`,
+      `octava de la ${formatString(stringNumber)} · ${formatFret(fret)}`,
     scoreLabel: 'Puntaje de la sesión',
     scoreRatio: (correct, completed) =>
       `${formatInteger(correct, 'es-MX')}/${formatInteger(completed, 'es-MX')}`,
@@ -210,7 +212,7 @@ export const esMX = {
     inspectorEmptySubtitle: 'Revisa nivel, precisión y velocidad',
     inspectorFindLabel: 'Buscar',
     inspectorNameLabel: 'Nombrar',
-    inspectorNeedsDirection: (modeLabel) => `Falta ${modeLabel}`,
+    inspectorNeedsDirection: (modeLabel) => `Reforzar ${modeLabel}`,
     inspectorReps: (count) =>
       selectPlural(count, 'es-MX', {
         one: '1 repaso',

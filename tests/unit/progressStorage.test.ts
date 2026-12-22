@@ -206,7 +206,83 @@ describe('progress storage persistence', () => {
     const sanitizedUnlocks = normalizeProgress({
       version: PROGRESS_SCHEMA_VERSION,
       unlockedChapterIds: [' string-6-naturals ', '', 'string-6-naturals', 12],
+      cards: {
+        'name-note:6:4': {
+          mode: 'name-note',
+          position: { stringNumber: 6, fret: 4 },
+          stabilityDays: 2,
+          difficulty: 5,
+          lastReviewMs: 1_000,
+          lastLapseMs: 900,
+          reps: 2,
+          lapses: 1,
+          ewmaResponseMs: 1_200,
+          recentOutcomes: [true, false],
+          accidentalExposure: { sharp: 2, flat: 1 },
+        },
+        'find-fret:6:1': {
+          mode: 'find-fret',
+          position: { stringNumber: 6, fret: 1 },
+          stabilityDays: 2,
+          difficulty: 5,
+          lastReviewMs: 1_000,
+          lastLapseMs: 900,
+          reps: 2,
+          lapses: 0, // stripped when lapses === 0
+          ewmaResponseMs: 1_200,
+          recentOutcomes: [true, true],
+          accidentalExposure: { sharp: -1, flat: 2 },
+        },
+        'find-fret:6:6': {
+          mode: 'find-fret',
+          position: { stringNumber: 6, fret: 6 },
+          stabilityDays: 2,
+          difficulty: 5,
+          lastReviewMs: 1_000,
+          lastLapseMs: -10, // stripped when negative
+          reps: 1,
+          lapses: 1,
+          ewmaResponseMs: null,
+          recentOutcomes: [false],
+          accidentalExposure: { sharp: 1.5, flat: 0 },
+        },
+        'find-fret:6:8': {
+          mode: 'find-fret',
+          position: { stringNumber: 6, fret: 8 },
+          stabilityDays: 2,
+          difficulty: 5,
+          lastReviewMs: 1_000,
+          lastLapseMs: Number.NaN, // stripped when NaN
+          reps: 1,
+          lapses: 1,
+          ewmaResponseMs: null,
+          recentOutcomes: [false],
+          accidentalExposure: { sharp: '2', flat: 1 },
+        },
+      },
     });
     expect(sanitizedUnlocks.unlockedChapterIds).toEqual(['string-6-naturals']);
+    expect(sanitizedUnlocks.cards['name-note:6:4']?.lastLapseMs).toBe(900);
+    expect(
+      sanitizedUnlocks.cards['name-note:6:4']?.accidentalExposure,
+    ).toBeUndefined();
+    expect(
+      sanitizedUnlocks.cards['find-fret:6:1']?.lastLapseMs,
+    ).toBeUndefined();
+    expect(
+      sanitizedUnlocks.cards['find-fret:6:1']?.accidentalExposure,
+    ).toBeUndefined();
+    expect(
+      sanitizedUnlocks.cards['find-fret:6:6']?.lastLapseMs,
+    ).toBeUndefined();
+    expect(
+      sanitizedUnlocks.cards['find-fret:6:6']?.accidentalExposure,
+    ).toBeUndefined();
+    expect(
+      sanitizedUnlocks.cards['find-fret:6:8']?.lastLapseMs,
+    ).toBeUndefined();
+    expect(
+      sanitizedUnlocks.cards['find-fret:6:8']?.accidentalExposure,
+    ).toBeUndefined();
   });
 });

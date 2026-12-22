@@ -37,4 +37,35 @@ describe('NotePicker', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'C' }));
     expect(onPick).toHaveBeenCalledWith(0);
   });
+
+  it('highlights revealedPitchClass with correct > revealed > wrong > idle precedence', () => {
+    render(NotePicker, {
+      notation: 'english',
+      correctPitchClass: 4,
+      revealedPitchClass: 7,
+      wrongPitchClasses: [0, 4, 7],
+      disabled: true,
+      onPick: vi.fn(),
+    });
+
+    expect(screen.getByRole('button', { name: 'E' })).toHaveAttribute(
+      'data-state',
+      'correct',
+    );
+    expect(screen.getByRole('button', { name: 'G' })).toHaveAttribute(
+      'data-state',
+      'revealed',
+    );
+    expect(screen.getByRole('button', { name: 'C' })).toHaveAttribute(
+      'data-state',
+      'wrong',
+    );
+    expect(screen.getByRole('button', { name: 'D' })).toHaveAttribute(
+      'data-state',
+      'idle',
+    );
+    for (const btn of screen.getAllByRole('button')) {
+      expect(btn).toBeDisabled();
+    }
+  });
 });

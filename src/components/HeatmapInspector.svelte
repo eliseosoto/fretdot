@@ -52,7 +52,9 @@
       : null,
   );
   const laggingDirection = $derived(
-    selectedCell ? getLaggingDirection(selectedCell) : null,
+    filter === 'combined' && selectedCell
+      ? getLaggingDirection(selectedCell)
+      : null,
   );
 </script>
 
@@ -346,9 +348,11 @@
 
   .detail-badges {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.25rem;
     flex-shrink: 0;
+    max-width: 100%;
   }
 
   .tier-pill,
@@ -359,6 +363,7 @@
     line-height: 1.2;
     padding: 0.14rem 0.42rem;
     border-radius: var(--radius-pill);
+    white-space: nowrap;
   }
 
   .tier-pill {

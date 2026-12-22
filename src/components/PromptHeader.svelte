@@ -52,6 +52,8 @@
     el.focus();
   };
 
+  const feedbackId = $props.id();
+
   const targetNoteLabel = $derived(
     formatPitchClass(prompt.note.pitchClass, notation, prompt.accidental),
   );
@@ -144,52 +146,55 @@
   data-tone={feedbackTone}
   aria-label={i18n.messages.prompt.sectionLabel}
 >
-  <div class="prompt-main">
-    <div
-      class="question-row"
-      aria-live="polite"
-      aria-atomic="true"
-      tabindex="-1"
-      data-focus-target
-      {@attach focusOnMount && focusQuestion}
+  <div
+    class="question-row"
+    aria-live="polite"
+    aria-atomic="true"
+    tabindex="-1"
+    data-focus-target
+    {@attach focusOnMount && focusQuestion}
+  >
+    <p class="question">
+      {#each questionParts as part, index (index)}
+        {index > 0 ? ' ' : ''}{#if part.kind === 'note'}<strong
+            class="target-pill"
+          >
+            {part.value}
+          </strong>{:else if part.kind === 'emphasis'}<span class="emphasis">
+            {part.value}
+          </span>{:else}{part.value}{/if}
+      {/each}
+    </p>
+  </div>
+
+  <div class="meta-row">
+    <p
+      id={feedbackId}
+      class="feedback"
+      aria-live={revealed ? 'off' : 'polite'}
+      data-tone={feedbackTone}
     >
-      <p class="question">
-        {#each questionParts as part, index (index)}
-          {index > 0 ? ' ' : ''}{#if part.kind === 'note'}<strong
-              class="target-pill"
-            >
-              {part.value}
-            </strong>{:else if part.kind === 'emphasis'}<span class="emphasis">
-              {part.value}
-            </span>{:else}{part.value}{/if}
-        {/each}
-      </p>
-    </div>
+      {#if feedbackText}
+        {feedbackText}
+      {:else if prompt.mode === 'find-fret'}
+        {i18n.messages.prompt.findHint}
+      {:else}
+        {i18n.messages.prompt.nameHint}
+      {/if}
+    </p>
 
-    <div class="meta-row">
-      <p class="feedback" aria-live="polite" data-tone={feedbackTone}>
-        {#if feedbackText}
-          {feedbackText}
-        {:else if prompt.mode === 'find-fret'}
-          {i18n.messages.prompt.findHint}
-        {:else}
-          {i18n.messages.prompt.nameHint}
-        {/if}
-      </p>
-
-      <div class="stats" aria-label={i18n.messages.prompt.scoreLabel}>
-        <span class="stat-pill">
-          {i18n.messages.prompt.scoreRatio(
-            stats.firstTryCorrect,
-            stats.completed,
-          )}
+    <div class="stats" aria-label={i18n.messages.prompt.scoreLabel}>
+      <span class="stat-pill">
+        {i18n.messages.prompt.scoreRatio(
+          stats.firstTryCorrect,
+          stats.completed,
+        )}
+      </span>
+      {#if stats.streak >= 2}
+        <span class="stat-pill stat-streak">
+          {i18n.messages.prompt.streak(stats.streak)}
         </span>
-        {#if stats.streak >= 2}
-          <span class="stat-pill stat-streak">
-            {i18n.messages.prompt.streak(stats.streak)}
-          </span>
-        {/if}
-      </div>
+      {/if}
     </div>
   </div>
 
@@ -217,6 +222,7 @@
       <button
         type="button"
         class="action-btn next-btn"
+        aria-describedby={feedbackId}
         {@attach focusNext}
         onclick={onSkip}
       >
@@ -253,10 +259,11 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border-subtle);
     box-shadow: var(--shadow-card);
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
+    column-gap: var(--space-2);
+    row-gap: 0.25rem;
     transition: border-color 160ms ease;
 
     &[data-tone='correct'] {
@@ -269,15 +276,22 @@
 
     &[data-tone='revealed'] {
       border-color: oklch(from var(--color-accent) l c h / 55%);
+
+      & .prompt-actions {
+        grid-row: 1;
+      }
+
+      & .meta-row {
+        grid-column: 1 / -1;
+        align-items: flex-start;
+      }
     }
   }
 
-  .prompt-main {
+  .question-row {
+    grid-column: 1;
+    grid-row: 1;
     min-width: 0;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
   }
 
   .question {
@@ -311,6 +325,9 @@
   }
 
   .meta-row {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -371,6 +388,8 @@
   }
 
   .prompt-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
     display: flex;
     align-items: center;
     gap: 0.3rem;

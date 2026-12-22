@@ -305,7 +305,11 @@ describe('music/fretboard', () => {
     > = [
       [
         { stringNumber: 1, fret: 5 },
-        { stringNumber: 6, fret: 5 },
+        { stringNumber: 3, fret: 2 },
+      ],
+      [
+        { stringNumber: 1, fret: 7 },
+        { stringNumber: 3, fret: 4 },
       ],
       [
         { stringNumber: 2, fret: 5 },
@@ -333,10 +337,58 @@ describe('music/fretboard', () => {
         position: expectedAnchor,
         relation: 'octave',
       });
-      expect(getNoteAt(source.stringNumber, source.fret).pitchClass).toBe(
-        getNoteAt(expectedAnchor.stringNumber, expectedAnchor.fret).pitchClass,
+      const srcNote = getNoteAt(source.stringNumber, source.fret);
+      const ancNote = getNoteAt(
+        expectedAnchor.stringNumber,
+        expectedAnchor.fret,
       );
+      expect(ancNote.pitchClass).toBe(srcNote.pitchClass);
+      expect(Math.abs(ancNote.midi - srcNote.midi)).toBe(12);
     }
+
+    // Check invariants across all 78 positions (strings 1..6, frets 0..12).
+    for (const spec of STANDARD_TUNING) {
+      for (let fret = 0; fret <= 12; fret += 1) {
+        const source = { stringNumber: spec.stringNumber, fret };
+        const hint = findNearestAnchor(source);
+        expect(hint).not.toBeNull();
+        expect(hint!.position).not.toEqual(source);
+        expect(hint!.position.fret).toBeGreaterThanOrEqual(0);
+        expect(hint!.position.fret).toBeLessThanOrEqual(12);
+        const srcNote = getNoteAt(source.stringNumber, source.fret);
+        const ancNote = getNoteAt(
+          hint!.position.stringNumber,
+          hint!.position.fret,
+        );
+        if (hint!.relation === 'fret-landmark') {
+          expect(hint!.position.stringNumber).toBe(source.stringNumber);
+          expect(isNatural(ancNote.pitchClass)).toBe(true);
+        } else {
+          expect(ancNote.pitchClass).toBe(srcNote.pitchClass);
+          expect(Math.abs(ancNote.midi - srcNote.midi)).toBe(12);
+        }
+      }
+    }
+
+    // Optional bounds prefer in-range landmarks, falling back to full neck when none fit.
+    expect(
+      findNearestAnchor(
+        { stringNumber: 6, fret: 3 },
+        { minFret: 0, maxFret: 4 },
+      ),
+    ).toEqual({
+      position: { stringNumber: 6, fret: 0 },
+      relation: 'fret-landmark',
+    });
+    expect(
+      findNearestAnchor(
+        { stringNumber: 6, fret: 3 },
+        { minFret: 1, maxFret: 4 },
+      ),
+    ).toEqual({
+      position: { stringNumber: 6, fret: 5 },
+      relation: 'fret-landmark',
+    });
 
     // Out-of-range frets return null.
     expect(findNearestAnchor({ stringNumber: 6, fret: -1 })).toBeNull();

@@ -74,13 +74,35 @@ test.describe('es-MX browser locale', () => {
       page.getByRole('region', { name: 'Ejercicio de práctica' }),
     ).toContainText('Nombra la nota: Cuerda 6 · Traste 3');
 
-    const nameOverflow = await page.evaluate(() => ({
-      x:
-        document.documentElement.scrollWidth >
-        document.documentElement.clientWidth,
-      y: document.documentElement.scrollHeight > window.innerHeight,
-    }));
-    expect(nameOverflow).toEqual({ x: false, y: false });
+    await page.getByRole('button', { name: 'Mostrar respuesta' }).click();
+    await expect(
+      page.getByRole('region', { name: 'Ejercicio de práctica' }),
+    ).toContainText('cerca del traste 5 (A)');
+    await expect(page.getByRole('button', { name: 'Siguiente' })).toBeFocused();
+
+    const nameOverflow = await page.evaluate(() => {
+      const workspace = document.querySelector('.workspace')!;
+      const neck = document.querySelector('.neck')!;
+      const lastFret = document
+        .querySelector('button[data-pos="6:12"]')!
+        .getBoundingClientRect();
+      return {
+        x:
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+        y: document.documentElement.scrollHeight > window.innerHeight,
+        workspaceClipped: workspace.scrollHeight > workspace.clientHeight + 1,
+        neckClipped: neck.scrollHeight > neck.clientHeight + 1,
+        lastFretClipped: lastFret.bottom > window.innerHeight + 1,
+      };
+    });
+    expect(nameOverflow).toEqual({
+      x: false,
+      y: false,
+      workspaceClipped: false,
+      neckClipped: false,
+      lastFretClipped: false,
+    });
 
     await page.getByRole('button', { name: 'Ajustes' }).click();
     const dialog = page.getByRole('dialog', { name: 'Ajustes' });

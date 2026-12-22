@@ -120,7 +120,9 @@ export const enUS = {
     feedbackNameRevealed: (noteLabel, anchorHint) =>
       anchorHint ? `${noteLabel} · ${anchorHint}` : noteLabel,
     anchorFretHint: (noteLabel, fret) =>
-      `near ${formatFret(fret)} (${noteLabel})`,
+      fret === 0
+        ? `near open ${noteLabel}`
+        : `near ${formatFret(fret)} (${noteLabel})`,
     anchorOctaveHint: (stringNumber, fret) =>
       `octave of ${formatString(stringNumber)} · ${formatFret(fret)}`,
     scoreLabel: 'Session score',

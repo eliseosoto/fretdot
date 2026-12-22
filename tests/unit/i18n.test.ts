@@ -196,6 +196,8 @@ describe('i18n catalogs', () => {
     expect(enUS.readout.positionDetail(3, 0)).toBe('3rd string · Open');
     expect(enUS.readout.positionDetail(2, 1)).toBe('2nd string · Fret 1');
     expect(enUS.readout.positionDetail(1, 0)).toBe('1st string · Open');
+    expect(enUS.prompt.anchorFretHint('E', 0)).toBe('near open E');
+    expect(enUS.prompt.anchorFretHint('A', 5)).toBe('near Fret 5 (A)');
 
     expect(esMX.audio.engines['karplus-strong'].shortLabel).toBe('Cuerda');
     expect(esMX.audio.engines['clean-tone'].shortLabel).toBe('Tono');
@@ -203,6 +205,19 @@ describe('i18n catalogs', () => {
     expect(esMX.settings.stringButtonLabel(1)).toBe('Cuerda 1');
     expect(esMX.readout.positionDetail(6, 4)).toBe('Cuerda 6 · Traste 4');
     expect(esMX.readout.positionDetail(6, 4)).not.toContain('ª');
+    expect(esMX.prompt.anchorFretHint('E', 0)).toBe(
+      'cerca de la cuerda al aire (E)',
+    );
+    expect(esMX.prompt.anchorFretHint('A', 5)).toBe('cerca del traste 5 (A)');
+    expect(esMX.prompt.anchorOctaveHint(6, 12)).toBe(
+      'octava de la Cuerda 6 · Traste 12',
+    );
+    expect(esMX.prompt.anchorOctaveHint(6, 0)).toBe(
+      'octava de la Cuerda 6 · Al aire',
+    );
+    expect(esMX.learn.inspectorNeedsDirection('Nombrar')).toBe(
+      'Reforzar Nombrar',
+    );
 
     const esFind = esMX.prompt
       .findFretParts('Sol#', 6)

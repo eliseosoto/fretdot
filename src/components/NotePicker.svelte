@@ -137,4 +137,19 @@
       cursor: default;
     }
   }
+
+  @media (forced-colors: active) {
+    .note-key[data-state='revealed'],
+    .note-key[data-state='correct'] {
+      border: 2px solid Highlight;
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+      color: ButtonText;
+      opacity: 1;
+    }
+
+    .note-key[data-state='wrong'] {
+      border-style: dashed;
+    }
+  }
 </style>

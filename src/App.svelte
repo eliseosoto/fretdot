@@ -318,21 +318,30 @@
               drillAnchorPosition.stringNumber,
               drillAnchorPosition.fret,
             );
+            const anchorLabel = formatPitchClass(
+              anchorNote.pitchClass,
+              notation,
+              'sharp',
+            );
             list.push({
               position: drillAnchorPosition,
-              label: formatPitchClass(anchorNote.pitchClass, notation, 'sharp'),
+              label: anchorLabel,
               tone: 'preview',
+              ariaLabel: `${anchorLabel}, ${i18n.messages.learn.lessonRoles.anchor}`,
+              pressed: false,
             });
           }
         }
+        const targetLabel = formatPitchClass(
+          currentPrompt.note.pitchClass,
+          notation,
+          currentPrompt.accidental,
+        );
         list.push({
           position: currentPrompt.position,
-          label: formatPitchClass(
-            currentPrompt.note.pitchClass,
-            notation,
-            currentPrompt.accidental,
-          ),
+          label: targetLabel,
           tone: 'accent',
+          ariaLabel: targetLabel,
         });
       } else if (drillCorrectPosition) {
         list.push({
@@ -373,20 +382,29 @@
           drillAnchorPosition.stringNumber,
           drillAnchorPosition.fret,
         );
+        const anchorLabel = formatPitchClass(
+          anchorNote.pitchClass,
+          notation,
+          'sharp',
+        );
         list.push({
           position: drillAnchorPosition,
-          label: formatPitchClass(anchorNote.pitchClass, notation, 'sharp'),
+          label: anchorLabel,
           tone: 'preview',
+          ariaLabel: `${anchorLabel}, ${i18n.messages.learn.lessonRoles.anchor}`,
+          pressed: false,
         });
       }
+      const targetLabel = formatPitchClass(
+        currentPrompt.note.pitchClass,
+        notation,
+        currentPrompt.accidental,
+      );
       list.push({
         position: currentPrompt.position,
-        label: formatPitchClass(
-          currentPrompt.note.pitchClass,
-          notation,
-          currentPrompt.accidental,
-        ),
+        label: targetLabel,
         tone: 'accent',
+        ariaLabel: targetLabel,
       });
       return list;
     }
@@ -495,21 +513,30 @@
               guidedAnchorPosition.stringNumber,
               guidedAnchorPosition.fret,
             );
+            const anchorLabel = formatPitchClass(
+              anchorNote.pitchClass,
+              notation,
+              'sharp',
+            );
             list.push({
               position: guidedAnchorPosition,
-              label: formatPitchClass(anchorNote.pitchClass, notation, 'sharp'),
+              label: anchorLabel,
               tone: 'preview',
+              ariaLabel: `${anchorLabel}, ${i18n.messages.learn.lessonRoles.anchor}`,
+              pressed: false,
             });
           }
         }
+        const targetLabel = formatPitchClass(
+          guidedActivePrompt.note.pitchClass,
+          notation,
+          guidedActivePrompt.accidental,
+        );
         list.push({
           position: guidedActivePrompt.position,
-          label: formatPitchClass(
-            guidedActivePrompt.note.pitchClass,
-            notation,
-            guidedActivePrompt.accidental,
-          ),
+          label: targetLabel,
           tone: 'accent',
+          ariaLabel: targetLabel,
         });
       } else if (guidedDrillCorrectPosition) {
         list.push({
@@ -550,20 +577,29 @@
           guidedAnchorPosition.stringNumber,
           guidedAnchorPosition.fret,
         );
+        const anchorLabel = formatPitchClass(
+          anchorNote.pitchClass,
+          notation,
+          'sharp',
+        );
         list.push({
           position: guidedAnchorPosition,
-          label: formatPitchClass(anchorNote.pitchClass, notation, 'sharp'),
+          label: anchorLabel,
           tone: 'preview',
+          ariaLabel: `${anchorLabel}, ${i18n.messages.learn.lessonRoles.anchor}`,
+          pressed: false,
         });
       }
+      const targetLabel = formatPitchClass(
+        guidedActivePrompt.note.pitchClass,
+        notation,
+        guidedActivePrompt.accidental,
+      );
       list.push({
         position: guidedActivePrompt.position,
-        label: formatPitchClass(
-          guidedActivePrompt.note.pitchClass,
-          notation,
-          guidedActivePrompt.accidental,
-        ),
+        label: targetLabel,
         tone: 'accent',
+        ariaLabel: targetLabel,
       });
       return list;
     }
@@ -847,12 +883,12 @@
   function handleCloseSettings(): void {
     settingsOpen = false;
     if (activeTab === 'free-play' && mode !== 'explore' && currentPrompt) {
-      if (promptSolved || promptRevealed) {
+      if (promptSolved) {
         startPrompt(mode, {
           previousKey: currentPrompt.key,
           playOnStart: mode === 'name-note',
         });
-      } else {
+      } else if (!promptRevealed) {
         promptStartedMs = performance.now();
       }
     } else if (
@@ -861,9 +897,9 @@
       guidedSession &&
       !guidedSession.blockTransitionPending
     ) {
-      if (guidedPromptSolved || guidedPromptRevealed) {
+      if (guidedPromptSolved) {
         advanceGuidedSession();
-      } else {
+      } else if (!guidedPromptRevealed) {
         guidedPromptStartedMs = performance.now();
       }
     }
@@ -931,7 +967,10 @@
       targetPitchClass: currentPrompt.note.pitchClass,
       correct: result.correct,
       firstAttempt: isFirst,
-      accidental: currentPrompt.accidental,
+      accidental:
+        drillConfig.accidentals === 'all'
+          ? currentPrompt.accidental
+          : undefined,
       responseMs: Math.max(0, Math.round(performance.now() - promptStartedMs)),
       timestampMs: Date.now(),
       tappedPosition: position,
@@ -1027,7 +1066,10 @@
           correct: false,
           firstAttempt: true,
           revealed: true,
-          accidental: currentPrompt.accidental,
+          accidental:
+            drillConfig.accidentals === 'all'
+              ? currentPrompt.accidental
+              : undefined,
           responseMs,
           timestampMs,
           tappedPosition: currentPrompt.position,
@@ -1047,7 +1089,10 @@
         });
       }
     }
-    const anchor = findNearestAnchor(currentPrompt.position);
+    const anchor = findNearestAnchor(currentPrompt.position, {
+      minFret: drillConfig.minFret,
+      maxFret: drillConfig.maxFret,
+    });
     promptRevealed = true;
     drillAnchorPosition = anchor?.position ?? null;
     stats = updateSessionStats(stats, false);
@@ -1101,7 +1146,10 @@
         targetPitchClass: guidedActivePrompt.note.pitchClass,
         correct: result.correct,
         firstAttempt: isFirst,
-        accidental: guidedActivePrompt.accidental,
+        accidental:
+          guidedSession.accidentalFilter === 'all'
+            ? guidedActivePrompt.accidental
+            : undefined,
         responseMs: Math.max(
           0,
           Math.round(performance.now() - guidedPromptStartedMs),
@@ -1424,21 +1472,21 @@
         guidedSession &&
         !guidedSession.blockTransitionPending
       ) {
-        if (guidedPromptSolved || guidedPromptRevealed) {
+        if (guidedPromptSolved) {
           advanceGuidedSession();
-        } else {
+        } else if (!guidedPromptRevealed) {
           guidedPromptStartedMs = performance.now();
         }
       }
       return;
     }
     if (mode !== 'explore' && currentPrompt) {
-      if (promptSolved || promptRevealed) {
+      if (promptSolved) {
         startPrompt(mode, {
           previousKey: currentPrompt.key,
           playOnStart: mode === 'name-note',
         });
-      } else {
+      } else if (!promptRevealed) {
         promptStartedMs = performance.now();
       }
     }
@@ -2286,7 +2334,7 @@
     }
   }
 
-  @media (max-height: 43rem) {
+  @media (max-height: 43rem), (max-width: 51.999rem) and (max-height: 48rem) {
     .workspace {
       height: auto;
       max-height: none;

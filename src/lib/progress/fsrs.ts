@@ -199,14 +199,20 @@ export function updateCardProgress(
       0,
       (safeTimestampMs - existing.lastReviewMs) / MS_PER_DAY,
     );
-    difficulty = nextDifficulty(existing.difficulty, rating);
-    if (elapsedDays < SAME_DAY_THRESHOLD_DAYS) {
-      if (rating > 1 && existing.recentOutcomes.at(-1) === false) {
-        stabilityDays = existing.stabilityDays;
-      } else {
-        stabilityDays = nextSameDayStability(existing.stabilityDays, rating);
-      }
+    const lapsedSameDay =
+      rating > 1 &&
+      (existing.lastLapseMs !== undefined
+        ? Math.max(0, (safeTimestampMs - existing.lastLapseMs) / MS_PER_DAY) <
+          SAME_DAY_THRESHOLD_DAYS
+        : existing.recentOutcomes.at(-1) === false);
+    if (elapsedDays < SAME_DAY_THRESHOLD_DAYS && lapsedSameDay) {
+      stabilityDays = existing.stabilityDays;
+      difficulty = existing.difficulty;
+    } else if (elapsedDays < SAME_DAY_THRESHOLD_DAYS) {
+      difficulty = nextDifficulty(existing.difficulty, rating);
+      stabilityDays = nextSameDayStability(existing.stabilityDays, rating);
     } else {
+      difficulty = nextDifficulty(existing.difficulty, rating);
       const retrievability = computeRetrievability(
         elapsedDays,
         existing.stabilityDays,
@@ -257,6 +263,8 @@ export function updateCardProgress(
     }
   }
 
+  const lastLapseMs = rating === 1 ? safeTimestampMs : existing?.lastLapseMs;
+
   const card: CardProgress = {
     key,
     mode,
@@ -267,6 +275,7 @@ export function updateCardProgress(
     stabilityDays,
     difficulty,
     lastReviewMs: safeTimestampMs,
+    ...(lastLapseMs !== undefined ? { lastLapseMs } : {}),
     reps,
     lapses,
     ewmaResponseMs,

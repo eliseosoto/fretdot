@@ -312,7 +312,10 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
     const ch2 = getChapterById('string-6-naturals')!;
     const ch3 = getChapterById('string-5-naturals')!;
 
-    // Make Ch 1 familiar -> syncStickyUnlocks records Ch 2 as unlocked.
+    const empty = createEmptyProgressState();
+    expect(syncStickyUnlocks(empty, 1_000)).toBe(empty);
+
+    // Make Ch 1 familiar -> syncStickyUnlocks records only Ch 2 (never Ch 1).
     const familiarCards: CardProgress[] = ch1.positions.map((pos) =>
       makeCard('find-fret', pos, {
         reps: 2,
@@ -322,7 +325,8 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
       }),
     );
     const unlocked = syncStickyUnlocks(withCards(familiarCards), 1_000);
-    expect(unlocked.unlockedChapterIds).toContain(ch2.id);
+    expect(unlocked.unlockedChapterIds).toEqual([ch2.id]);
+    expect(syncStickyUnlocks(unlocked, 2_000)).toBe(unlocked);
 
     // Lapse enough Ch 1 positions to drop Ch 1 below 80%.
     let lapsed = unlocked;
@@ -364,7 +368,27 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
     expect(getChapterProgress(withCh2, ch3, 3_000).unlocked).toBe(true);
   });
 
-  it('detects directional imbalance and boosts imbalanced cells in getWeakPositions', () => {
+  it('detects directional imbalance boundaries and applies boost only in combined filter', () => {
+    // Exact 2-tier gap boundaries trigger; 1-tier gaps return null.
+    expect(
+      getLaggingDirection({ findTier: 'familiar', nameTier: 'unseen' }),
+    ).toBe('name-note');
+    expect(
+      getLaggingDirection({ findTier: 'fluent', nameTier: 'learning' }),
+    ).toBe('name-note');
+    expect(
+      getLaggingDirection({ findTier: 'learning', nameTier: 'fluent' }),
+    ).toBe('find-fret');
+    expect(
+      getLaggingDirection({ findTier: 'unseen', nameTier: 'familiar' }),
+    ).toBe('find-fret');
+    expect(
+      getLaggingDirection({ findTier: 'learning', nameTier: 'unseen' }),
+    ).toBeNull();
+    expect(
+      getLaggingDirection({ findTier: 'familiar', nameTier: 'learning' }),
+    ).toBeNull();
+
     const imbalancedPos = { stringNumber: 6 as const, fret: 3 };
     const balancedPos = { stringNumber: 5 as const, fret: 3 };
     const state = withCards([
@@ -395,11 +419,20 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
     expect(getLaggingDirection(imbalancedCell)).toBe('name-note');
     expect(getLaggingDirection(balancedCell)).toBeNull();
 
-    // Imbalanced cell outranks the slower balanced fluent cell via the +15 bonus.
-    const weak = getWeakPositions(state, { nowMs: 0, limit: 2 });
-    expect(weak.map((cell) => cell.position)).toEqual([
+    // Imbalanced cell outranks the slower balanced fluent cell via the +15 combined bonus.
+    const weakCombined = getWeakPositions(state, { nowMs: 0, limit: 2 });
+    expect(weakCombined.map((cell) => cell.position)).toEqual([
       imbalancedPos,
       balancedPos,
     ]);
+
+    // In find-fret filter (no combined bonus), imbalancedPos is mastered and not due,
+    // so only balancedPos (fluent) appears as weak.
+    const weakFind = getWeakPositions(state, {
+      filter: 'find-fret',
+      nowMs: 0,
+      limit: 2,
+    });
+    expect(weakFind.map((cell) => cell.position)).toEqual([balancedPos]);
   });
 });

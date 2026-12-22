@@ -173,6 +173,16 @@ function normalizeCard(raw: unknown): CardProgress | null {
     }
   }
 
+  const clampedLapses = Math.min(rawLapses, rawReps);
+  const rawLastLapseMs = ownProperty(raw, 'lastLapseMs');
+  const lastLapseMs =
+    clampedLapses > 0 &&
+    typeof rawLastLapseMs === 'number' &&
+    Number.isFinite(rawLastLapseMs) &&
+    rawLastLapseMs >= 0
+      ? rawLastLapseMs
+      : undefined;
+
   return {
     key,
     mode,
@@ -188,8 +198,9 @@ function normalizeCard(raw: unknown): CardProgress | null {
       MAX_STORED_DIFFICULTY,
     ),
     lastReviewMs: rawLastReviewMs,
+    ...(lastLapseMs !== undefined ? { lastLapseMs } : {}),
     reps: rawReps,
-    lapses: Math.min(rawLapses, rawReps),
+    lapses: clampedLapses,
     ewmaResponseMs,
     recentOutcomes,
     ...(accidentalExposure ? { accidentalExposure } : {}),

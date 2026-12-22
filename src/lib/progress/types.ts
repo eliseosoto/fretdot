@@ -45,6 +45,7 @@ export interface CardProgress {
   readonly stabilityDays: number;
   readonly difficulty: number;
   readonly lastReviewMs: number;
+  readonly lastLapseMs?: number;
   readonly reps: number;
   readonly lapses: number;
   readonly ewmaResponseMs: number | null;
@@ -158,6 +159,7 @@ export interface SessionAttemptRecord {
   readonly correct: boolean;
   readonly responseMs: number;
   readonly inputSource: AttemptInputSource;
+  readonly revealed?: boolean;
 }
 
 export interface GuidedSessionState {

@@ -990,7 +990,7 @@ describe('App', () => {
     expect(nameCards.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('reveals Free Play answer with honest lapse, anchor hint, and Next focus', async () => {
+  it('reveals Free Play answer with honest lapse, anchor a11y, aria-describedby, and preserves reveal across Settings and tab switches', async () => {
     const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
     try {
       render(App);
@@ -1010,21 +1010,86 @@ describe('App', () => {
       const stored = JSON.parse(
         window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
       );
-      const findCards = Object.values(stored.cards ?? {}) as Array<{
-        lapses: number;
-        recentOutcomes: boolean[];
-      }>;
-      expect(findCards.length).toBeGreaterThanOrEqual(1);
-      expect(findCards.some((card) => card.lapses === 1)).toBe(true);
+      expect(stored.cards['find-fret:6:3']?.reps).toBe(1);
+      expect(stored.cards['find-fret:6:3']?.lapses).toBe(1);
+      expect(stored.cards['find-fret:6:3']?.recentOutcomes).toEqual([false]);
 
+      // Revealed anchor marker exposes its role label and pressed=false.
+      const anchorBtn = screen.getByRole('button', {
+        name: 'String 6, fret 5, A, Anchor',
+      });
+      expect(anchorBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(
+        screen.getByRole('button', { name: 'String 6, fret 3, G' }),
+      ).toBeInTheDocument();
+
+      // Next button links to feedback via aria-describedby while feedback stops live announcements.
       const nextBtn = screen.getByRole('button', { name: 'Next' });
       expect(nextBtn).toHaveFocus();
-      await fireEvent.click(nextBtn);
-      expect(promptRegion).not.toHaveAttribute('data-tone', 'revealed');
-      expect(promptRegion.querySelector('.question-row')).toHaveFocus();
+      const descId = nextBtn.getAttribute('aria-describedby');
+      expect(descId).toBeTruthy();
+      const feedbackEl = document.getElementById(descId!)!;
+      expect(feedbackEl).toHaveAttribute('aria-live', 'off');
+      expect(feedbackEl).toHaveTextContent('G · Fret 3 · near Fret 5 (A)');
+
+      // Tapping frets after reveal does not alter score or progress.
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3, G' }),
+      );
+      expect(promptRegion).toHaveTextContent('0/1');
+
+      // Opening/closing Settings or switching tabs preserves the revealed prompt.
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+      expect(promptRegion).toHaveAttribute('data-tone', 'revealed');
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Free Play' }));
+      const restoredPromptRegion = screen.getByRole('region', {
+        name: 'Practice prompt',
+      });
+      expect(restoredPromptRegion).toHaveAttribute('data-tone', 'revealed');
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      expect(restoredPromptRegion).not.toHaveAttribute('data-tone', 'revealed');
+      expect(restoredPromptRegion.querySelector('.question-row')).toHaveFocus();
       expect(
         screen.getByRole('button', { name: 'Reveal answer' }),
       ).toBeInTheDocument();
+    } finally {
+      randSpy.mockRestore();
+    }
+  });
+
+  it('handles Free Play wrong-then-reveal without double-lapse, suppresses colliding anchor, and reveals Name mode', async () => {
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      render(App);
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      const promptRegion = screen.getByRole('region', {
+        name: 'Practice prompt',
+      });
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 5' }),
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reveal answer' }),
+      );
+      const afterWrongReveal = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(afterWrongReveal.cards['find-fret:6:3']?.lapses).toBe(1);
+      expect(afterWrongReveal.cards['find-fret:6:3']?.reps).toBe(1);
+      expect(promptRegion).toHaveTextContent('0/1');
+      expect(
+        screen.queryByRole('button', { name: 'String 6, fret 5, A, Anchor' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen
+          .getByRole('button', { name: 'String 6, fret 5' })
+          .querySelector('.marker'),
+      ).toHaveAttribute('data-tone', 'wrong');
 
       // Name mode reveal highlights the target pitch class in NotePicker.
       await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
@@ -1037,12 +1102,17 @@ describe('App', () => {
         .querySelectorAll('button[data-state="revealed"]');
       expect(revealedKeys).toHaveLength(1);
       expect(revealedKeys[0]).toBeDisabled();
+      expect(
+        JSON.parse(window.localStorage.getItem('fretdot:progress:v1') ?? '{}')
+          .cards['name-note:6:3']?.lapses,
+      ).toBe(1);
     } finally {
       randSpy.mockRestore();
     }
   });
 
-  it('reveals Guided Session answer, logs one lapse, shows anchor hint, and advances on Next', async () => {
+  it('reveals Guided Session answer, handles wrong-then-reveal without double-lapse, and finishes Test-Out on final reveal + End', async () => {
+    vi.useFakeTimers();
     const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
     try {
       render(App);
@@ -1056,6 +1126,10 @@ describe('App', () => {
       );
       const total = Number(/^0\/(\d+)$/.exec(sessionPill())?.[1]);
 
+      // Wrong tap -> Reveal logs exactly 1 lapse (mirrored 6:0 & 6:12) and single 0/1 score.
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 1' }),
+      );
       await fireEvent.click(
         screen.getByRole('button', { name: 'Reveal answer' }),
       );
@@ -1072,23 +1146,170 @@ describe('App', () => {
       const stored = JSON.parse(
         window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
       );
-      const findCards = Object.values(stored.cards ?? {}) as Array<{
-        lapses: number;
-      }>;
-      expect(findCards.some((card) => card.lapses === 1)).toBe(true);
+      expect(stored.cards['find-fret:6:0']?.lapses).toBe(1);
+      expect(stored.cards['find-fret:6:12']?.lapses).toBe(1);
+      expect(stored.cards['find-fret:6:0']?.reps).toBe(1);
+
+      // Opening/closing Settings preserves the revealed guided prompt.
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+      expect(promptRegion).toHaveAttribute('data-tone', 'revealed');
+      expect(sessionPill()).toBe(`0/${total}`);
 
       const nextBtn = screen.getByRole('button', { name: 'Next' });
-      expect(nextBtn).toHaveFocus();
       await fireEvent.click(nextBtn);
       expect(sessionPill()).toBe(`1/${total}`);
       expect(promptRegion).not.toHaveAttribute('data-tone', 'revealed');
       expect(promptRegion.querySelector('.question-row')).toHaveFocus();
+
+      // Test-Out: 9 correct + reveal on prompt 10 + End finishes and passes (9/10 = 90%).
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'End guided session' }),
+      );
+      await fireEvent.click(
+        chapterCards()[1]!.querySelector('.testout-btn') as HTMLButtonElement,
+      );
+      for (let i = 0; i < 5; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+      await fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      for (let i = 0; i < 4; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reveal answer' }),
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'End guided session' }),
+      );
+
+      expect(
+        screen.getByRole('heading', { name: 'Chapter unlocked!' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('9/10')).toBeInTheDocument();
+      const afterTestOut = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(afterTestOut.testedOutChapterIds).toContain('string-6-naturals');
+      expect(afterTestOut.unlockedChapterIds).toContain('string-5-naturals');
+    } finally {
+      randSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('backfills sticky unlocks on boot for legacy v1 progress and does not write on empty boot', async () => {
+    const emptyRender = render(App);
+    expect(window.localStorage.getItem('fretdot:progress:v1')).toBeNull();
+    emptyRender.unmount();
+
+    const { getChapterById } = await import('$lib/progress');
+    const ch1 = getChapterById('open-landmarks')!;
+    const legacyCards: Record<string, unknown> = {};
+    for (const pos of ch1.positions) {
+      const key = `find-fret:${pos.stringNumber}:${pos.fret}`;
+      legacyCards[key] = {
+        key,
+        mode: 'find-fret',
+        position: pos,
+        stabilityDays: 5,
+        difficulty: 5,
+        lastReviewMs: Date.now(),
+        reps: 2,
+        lapses: 0,
+        ewmaResponseMs: 3_500,
+        recentOutcomes: [true, true],
+      };
+    }
+    window.localStorage.setItem(
+      'fretdot:progress:v1',
+      JSON.stringify({
+        version: 1,
+        cards: legacyCards,
+        testedOutChapterIds: [],
+        seenLessonChapterIds: [],
+        totalSessionsCompleted: 0,
+        updatedAtMs: Date.now(),
+      }),
+    );
+
+    render(App);
+    const backfilled = JSON.parse(
+      window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+    );
+    expect(backfilled.unlockedChapterIds).toEqual(['string-6-naturals']);
+  });
+
+  it('scopes Free Play accidentalExposure to All filter and flips spelling when balanced', async () => {
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.1);
+    try {
+      render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      for (const s of ['5', '4', '3', '2', '1']) {
+        await fireEvent.click(
+          screen.getByRole('button', { name: `String ${s}` }),
+        );
+      }
+      await fireEvent.change(screen.getByLabelText('From fret'), {
+        target: { value: '4' },
+      });
+      await fireEvent.change(screen.getByLabelText('To fret'), {
+        target: { value: '4' },
+      });
+      await fireEvent.click(screen.getByRole('button', { name: 'Sharp #' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reveal answer' }),
+      );
+      const sharpOnlyStored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(
+        sharpOnlyStored.cards['find-fret:6:4']?.accidentalExposure,
+      ).toBeUndefined();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await fireEvent.click(
+        within(
+          screen.getByRole('group', { name: 'Accidentals filter' }),
+        ).getByRole('button', { name: 'All' }),
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+      expect(
+        screen.getByRole('region', { name: 'Practice prompt' }),
+      ).toHaveTextContent('G#');
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reveal answer' }),
+      );
+      const allStored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(allStored.cards['find-fret:6:4']?.accidentalExposure).toEqual({
+        sharp: 1,
+        flat: 0,
+      });
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      expect(
+        screen.getByRole('region', { name: 'Practice prompt' }),
+      ).toHaveTextContent('A♭');
     } finally {
       randSpy.mockRestore();
     }
   });
 
-  it('shows Needs Name pill in HeatmapInspector when Find is Familiar+ and Name is Unseen', async () => {
+  it('shows Needs Name / Needs Find pills at exact Familiar boundary only in Combined filter', async () => {
     window.localStorage.setItem(
       'fretdot:progress:v1',
       JSON.stringify({
@@ -1098,13 +1319,37 @@ describe('App', () => {
             key: 'find-fret:6:3',
             mode: 'find-fret',
             position: { stringNumber: 6, fret: 3 },
-            stabilityDays: 10,
+            stabilityDays: 1,
             difficulty: 5,
             lastReviewMs: Date.now(),
-            reps: 4,
+            reps: 2,
             lapses: 0,
-            ewmaResponseMs: 1_500,
-            recentOutcomes: [true, true, true, true],
+            ewmaResponseMs: 4_000,
+            recentOutcomes: [true, true],
+          },
+          'name-note:6:5': {
+            key: 'name-note:6:5',
+            mode: 'name-note',
+            position: { stringNumber: 6, fret: 5 },
+            stabilityDays: 1,
+            difficulty: 5,
+            lastReviewMs: Date.now(),
+            reps: 2,
+            lapses: 0,
+            ewmaResponseMs: 4_000,
+            recentOutcomes: [true, true],
+          },
+          'find-fret:6:1': {
+            key: 'find-fret:6:1',
+            mode: 'find-fret',
+            position: { stringNumber: 6, fret: 1 },
+            stabilityDays: 1,
+            difficulty: 5,
+            lastReviewMs: Date.now(),
+            reps: 1,
+            lapses: 0,
+            ewmaResponseMs: 2_000,
+            recentOutcomes: [true],
           },
         },
         testedOutChapterIds: [],
@@ -1117,9 +1362,49 @@ describe('App', () => {
 
     render(App);
     await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+
     await fireEvent.click(
-      screen.getByRole('button', { name: /String 6, fret 3/ }),
+      screen.getByRole('button', { name: /String 6, fret 3,/ }),
     );
     expect(screen.getByText('Needs Name')).toBeInTheDocument();
+    const inspector = screen.getByRole('region', {
+      name: 'Fret mastery details',
+    });
+    expect(inspector.querySelectorAll('.metric')[0]).toHaveAttribute(
+      'data-lagging',
+      'false',
+    );
+    expect(inspector.querySelectorAll('.metric')[1]).toHaveAttribute(
+      'data-lagging',
+      'true',
+    );
+
+    // Hidden when switching to single-mode Name filter.
+    await fireEvent.click(
+      within(
+        screen.getByRole('group', { name: 'Heatmap skill filter' }),
+      ).getByRole('button', { name: 'Name' }),
+    );
+    expect(screen.queryByText('Needs Name')).not.toBeInTheDocument();
+
+    await fireEvent.click(
+      within(
+        screen.getByRole('group', { name: 'Heatmap skill filter' }),
+      ).getByRole('button', { name: 'Combined' }),
+    );
+    await fireEvent.click(
+      screen.getByRole('button', { name: /String 6, fret 5,/ }),
+    );
+    expect(screen.getByText('Needs Find')).toBeInTheDocument();
+    expect(inspector.querySelectorAll('.metric')[0]).toHaveAttribute(
+      'data-lagging',
+      'true',
+    );
+
+    // 1-tier gap (learning vs unseen) shows no imbalance pill.
+    await fireEvent.click(
+      screen.getByRole('button', { name: /String 6, fret 1,/ }),
+    );
+    expect(inspector.querySelector('.imbalance-pill')).not.toBeInTheDocument();
   });
 });
