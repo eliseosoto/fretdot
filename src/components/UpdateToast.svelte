@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { i18n } from '../state/i18n.svelte';
   import { applyUpdate, dismissUpdate, pwaState } from '../state/pwa.svelte';
@@ -10,6 +11,24 @@
   let { modalOpen = false }: Props = $props();
 
   const visible = $derived(pwaState.needRefresh && !modalOpen);
+
+  let announced = false;
+  let toastEl: HTMLDivElement | null = null;
+  let previousFocus: HTMLElement | null = null;
+
+  const syncAnnouncement: Attachment<HTMLDivElement> = (el) => {
+    const needRefresh = pwaState.needRefresh;
+    const isVisible = visible;
+    if (!needRefresh) {
+      announced = false;
+      el.textContent = '';
+      return;
+    }
+    if (isVisible && !announced) {
+      announced = true;
+      el.textContent = untrack(() => i18n.messages.updateToast.message);
+    }
+  };
 
   const syncPopover: Attachment<HTMLDivElement> = (el) => {
     const isVisible = visible;
@@ -29,7 +48,15 @@
   };
 
   const cleanupPopover: Attachment<HTMLDivElement> = (el) => {
+    toastEl = el;
+    el.addEventListener('focusin', handleToastFocusIn);
+    el.addEventListener('keydown', handleToastKeydown);
     return () => {
+      el.removeEventListener('focusin', handleToastFocusIn);
+      el.removeEventListener('keydown', handleToastKeydown);
+      if (toastEl === el) {
+        toastEl = null;
+      }
       try {
         if (
           typeof el.matches === 'function' &&
@@ -43,14 +70,70 @@
       }
     };
   };
+
+  function handleToastFocusIn(event: FocusEvent): void {
+    if (
+      event.relatedTarget instanceof HTMLElement &&
+      !(toastEl && toastEl.contains(event.relatedTarget))
+    ) {
+      previousFocus = event.relatedTarget;
+    }
+  }
+
+  function handleDismiss(): void {
+    const doc = globalThis.document;
+    const focusInsideToast = Boolean(
+      toastEl && doc?.activeElement && toastEl.contains(doc.activeElement),
+    );
+    const restoreTarget = previousFocus;
+    previousFocus = null;
+    dismissUpdate();
+    if (!focusInsideToast) {
+      return;
+    }
+    if (
+      restoreTarget &&
+      restoreTarget.isConnected &&
+      !(toastEl && toastEl.contains(restoreTarget))
+    ) {
+      restoreTarget.focus();
+      return;
+    }
+    const fallback = doc?.querySelector<HTMLElement>(
+      'main button:not(:disabled), h1',
+    );
+    if (fallback) {
+      if (fallback.tagName === 'H1' && fallback.tabIndex < 0) {
+        fallback.tabIndex = -1;
+      }
+      fallback.focus();
+    }
+  }
+
+  function handleToastKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && visible) {
+      event.preventDefault();
+      handleDismiss();
+    }
+  }
 </script>
+
+<div
+  {@attach syncAnnouncement}
+  class="sr-only"
+  role="status"
+  aria-live="polite"
+  aria-atomic="true"
+  data-update-status
+></div>
 
 <div
   {@attach syncPopover}
   {@attach cleanupPopover}
   popover="manual"
   class="toast"
-  role="status"
+  role="region"
+  aria-label={i18n.messages.updateToast.regionLabel}
   inert={!visible}
   data-open={visible}
 >
@@ -59,7 +142,7 @@
     <button type="button" class="btn-primary" onclick={applyUpdate}>
       {i18n.messages.updateToast.reload}
     </button>
-    <button type="button" class="btn-ghost" onclick={dismissUpdate}>
+    <button type="button" class="btn-ghost" onclick={handleDismiss}>
       {i18n.messages.updateToast.dismiss}
     </button>
   </div>

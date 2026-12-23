@@ -872,7 +872,11 @@ test('shows Needs Name imbalance pill on HeatmapInspector and keeps Guided Name 
     await page.getByRole('button', { name: 'Heatmap' }).click();
   }
   await page.getByRole('button', { name: /String 6, fret 5/ }).click();
-  await expect(page.getByText('Needs Name')).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: 'Fret mastery details' })
+      .getByText('Needs Name'),
+  ).toBeVisible();
 
   if (testInfo.project.name === 'mobile-portrait') {
     await page.getByRole('button', { name: 'Path' }).click();

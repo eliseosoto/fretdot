@@ -460,8 +460,17 @@
             </button>
           {/each}
         </div>
+        <div
+          class="sr-only"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-range-notice-status
+        >
+          {rangeNoticeActive ? i18n.messages.settings.noNaturalNotesNotice : ''}
+        </div>
         {#if rangeNoticeActive}
-          <p class="notice" role="status">
+          <p class="notice">
             {i18n.messages.settings.noNaturalNotesNotice}
           </p>
         {/if}

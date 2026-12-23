@@ -305,6 +305,7 @@ export const enUS = {
       speed: 'Speed',
     },
     clearChapterFilterLabel: 'Show all frets on heatmap',
+    inspectorScopeCleared: 'Showing all frets on heatmap',
     legendLabel: 'Mastery legend',
     tierLabels: {
       unseen: 'Unseen',
@@ -547,6 +548,7 @@ export const enUS = {
     resetDefaults: 'Reset defaults',
   },
   updateToast: {
+    regionLabel: 'App update',
     message: 'New version available',
     reload: 'Reload',
     dismiss: 'Dismiss',

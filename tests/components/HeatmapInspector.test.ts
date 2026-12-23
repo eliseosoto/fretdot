@@ -49,8 +49,68 @@ describe('HeatmapInspector', () => {
       screen.getByRole('button', { name: 'Show all frets on heatmap' }),
     );
     expect(onClearChapterScope).toHaveBeenCalledOnce();
+    expect(
+      within(group).getByRole('button', { name: 'Combined' }),
+    ).toHaveFocus();
 
+    const details = screen.getByRole('region', {
+      name: 'Fret mastery details',
+    });
+    expect(details).not.toHaveAttribute('aria-live');
+    const liveStatus = document.querySelector('[data-inspector-status]');
+    expect(liveStatus).toHaveAttribute('aria-live', 'polite');
+    expect(liveStatus).toHaveAttribute('aria-atomic', 'true');
+    expect(liveStatus).toHaveTextContent('Showing all frets on heatmap');
     expect(screen.getByText('Tap any fret on the map')).toBeInTheDocument();
+  });
+
+  it('stays silent on initial mount (even with a pre-selected cell) and announces labeled updates without dashes', async () => {
+    const { container, rerender } = render(HeatmapInspector, {
+      filter: 'combined',
+      selectedCell: makeCell(),
+      notation: 'english',
+      scopedChapterTitle: null,
+      onChangeFilter: vi.fn(),
+      onClearChapterScope: vi.fn(),
+    });
+
+    const liveStatus = container.querySelector('[data-inspector-status]');
+    expect(liveStatus).toHaveTextContent('');
+
+    // Selecting an unseen cell omits raw em-dashes and speaks labeled tiers.
+    await rerender({
+      selectedCell: makeCell({
+        position: { stringNumber: 5, fret: 2 },
+        tier: 'unseen',
+        findTier: 'unseen',
+        nameTier: 'unseen',
+        accuracy: null,
+        ewmaResponseMs: null,
+        reps: 0,
+      }),
+    });
+    expect(liveStatus).toHaveTextContent('B');
+    expect(liveStatus).toHaveTextContent('5th string · Fret 2');
+    expect(liveStatus).toHaveTextContent('Find: Unseen');
+    expect(liveStatus).toHaveTextContent('Name: Unseen');
+    expect(liveStatus?.textContent).not.toContain('—');
+
+    // Switching to Speed announces human-readable speed band label.
+    await rerender({ filter: 'speed' });
+    expect(liveStatus).toHaveTextContent('No timing yet');
+
+    await rerender({
+      selectedCell: makeCell({ ewmaResponseMs: 1_100 }),
+    });
+    expect(liveStatus).toHaveTextContent('Crisp');
+    expect(liveStatus).toHaveTextContent('1.1 s');
+    expect(liveStatus?.textContent).not.toContain('< 1.3 s');
+
+    // Clearing selection clears the live region silently; filter switches with null selection stay empty.
+    await rerender({ selectedCell: null });
+    expect(liveStatus).toHaveTextContent('');
+    await rerender({ filter: 'find-fret' });
+    expect(liveStatus).toHaveTextContent('');
   });
 
   it('switches between mastery and speed legends (both with Due swatch)', async () => {

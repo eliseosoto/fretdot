@@ -1835,7 +1835,23 @@
   }
 
   function handleClear(): void {
+    const cleared = selectedPosition;
+    const doc = globalThis.document;
+    const readoutEl = doc?.querySelector('.readout');
+    const focusInsideReadout = Boolean(
+      readoutEl && doc?.activeElement && readoutEl.contains(doc.activeElement),
+    );
     selectedPosition = null;
+    if (focusInsideReadout) {
+      const target =
+        (cleared
+          ? doc?.querySelector<HTMLButtonElement>(
+              `button.cell[data-pos="${cleared.stringNumber}:${cleared.fret}"]:not(:disabled)`,
+            )
+          : null) ??
+        doc?.querySelector<HTMLButtonElement>('button.cell:not(:disabled)');
+      target?.focus();
+    }
   }
 
   function handleReplay(): void {

@@ -96,12 +96,19 @@ describe('SettingsDialog', () => {
       onResetDefaults: vi.fn(),
     });
 
+    const status = screen.getByRole('status');
+    expect(status).toHaveAttribute('aria-live', 'polite');
+    expect(status).toHaveAttribute('aria-atomic', 'true');
+    expect(status).toHaveTextContent('');
+    expect(document.querySelector('p.notice')).toBeNull();
+
     await fireEvent.click(screen.getByRole('button', { name: 'Natural' }));
     expect(onChangeDrillConfig).toHaveBeenCalledWith({
       ...config,
       accidentals: 'all',
     });
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(status).toHaveTextContent('No natural notes in that range');
+    expect(document.querySelector('p.notice')).toHaveTextContent(
       'No natural notes in that range',
     );
   });

@@ -304,6 +304,7 @@ export const esMX = {
       speed: 'Velocidad',
     },
     clearChapterFilterLabel: 'Mostrar todos los trastes en el mapa',
+    inspectorScopeCleared: 'Mostrando todos los trastes en el mapa',
     legendLabel: 'Leyenda de dominio',
     tierLabels: {
       unseen: 'Sin ver',
@@ -548,6 +549,7 @@ export const esMX = {
     resetDefaults: 'Restablecer',
   },
   updateToast: {
+    regionLabel: 'Actualización de la app',
     message: 'Nueva versión disponible',
     reload: 'Recargar',
     dismiss: 'Descartar',

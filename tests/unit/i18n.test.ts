@@ -105,6 +105,14 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   expect(catalog.settings.fretRangePill(0, 12).trim().length).toBeGreaterThan(
     0,
   );
+  expect(
+    catalog.learn.inspectorScopeCleared.trim().length,
+    `${label}.learn.inspectorScopeCleared`,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.updateToast.regionLabel.trim().length,
+    `${label}.updateToast.regionLabel`,
+  ).toBeGreaterThan(0);
 
   for (const s of strings) {
     expect(catalog.settings.stringButtonLabel(s).trim().length).toBeGreaterThan(

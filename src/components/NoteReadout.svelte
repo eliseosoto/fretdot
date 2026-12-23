@@ -40,8 +40,8 @@
 </script>
 
 <section class="readout" aria-label={i18n.messages.readout.sectionLabel}>
-  {#if selectedNote && noteTitle && positionDetail}
-    <div class="readout-main" aria-live="polite" aria-atomic="true">
+  <div class="readout-main" aria-live="polite" aria-atomic="true">
+    {#if selectedNote && noteTitle && positionDetail}
       <div class="note-line">
         <span class="note-name">{noteTitle}</span>
         <span class="meta-pill">
@@ -52,7 +52,14 @@
         </span>
       </div>
       <p class="position-line">{positionDetail}</p>
-    </div>
+    {:else}
+      <p class="placeholder-title">{i18n.messages.readout.emptyTitle}</p>
+      <p class="position-line">
+        {i18n.messages.readout.emptySubtitle(0, MAX_FRET)}
+      </p>
+    {/if}
+  </div>
+  {#if selectedNote && noteTitle && positionDetail}
     <div class="readout-actions">
       {#if onReplay}
         <button
@@ -83,13 +90,6 @@
           {i18n.messages.readout.clear}
         </button>
       {/if}
-    </div>
-  {:else}
-    <div class="readout-main">
-      <p class="placeholder-title">{i18n.messages.readout.emptyTitle}</p>
-      <p class="position-line">
-        {i18n.messages.readout.emptySubtitle(0, MAX_FRET)}
-      </p>
     </div>
   {/if}
 </section>
