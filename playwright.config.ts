@@ -9,6 +9,7 @@ export default defineConfig({
   expect: {
     toHaveScreenshot: {
       maxDiffPixelRatio: 0.001,
+      threshold: 0.1,
       animations: 'disabled',
     },
   },

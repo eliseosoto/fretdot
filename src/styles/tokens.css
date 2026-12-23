@@ -4,6 +4,7 @@
 
     /* Surfaces & borders (oklch dark studio palette) */
     --color-bg: oklch(18% 0.014 260);
+    --color-surface-muted: oklch(20.5% 0.015 260);
     --color-surface: oklch(23% 0.018 260);
     --color-surface-elevated: oklch(27% 0.02 260);
     --color-border: oklch(34% 0.02 260);
