@@ -19,10 +19,18 @@ test('plays notes via pluggable audio controls, toggles Solfège, and fits frets
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.evaluate(() => document.fonts.ready);
 
-  await expect(page.locator('[role="status"]')).toHaveAttribute(
-    'popover',
-    'manual',
+  const toast = page.locator('[popover="manual"]');
+  await expect(toast).toHaveAttribute('role', 'region');
+  await expect(toast).toHaveAttribute('aria-label', 'App update');
+  expect(await toast.evaluate((el) => (el as HTMLElement).inert)).toBe(true);
+
+  const updateStatus = page.locator(
+    '.sr-only[role="status"][data-update-status]',
   );
+  await expect(updateStatus).toHaveAttribute('aria-live', 'polite');
+  await expect(updateStatus).toHaveAttribute('aria-atomic', 'true');
+  await expect(updateStatus).not.toHaveAttribute('inert');
+  await expect(updateStatus).toHaveText('');
 
   const fretboard = page.getByRole('group', { name: 'Guitar fretboard' });
   await expect(fretboard.getByRole('button')).toHaveCount(78);

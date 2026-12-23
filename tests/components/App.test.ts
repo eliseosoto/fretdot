@@ -161,6 +161,15 @@ describe('App', () => {
     );
     expect(screen.getAllByText('Mi').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('1st string · Open')).toBeInTheDocument();
+
+    const clearBtn = screen.getByRole('button', {
+      name: 'Clear selected note',
+    });
+    clearBtn.focus();
+    await fireEvent.click(clearBtn);
+    expect(
+      screen.getByRole('button', { name: 'String 1, open' }),
+    ).toHaveFocus();
   });
 
   it('runs Find and Name drill flows with deterministic Math.random', async () => {

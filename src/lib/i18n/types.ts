@@ -256,6 +256,7 @@ export interface MessageCatalog {
     readonly heatmapModeGroupLabel: string;
     readonly heatmapModeLabels: Readonly<Record<HeatmapViewMode, string>>;
     readonly clearChapterFilterLabel: string;
+    readonly inspectorScopeCleared: string;
     readonly legendLabel: string;
     readonly tierLabels: Readonly<Record<MasteryTier, string>>;
     readonly speedLegendLabel: string;
@@ -373,6 +374,7 @@ export interface MessageCatalog {
     readonly resetDefaults: string;
   };
   readonly updateToast: {
+    readonly regionLabel: string;
     readonly message: string;
     readonly reload: string;
     readonly dismiss: string;

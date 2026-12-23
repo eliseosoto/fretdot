@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import type { Attachment } from 'svelte/attachments';
   import {
     formatPitchClassBoth,
     getNoteAt,
@@ -69,11 +71,137 @@
       ? getLaggingDirection(selectedCell)
       : null,
   );
+
+  let filterGroupEl: HTMLDivElement | null = null;
+  let liveRegionEl: HTMLDivElement | null = null;
+  let initializedAnnouncement = false;
+  let lastSelectionKey: string | null = null;
+  let lastFilter: HeatmapViewMode | null = null;
+
+  const bindFilterGroup: Attachment<HTMLDivElement> = (el) => {
+    filterGroupEl = el;
+    return () => {
+      if (filterGroupEl === el) {
+        filterGroupEl = null;
+      }
+    };
+  };
+
+  const bindLiveRegion: Attachment<HTMLDivElement> = (el) => {
+    liveRegionEl = el;
+    return () => {
+      if (liveRegionEl === el) {
+        liveRegionEl = null;
+      }
+    };
+  };
+
+  function buildCellAnnouncement(
+    cell: CellMastery,
+    currentFilter: HeatmapViewMode,
+  ): string {
+    const note = getNoteAt(cell.position.stringNumber, cell.position.fret);
+    const speedBand = getSpeedBand(cell.ewmaResponseMs);
+    const lagging =
+      currentFilter === 'combined' ? getLaggingDirection(cell) : null;
+    const parts: string[] = [
+      formatPitchClassBoth(note.pitchClass, notation),
+      i18n.messages.readout.positionDetail(
+        cell.position.stringNumber,
+        cell.position.fret,
+      ),
+    ];
+
+    if (currentFilter === 'speed') {
+      parts.push(i18n.messages.learn.speedBandLabels[speedBand]);
+      if (cell.ewmaResponseMs !== null) {
+        parts.push(i18n.messages.learn.seconds(cell.ewmaResponseMs));
+      }
+    }
+
+    parts.push(i18n.messages.learn.tierLabels[cell.tier]);
+    if (cell.isDue) {
+      parts.push(i18n.messages.learn.dueBadge);
+    }
+    if (lagging) {
+      parts.push(
+        i18n.messages.learn.inspectorNeedsDirection(
+          i18n.messages.modes.labels[lagging],
+        ),
+      );
+    }
+    parts.push(
+      `${i18n.messages.learn.inspectorFindLabel}: ${i18n.messages.learn.tierLabels[cell.findTier]}`,
+    );
+    parts.push(
+      `${i18n.messages.learn.inspectorNameLabel}: ${i18n.messages.learn.tierLabels[cell.nameTier]}`,
+    );
+    if (cell.accuracy !== null) {
+      parts.push(
+        `${i18n.messages.learn.accuracyLabel}: ${i18n.messages.learn.percent(cell.accuracy)}`,
+      );
+    }
+    if (cell.ewmaResponseMs !== null && currentFilter !== 'speed') {
+      parts.push(
+        `${i18n.messages.learn.speedLabel}: ${i18n.messages.learn.seconds(cell.ewmaResponseMs)}`,
+      );
+    }
+    if (cell.reps > 0) {
+      parts.push(i18n.messages.learn.inspectorReps(cell.reps));
+    }
+    return parts.join(', ');
+  }
+
+  const syncInspectorAnnouncement: Attachment<HTMLDivElement> = (el) => {
+    const cell = selectedCell;
+    const currentFilter = filter;
+    const selectionKey = cell
+      ? `${cell.position.stringNumber}:${cell.position.fret}`
+      : null;
+
+    if (!initializedAnnouncement) {
+      initializedAnnouncement = true;
+      lastSelectionKey = selectionKey;
+      lastFilter = currentFilter;
+      el.textContent = '';
+      return;
+    }
+
+    const selectionChanged = selectionKey !== lastSelectionKey;
+    const filterChanged = currentFilter !== lastFilter;
+    lastSelectionKey = selectionKey;
+    lastFilter = currentFilter;
+
+    if (!selectionChanged && !filterChanged) {
+      return;
+    }
+
+    if (cell) {
+      el.textContent = untrack(() =>
+        buildCellAnnouncement(cell, currentFilter),
+      );
+    } else if (selectionChanged) {
+      el.textContent = '';
+    }
+  };
+
+  function handleClearScope(): void {
+    const activeFilterBtn =
+      filterGroupEl?.querySelector<HTMLButtonElement>(
+        "button[aria-pressed='true']",
+      ) ?? filterGroupEl?.querySelector<HTMLButtonElement>('button');
+    if (liveRegionEl) {
+      liveRegionEl.textContent = i18n.messages.learn.inspectorScopeCleared;
+    }
+    onClearChapterScope();
+    activeFilterBtn?.focus();
+  }
 </script>
 
 <div class="inspector-stack">
   <div class="inspector-controls">
     <div
+      {@attach bindFilterGroup}
       class="filter-toggle"
       role="group"
       aria-label={i18n.messages.learn.heatmapModeGroupLabel}
@@ -95,7 +223,7 @@
         type="button"
         class="scope-pill"
         aria-label={i18n.messages.learn.clearChapterFilterLabel}
-        onclick={onClearChapterScope}
+        onclick={handleClearScope}
       >
         <span class="scope-text">{scopedChapterTitle}</span>
         <span class="scope-x" aria-hidden="true">×</span>
@@ -205,6 +333,15 @@
       <p class="empty-subtitle">{i18n.messages.learn.inspectorEmptySubtitle}</p>
     {/if}
   </section>
+
+  <div
+    {@attach bindLiveRegion}
+    {@attach syncInspectorAnnouncement}
+    class="sr-only"
+    aria-live="polite"
+    aria-atomic="true"
+    data-inspector-status
+  ></div>
 </div>
 
 <style>
