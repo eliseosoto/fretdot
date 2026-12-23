@@ -1126,6 +1126,12 @@
     line-height: 1.2;
   }
 
+  @media (max-width: 23.999rem) {
+    .stats-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
   @media (forced-colors: active) {
     .tuneup-card {
       border: 1.5px solid Highlight;

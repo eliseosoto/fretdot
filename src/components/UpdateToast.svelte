@@ -157,7 +157,8 @@
     width: min(calc(100% - 2 * var(--space-4)), 26rem);
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
     padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-md);
     background: var(--color-surface-elevated);
@@ -191,6 +192,8 @@
   }
 
   .message {
+    flex: 1 1 10rem;
+    min-width: 0;
     font-size: 0.9375rem;
     font-weight: 600;
     color: var(--color-text);
@@ -200,6 +203,7 @@
     display: flex;
     gap: var(--space-2);
     flex-shrink: 0;
+    margin-inline-start: auto;
   }
 
   button {
