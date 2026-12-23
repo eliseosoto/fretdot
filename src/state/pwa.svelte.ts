@@ -4,22 +4,17 @@ const UPDATE_CHECK_MIN_INTERVAL_MS = 60_000;
 const PERIODIC_UPDATE_INTERVAL_MS = 60 * 60 * 1_000;
 const WAITING_ACTIVATION_TIMEOUT_MS = 1_500;
 
-function readInitialOfflineReady(): boolean {
-  return (
-    typeof navigator !== 'undefined' &&
-    'serviceWorker' in navigator &&
-    Boolean(navigator.serviceWorker.controller)
-  );
-}
-
-function defaultReload(): void {
-  if (typeof window !== 'undefined') {
-    window.location.reload();
-  }
-}
+const isOnline = () => globalThis.navigator?.onLine !== false;
+const isVisible = () =>
+  (globalThis.document?.visibilityState ?? 'visible') === 'visible';
+const isControlled = () =>
+  Boolean(globalThis.navigator?.serviceWorker?.controller);
+const defaultReload = () => {
+  globalThis.window?.location.reload();
+};
 
 let needRefresh = $state(false);
-let offlineReady = $state(readInitialOfflineReady());
+let offlineReady = $state(isControlled());
 let updateSW: ((reloadPage?: boolean) => Promise<void>) | undefined;
 let activeRegistration: ServiceWorkerRegistration | null = null;
 let lastUpdateCheckMs = 0;
@@ -71,17 +66,7 @@ function checkForUpdate(): void {
   ) {
     return;
   }
-  if (
-    typeof document !== 'undefined' &&
-    document.visibilityState !== 'visible'
-  ) {
-    return;
-  }
-  if (
-    typeof navigator !== 'undefined' &&
-    'onLine' in navigator &&
-    !navigator.onLine
-  ) {
+  if (!isVisible() || !isOnline()) {
     return;
   }
   const now = Date.now();
@@ -114,8 +99,8 @@ function checkForUpdate(): void {
 export function initPwa(options?: { reload?: () => void }): () => void {
   if (
     initialized ||
-    typeof window === 'undefined' ||
-    !('serviceWorker' in navigator)
+    !globalThis.window ||
+    !globalThis.navigator?.serviceWorker
   ) {
     return () => {};
   }
@@ -125,14 +110,9 @@ export function initPwa(options?: { reload?: () => void }): () => void {
   let disposed = false;
 
   needRefresh = false;
-  offlineReady = readInitialOfflineReady();
+  offlineReady = isControlled();
   reloadHandler = options?.reload ?? defaultReload;
-
-  const online =
-    typeof navigator === 'undefined' ||
-    !('onLine' in navigator) ||
-    navigator.onLine;
-  lastUpdateCheckMs = online ? Date.now() : 0;
+  lastUpdateCheckMs = isOnline() ? Date.now() : 0;
 
   updateSW = registerSW({
     immediate: true,
@@ -231,10 +211,7 @@ export async function applyUpdate(): Promise<void> {
   applyingUpdate = true;
   const runGeneration = generation;
   const waiting = activeRegistration?.waiting ?? null;
-  const controlled =
-    typeof navigator !== 'undefined' &&
-    'serviceWorker' in navigator &&
-    Boolean(navigator.serviceWorker.controller);
+  const controlled = isControlled();
 
   try {
     await updateSW(true);
