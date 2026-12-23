@@ -431,4 +431,26 @@
       background: var(--color-accent-strong);
     }
   }
+
+  @media (forced-colors: active) {
+    .focus-btn[aria-pressed='true'] {
+      background: Highlight;
+      color: HighlightText;
+      outline: 1px solid Highlight;
+    }
+
+    .role-dot {
+      background: Canvas;
+      border: 1.5px solid CanvasText;
+
+      &[data-role='anchor'] {
+        background: Highlight;
+        border-color: Highlight;
+      }
+
+      &[data-role='octave'] {
+        border: 2px dotted Highlight;
+      }
+    }
+  }
 </style>

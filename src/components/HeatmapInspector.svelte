@@ -134,6 +134,8 @@
   <section
     class="detail-card"
     aria-label={i18n.messages.learn.inspectorSectionLabel}
+    aria-live="polite"
+    aria-atomic="true"
   >
     {#if selectedCell && selectedNote}
       <div class="detail-top">

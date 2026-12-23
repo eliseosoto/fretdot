@@ -510,6 +510,42 @@ test('keeps Learn heatmap sticky and viewport-capped on short desktop screens', 
   });
   expect(metrics.overflowX).toBe(false);
   expect(metrics.stageHeight).toBeLessThanOrEqual(680);
+
+  // Guided Session Find and Name modes fit cleanly within 1280x680 without vertical overflow.
+  const firstChapter = page.locator('.chapter-card').first();
+  await firstChapter
+    .getByRole('button', { name: 'Practice', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Start session' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Guided session' }),
+  ).toBeVisible();
+  const findOverflow = await page.evaluate(() => ({
+    x:
+      document.documentElement.scrollWidth >
+      document.documentElement.clientWidth,
+    y: document.documentElement.scrollHeight > window.innerHeight,
+  }));
+  expect(findOverflow).toEqual({ x: false, y: false });
+
+  await page.getByRole('button', { name: 'End guided session' }).click();
+  await page
+    .getByRole('group', { name: 'Session skill focus' })
+    .getByRole('button', { name: 'Name' })
+    .click();
+  await firstChapter
+    .getByRole('button', { name: 'Practice', exact: true })
+    .click();
+  await expect(
+    page.getByRole('group', { name: 'Choose note name' }),
+  ).toBeVisible();
+  const nameOverflow = await page.evaluate(() => ({
+    x:
+      document.documentElement.scrollWidth >
+      document.documentElement.clientWidth,
+    y: document.documentElement.scrollHeight > window.innerHeight,
+  }));
+  expect(nameOverflow).toEqual({ x: false, y: false });
 });
 
 test.describe('Learn es-MX layout', () => {
@@ -1328,4 +1364,137 @@ test('supports Today Tune-Up, Speed Heatmap, rhythm grid, and milestones while k
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
+});
+
+test('avoids overlap, clipping, and stat label truncation at 320px in en-US and es-MX', async ({
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'mobile-portrait',
+    'Narrow phone viewport check runs only in mobile-portrait project',
+  );
+
+  for (const locale of ['en-US', 'es-MX'] as const) {
+    const context = await browser.newContext({
+      baseURL,
+      locale,
+      viewport: { width: 320, height: 640 },
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+
+      const freePlayMetrics = await page.evaluate(() => {
+        const brand = document.querySelector('.brand')!.getBoundingClientRect();
+        const actions = document
+          .querySelector('.topbar-actions')!
+          .getBoundingClientRect();
+        const mute = document
+          .querySelector('.audio-controls .mute-btn')!
+          .getBoundingClientRect();
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          brandRight: brand.right,
+          actionsLeft: actions.left,
+          actionsRight: actions.right,
+          muteRight: mute.right,
+        };
+      });
+      expect(freePlayMetrics.scrollWidth, locale).toBeLessThanOrEqual(320);
+      expect(freePlayMetrics.brandRight, locale).toBeLessThanOrEqual(
+        freePlayMetrics.actionsLeft + 0.5,
+      );
+      expect(freePlayMetrics.actionsRight, locale).toBeLessThanOrEqual(320.5);
+      expect(freePlayMetrics.muteRight, locale).toBeLessThanOrEqual(320.5);
+
+      await page
+        .getByRole('button', {
+          name: locale === 'es-MX' ? 'Aprender' : 'Learn',
+        })
+        .click();
+      const learnMetrics = await page.evaluate(() => {
+        const labels = Array.from(
+          document.querySelectorAll('.stats-grid .stat-label'),
+        ).map((el) => ({
+          text: el.textContent?.trim() ?? '',
+          scrollW: el.scrollWidth,
+          clientW: el.clientWidth,
+        }));
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          labels,
+        };
+      });
+      expect(learnMetrics.scrollWidth, locale).toBeLessThanOrEqual(320);
+      for (const label of learnMetrics.labels) {
+        expect(
+          label.scrollW,
+          `${locale} stat label "${label.text}" truncated`,
+        ).toBeLessThanOrEqual(label.clientW + 0.5);
+      }
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test('keeps pressed toggles outlined in forced-colors mode and locked cards at full opacity', async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+
+  const freePlayOutlines = await page.evaluate(() => {
+    const selectors = [
+      ".toggle-btn[aria-pressed='true']",
+      ".workspace-tab[aria-pressed='true']",
+      ".mode-btn[aria-pressed='true']",
+      ".audio-controls .seg-btn[aria-pressed='true']",
+    ];
+    return selectors.map((selector) => {
+      const el = document.querySelector(selector);
+      return {
+        selector,
+        outlineStyle: el ? getComputedStyle(el).outlineStyle : null,
+      };
+    });
+  });
+  for (const item of freePlayOutlines) {
+    expect(item.outlineStyle, item.selector).not.toBeNull();
+    expect(item.outlineStyle, item.selector).not.toBe('none');
+  }
+
+  await page.getByRole('button', { name: 'Learn' }).click();
+  const learnStyles = await page.evaluate(() => {
+    const focusBtn = document.querySelector(".focus-btn[aria-pressed='true']");
+    const lockedCard = document.querySelector(
+      ".chapter-card[data-status='locked']",
+    );
+    return {
+      focusOutlineStyle: focusBtn
+        ? getComputedStyle(focusBtn).outlineStyle
+        : null,
+      lockedOpacity: lockedCard ? getComputedStyle(lockedCard).opacity : null,
+      lockedBorderStyle: lockedCard
+        ? getComputedStyle(lockedCard).borderTopStyle
+        : null,
+    };
+  });
+  expect(learnStyles.focusOutlineStyle).not.toBeNull();
+  expect(learnStyles.focusOutlineStyle).not.toBe('none');
+  expect(learnStyles.lockedOpacity).toBe('1');
+  expect(learnStyles.lockedBorderStyle).toBe('dashed');
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await expect(dialog).toBeVisible();
+  const settingsOutlineStyle = await page.evaluate(() => {
+    const el = document.querySelector("dialog .seg-btn[aria-pressed='true']");
+    return el ? getComputedStyle(el).outlineStyle : null;
+  });
+  expect(settingsOutlineStyle).not.toBeNull();
+  expect(settingsOutlineStyle).not.toBe('none');
 });

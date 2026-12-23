@@ -19,9 +19,21 @@ test('plays notes via pluggable audio controls, toggles Solfège, and fits frets
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.evaluate(() => document.fonts.ready);
 
+  await expect(page.locator('[popover="manual"]')).toHaveAttribute(
+    'role',
+    'region',
+  );
+  await expect(page.locator('[popover="manual"]')).toHaveAttribute(
+    'aria-label',
+    'New version available',
+  );
   await expect(page.locator('[role="status"]')).toHaveAttribute(
-    'popover',
-    'manual',
+    'aria-live',
+    'polite',
+  );
+  await expect(page.locator('[role="status"]')).toHaveAttribute(
+    'aria-atomic',
+    'true',
   );
 
   const fretboard = page.getByRole('group', { name: 'Guitar fretboard' });

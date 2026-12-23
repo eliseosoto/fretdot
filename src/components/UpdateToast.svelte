@@ -45,12 +45,17 @@
   };
 </script>
 
+<div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+  {visible ? i18n.messages.updateToast.message : ''}
+</div>
+
 <div
   {@attach syncPopover}
   {@attach cleanupPopover}
   popover="manual"
   class="toast"
-  role="status"
+  role="region"
+  aria-label={i18n.messages.updateToast.message}
   inert={!visible}
   data-open={visible}
 >
@@ -154,6 +159,16 @@
     .toast {
       transform: none;
       transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .toast {
+      border-color: CanvasText;
+    }
+
+    .btn-primary {
+      border-color: Highlight;
     }
   }
 </style>

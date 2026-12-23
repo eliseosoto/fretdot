@@ -2661,6 +2661,7 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
+    min-width: 0;
   }
 
   h1 {
@@ -3033,6 +3034,7 @@
   @media (min-width: 52rem) and (max-height: 43rem) {
     .workspace[data-view='learn'] {
       align-items: start;
+      padding-block: var(--space-4);
     }
 
     .workspace[data-view='learn'] .board-stage {
@@ -3040,6 +3042,48 @@
       top: var(--space-4);
       height: min(calc(100dvh - 2rem), 42rem);
       min-height: 31rem;
+    }
+  }
+
+  @media (max-width: 22.999rem) {
+    .version-pill {
+      display: none;
+    }
+
+    .controls-row {
+      flex-wrap: wrap;
+      gap: 0.3rem 0.25rem;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .workspace-tab[aria-pressed='true'],
+    .subtab-btn[aria-pressed='true'],
+    .toggle-btn[aria-pressed='true'],
+    .mode-btn[aria-pressed='true'],
+    .settings-btn[aria-expanded='true'] {
+      background: Highlight;
+      color: HighlightText;
+      outline: 1px solid Highlight;
+    }
+
+    .due-dot {
+      background: Highlight;
+      border: 1px solid Highlight;
+    }
+
+    .workspace-tab[aria-pressed='true'] .due-dot {
+      background: HighlightText;
+      border-color: HighlightText;
+    }
+
+    .pill-success {
+      border: 1px solid Highlight;
+    }
+
+    .dot {
+      background: CanvasText;
+      border: 1px solid CanvasText;
     }
   }
 </style>

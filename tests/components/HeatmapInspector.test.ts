@@ -51,6 +51,11 @@ describe('HeatmapInspector', () => {
     expect(onClearChapterScope).toHaveBeenCalledOnce();
 
     expect(screen.getByText('Tap any fret on the map')).toBeInTheDocument();
+    const details = screen.getByRole('region', {
+      name: 'Fret mastery details',
+    });
+    expect(details).toHaveAttribute('aria-live', 'polite');
+    expect(details).toHaveAttribute('aria-atomic', 'true');
   });
 
   it('switches between mastery and speed legends (both with Due swatch)', async () => {

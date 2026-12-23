@@ -165,6 +165,12 @@
     display: none;
   }
 
+  @media (max-width: 22.999rem) {
+    .audio-controls {
+      flex: 1 0 auto;
+    }
+  }
+
   @media (min-width: 52rem) {
     .seg-btn {
       padding: 0.38rem 0.62rem;
@@ -176,6 +182,20 @@
 
     .mute-label {
       display: inline;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .seg-btn[aria-pressed='true'] {
+      background: Highlight;
+      color: HighlightText;
+      outline: 1px solid Highlight;
+    }
+
+    .mute-btn[aria-pressed='true'] {
+      background: Highlight;
+      color: HighlightText;
+      border-color: Highlight;
     }
   }
 </style>

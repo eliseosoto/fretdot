@@ -515,4 +515,26 @@
       background: var(--color-accent-strong);
     }
   }
+
+  @media (forced-colors: active) {
+    .mute-btn[aria-pressed='true'] {
+      background: Highlight;
+      color: HighlightText;
+      border-color: Highlight;
+    }
+
+    .progress-fill {
+      background: Highlight;
+    }
+
+    .sweep-dot[data-state='active'] {
+      background: Highlight;
+      color: HighlightText;
+      border-color: Highlight;
+    }
+
+    .sweep-dot[data-state='done'] {
+      border: 2px solid Highlight;
+    }
+  }
 </style>

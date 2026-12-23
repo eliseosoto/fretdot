@@ -1081,4 +1081,29 @@
       transition: none;
     }
   }
+
+  @media (forced-colors: active) {
+    .seg-btn[aria-pressed='true'] {
+      background: Highlight;
+      color: HighlightText;
+      outline: 1px solid Highlight;
+    }
+
+    .string-btn[aria-pressed='true'],
+    .mute-pill[aria-pressed='true'] {
+      background: Highlight;
+      color: HighlightText;
+      border-color: Highlight;
+    }
+
+    .engine-card[aria-pressed='true'] {
+      border-color: Highlight;
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .notice {
+      border: 1px solid Highlight;
+    }
+  }
 </style>
