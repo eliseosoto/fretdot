@@ -3,6 +3,7 @@ export interface PlayNoteOptions {
   readonly durationSec?: number;
   readonly gain?: number;
   readonly brightness?: number;
+  readonly startOffsetSec?: number;
 }
 
 export interface AudioEngineInfo {

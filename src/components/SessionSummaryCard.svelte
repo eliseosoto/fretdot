@@ -38,6 +38,9 @@
         ? i18n.messages.learn.summaryTestOutPassedTitle
         : i18n.messages.learn.summaryTestOutFailedTitle;
     }
+    if (summary.kind === 'tune-up') {
+      return i18n.messages.learn.tuneUpSummaryTitle;
+    }
     if (summary.kind === 'weak-spots') {
       return i18n.messages.learn.summaryWeakSpotsTitle;
     }
@@ -56,6 +59,8 @@
         );
       case 'retry-test-out':
         return i18n.messages.learn.summaryRetryTestOut;
+      case 'tune-up':
+        return i18n.messages.learn.tuneUpAgain;
       case 'practice-chapter':
       case 'weak-spots':
         return i18n.messages.learn.summaryPracticeAgain;
@@ -65,6 +70,13 @@
   });
 
   const visibleLevelUps = $derived(summary.leveledUp.slice(0, 6));
+  const speedDeltaMs = $derived(
+    summary.medianSpeedDeltaMs != null &&
+      Math.abs(summary.medianSpeedDeltaMs) >= 50
+      ? summary.medianSpeedDeltaMs
+      : null,
+  );
+  const unlockedMilestones = $derived(summary.unlockedMilestoneIds ?? []);
 
   function isSelected(pos: FretPosition): boolean {
     return (
@@ -125,11 +137,18 @@
           : i18n.messages.learn.noDataDash}
       </span>
       <span class="stat-label">{i18n.messages.learn.speedLabel}</span>
+      {#if speedDeltaMs !== null}
+        <span class="speed-delta" data-faster={speedDeltaMs < 0}>
+          {speedDeltaMs < 0
+            ? i18n.messages.learn.summarySpeedFaster(-speedDeltaMs)
+            : i18n.messages.learn.summarySpeedSlower(speedDeltaMs)}
+        </span>
+      {/if}
     </div>
   </div>
 
   {#if summary.unlockedChapterIds.length > 0}
-    <div class="unlocked-banner" role="status">
+    <div class="unlocked-banner">
       <h3 class="group-title">{i18n.messages.learn.summaryUnlockedTitle}</h3>
       <p class="unlocked-names">
         {summary.unlockedChapterIds
@@ -139,23 +158,52 @@
     </div>
   {/if}
 
+  {#if unlockedMilestones.length > 0}
+    <div class="milestone-banner">
+      <h3 class="group-title">{i18n.messages.learn.summaryMilestonesTitle}</h3>
+      <p class="milestone-names">
+        {unlockedMilestones
+          .map((id) => i18n.messages.learn.milestones[id].title)
+          .join(' · ')}
+      </p>
+    </div>
+  {/if}
+
   {#if visibleLevelUps.length > 0}
     <div class="summary-group">
       <h3 class="group-title">{i18n.messages.learn.summaryLevelUpsTitle}</h3>
+      <p class="diff-hint">{i18n.messages.learn.summaryNeckDiffHint}</p>
       <ul class="levelup-list">
         {#each visibleLevelUps as item (`${item.mode}:${item.position.stringNumber}:${item.position.fret}`)}
-          <li class="levelup-row">
-            <span class="levelup-note">{formatPosNote(item.position)}</span>
-            <span class="levelup-meta">
-              {i18n.messages.readout.positionDetail(
-                item.position.stringNumber,
-                item.position.fret,
-              )} · {i18n.messages.modes.labels[item.mode]}
-            </span>
-            <span class="levelup-tiers">
-              {i18n.messages.learn.tierLabels[item.fromTier]} → {i18n.messages
-                .learn.tierLabels[item.toTier]}
-            </span>
+          <li>
+            <button
+              type="button"
+              class="levelup-row"
+              aria-label={i18n.messages.learn.summaryLevelUpRowLabel(
+                formatPosNote(item.position),
+                i18n.messages.readout.positionDetail(
+                  item.position.stringNumber,
+                  item.position.fret,
+                ),
+                i18n.messages.modes.labels[item.mode],
+                i18n.messages.learn.tierLabels[item.fromTier],
+                i18n.messages.learn.tierLabels[item.toTier],
+              )}
+              aria-pressed={isSelected(item.position)}
+              onclick={() => onSelectPosition(item.position)}
+            >
+              <span class="levelup-note">{formatPosNote(item.position)}</span>
+              <span class="levelup-meta">
+                {i18n.messages.readout.positionDetail(
+                  item.position.stringNumber,
+                  item.position.fret,
+                )} · {i18n.messages.modes.labels[item.mode]}
+              </span>
+              <span class="levelup-tiers">
+                {i18n.messages.learn.tierLabels[item.fromTier]} → {i18n.messages
+                  .learn.tierLabels[item.toTier]}
+              </span>
+            </button>
           </li>
         {/each}
       </ul>
@@ -280,6 +328,18 @@
     color: var(--color-text-subtle);
   }
 
+  .speed-delta {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    line-height: 1.15;
+
+    &[data-faster='true'] {
+      color: var(--color-success);
+    }
+  }
+
   .unlocked-banner {
     display: flex;
     flex-direction: column;
@@ -296,6 +356,22 @@
     color: var(--color-success);
   }
 
+  .milestone-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.16rem;
+    padding: 0.52rem 0.68rem;
+    border-radius: var(--radius-sm);
+    background: var(--color-accent-soft);
+    border: 1px solid oklch(from var(--color-accent) l c h / 45%);
+  }
+
+  .milestone-names {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--color-accent-strong);
+  }
+
   .summary-group {
     display: flex;
     flex-direction: column;
@@ -310,8 +386,15 @@
     color: var(--color-text-muted);
   }
 
+  .diff-hint {
+    font-size: 0.68rem;
+    color: var(--color-text-subtle);
+    line-height: 1.25;
+  }
+
   .levelup-list {
     list-style: none;
+    margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
@@ -319,6 +402,8 @@
   }
 
   .levelup-row {
+    width: 100%;
+    text-align: start;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -329,6 +414,18 @@
     background: var(--color-bg);
     border: 1px solid var(--color-border-subtle);
     font-size: 0.72rem;
+    color: var(--color-text);
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &[aria-pressed='true'] {
+      border-color: var(--color-success);
+      background: var(--color-success-soft);
+    }
+
+    &:hover:not([aria-pressed='true']) {
+      border-color: var(--color-text-muted);
+    }
   }
 
   .levelup-note {
@@ -340,6 +437,10 @@
     color: var(--color-text-subtle);
     flex: 1;
     min-width: 0;
+  }
+
+  .levelup-row[aria-pressed='true'] .levelup-meta {
+    color: var(--color-text-muted);
   }
 
   .levelup-tiers {
@@ -423,6 +524,19 @@
 
     &:hover {
       background: var(--color-accent-strong);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .levelup-row[aria-pressed='true'],
+    .weak-chip[aria-pressed='true'] {
+      border: 2px solid Highlight;
+      outline: 1px solid Highlight;
+    }
+
+    .milestone-banner,
+    .unlocked-banner {
+      border: 1.5px solid Highlight;
     }
   }
 </style>

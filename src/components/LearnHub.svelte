@@ -4,9 +4,12 @@
   import type {
     ChapterDefinition,
     ChapterProgressSummary,
+    CraftMilestoneProgress,
     NeckMasterySummary,
+    RollingRhythmSummary,
     SessionFocus,
     SessionOrderPreference,
+    TuneUpPlan,
   } from '$lib/progress';
   import { i18n } from '../state/i18n.svelte';
 
@@ -17,6 +20,10 @@
     selectedChapterId: string | null;
     sessionFocus: SessionFocus;
     sessionOrder?: SessionOrderPreference;
+    tuneUpPlan?: TuneUpPlan | null;
+    rollingRhythm?: RollingRhythmSummary | null;
+    craftMilestones?: readonly CraftMilestoneProgress[];
+    onStartTuneUp?: () => void;
     onChangeSessionFocus: (focus: SessionFocus) => void;
     onChangeSessionOrder?: (order: SessionOrderPreference) => void;
     onSelectChapterMap: (chapterId: string | null) => void;
@@ -36,6 +43,10 @@
     selectedChapterId,
     sessionFocus,
     sessionOrder = 'auto',
+    tuneUpPlan = null,
+    rollingRhythm = null,
+    craftMilestones = [],
+    onStartTuneUp,
     onChangeSessionFocus,
     onChangeSessionOrder,
     onSelectChapterMap,
@@ -73,9 +84,63 @@
   function handleToggleMap(chapterId: string): void {
     onSelectChapterMap(selectedChapterId === chapterId ? null : chapterId);
   }
+
+  const tuneUpParts = $derived.by<string[]>(() => {
+    if (!tuneUpPlan) {
+      return [];
+    }
+    const parts: string[] = [];
+    if (tuneUpPlan.dueCount > 0) {
+      parts.push(i18n.messages.learn.tuneUpDuePart(tuneUpPlan.dueCount));
+    }
+    if (tuneUpPlan.sweepCount > 0) {
+      parts.push(i18n.messages.learn.tuneUpSweepPart(tuneUpPlan.sweepCount));
+    }
+    if (tuneUpPlan.chapterCount > 0) {
+      if (tuneUpPlan.activeChapter) {
+        parts.push(
+          i18n.messages.learn.tuneUpChapterPart(
+            tuneUpPlan.chapterCount,
+            chapterCopy(tuneUpPlan.activeChapter.id).title,
+          ),
+        );
+      } else {
+        parts.push(
+          i18n.messages.learn.tuneUpMaintenancePart(tuneUpPlan.chapterCount),
+        );
+      }
+    }
+    return parts;
+  });
+
+  const earnedMilestoneCount = $derived(
+    craftMilestones.filter((item) => item.earned).length,
+  );
 </script>
 
 <div class="learn-hub">
+  {#if tuneUpPlan && onStartTuneUp}
+    <section class="tuneup-card" aria-label={i18n.messages.learn.tuneUpTitle}>
+      <div class="tuneup-top">
+        <div class="tuneup-heading">
+          <h2>{i18n.messages.learn.tuneUpTitle}</h2>
+          <span class="duration-badge">
+            {i18n.messages.learn.tuneUpDurationBadge}
+          </span>
+        </div>
+        <span class="tuneup-count">
+          {i18n.messages.learn.tuneUpPromptsCount(tuneUpPlan.totalPrompts)}
+        </span>
+      </div>
+      {#if tuneUpParts.length > 0}
+        <p class="tuneup-summary">{tuneUpParts.join(' · ')}</p>
+      {/if}
+      <button type="button" class="tuneup-btn" onclick={onStartTuneUp}>
+        {i18n.messages.learn.tuneUpStart}
+      </button>
+    </section>
+  {/if}
+
   <section class="summary-card" aria-label={i18n.messages.learn.summaryTitle}>
     <div class="summary-head">
       <h2>{i18n.messages.learn.summaryTitle}</h2>
@@ -342,6 +407,79 @@
       {/each}
     </ol>
   </section>
+
+  {#if rollingRhythm}
+    <section class="rhythm-card" aria-label={i18n.messages.learn.rhythmTitle}>
+      <div class="rhythm-head">
+        <h2>{i18n.messages.learn.rhythmTitle}</h2>
+        <span class="rhythm-meta">
+          {i18n.messages.learn.rhythmWeekSummary(rollingRhythm.activeDaysLast7)} ·
+          {i18n.messages.learn.rhythmMonthSummary(
+            rollingRhythm.activeDaysLast28,
+          )}
+        </span>
+      </div>
+      <div
+        class="rhythm-grid"
+        role="img"
+        aria-label={i18n.messages.learn.rhythmGridLabel(
+          rollingRhythm.activeDaysLast7,
+          rollingRhythm.activeDaysLast28,
+        )}
+      >
+        {#each rollingRhythm.days as dot (dot.dateKey)}
+          <span
+            class="rhythm-dot"
+            data-level={dot.level}
+            data-today={dot.isToday}
+          ></span>
+        {/each}
+      </div>
+    </section>
+  {/if}
+
+  {#if craftMilestones.length > 0}
+    <section
+      class="milestones-card"
+      aria-label={i18n.messages.learn.milestonesTitle}
+    >
+      <div class="milestones-head">
+        <h2>{i18n.messages.learn.milestonesTitle}</h2>
+        <span class="ratio-pill">
+          {i18n.messages.learn.milestonesEarnedRatio(
+            earnedMilestoneCount,
+            craftMilestones.length,
+          )}
+        </span>
+      </div>
+      <ul class="milestones-grid">
+        {#each craftMilestones as item (item.id)}
+          <li class="milestone-item" data-earned={item.earned}>
+            <div class="milestone-top">
+              <span class="milestone-dot" aria-hidden="true"></span>
+              <span class="milestone-title">
+                {i18n.messages.learn.milestones[item.id].title}
+              </span>
+              <span class="milestone-ratio">
+                {i18n.messages.learn.chapterProgressRatio(
+                  item.current,
+                  item.total,
+                )}
+              </span>
+            </div>
+            <p class="milestone-sub">
+              {i18n.messages.learn.milestones[item.id].subtitle}
+              {#if item.earned}
+                <span class="sr-only">
+                  · {i18n.messages.learn.milestoneEarnedLabel}
+                </span>
+              {/if}
+            </p>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 </div>
 
 <style>
@@ -794,6 +932,221 @@
 
     &:not([aria-pressed='true']):hover {
       color: var(--color-text);
+    }
+  }
+
+  .tuneup-card,
+  .rhythm-card,
+  .milestones-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.65rem 0.78rem;
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+  }
+
+  .tuneup-card {
+    border-color: oklch(from var(--color-accent) l c h / 42%);
+    background: linear-gradient(
+      155deg,
+      oklch(from var(--color-accent) l c h / 12%),
+      var(--color-surface) 62%
+    );
+  }
+
+  .tuneup-top,
+  .rhythm-head,
+  .milestones-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.45rem;
+  }
+
+  .tuneup-heading {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .duration-badge {
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    font-weight: 600;
+    color: var(--color-accent-strong);
+    background: var(--color-accent-soft);
+    border: 1px solid oklch(from var(--color-accent) l c h / 38%);
+    border-radius: var(--radius-pill);
+    padding: 0.1rem 0.42rem;
+    line-height: 1.2;
+  }
+
+  .tuneup-count,
+  .rhythm-meta {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    color: var(--color-text-muted);
+  }
+
+  .tuneup-summary {
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+    line-height: 1.3;
+  }
+
+  .tuneup-btn {
+    width: 100%;
+    border: 1px solid oklch(from var(--color-accent) l c h / 50%);
+    border-radius: var(--radius-sm);
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.1;
+    padding: 0.56rem 0.85rem;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color 140ms ease;
+
+    &:hover {
+      background: var(--color-accent-strong);
+    }
+  }
+
+  .rhythm-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.3rem;
+  }
+
+  .rhythm-dot {
+    height: 0.52rem;
+    border-radius: 3px;
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+
+    &[data-level='1'] {
+      background: oklch(from var(--color-tier-mastered) l c h / 54%);
+      border-color: oklch(from var(--color-tier-mastered) l c h / 72%);
+    }
+
+    &[data-level='2'] {
+      background: oklch(from var(--color-tier-mastered) l c h / 76%);
+      border-color: oklch(from var(--color-tier-mastered) l c h / 86%);
+    }
+
+    &[data-level='3'] {
+      background: var(--color-tier-mastered);
+      border-color: oklch(92% 0.06 155 / 80%);
+    }
+
+    &[data-today='true'] {
+      outline: 1.5px solid var(--color-accent-strong);
+      outline-offset: 1px;
+    }
+  }
+
+  .milestones-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.36rem;
+  }
+
+  .milestone-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.14rem;
+    padding: 0.42rem 0.5rem;
+    border-radius: var(--radius-sm);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border-subtle);
+    min-width: 0;
+
+    &[data-earned='true'] {
+      border-color: oklch(from var(--color-tier-mastered) l c h / 48%);
+      background: oklch(from var(--color-tier-mastered) l c h / 10%);
+    }
+  }
+
+  .milestone-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.3rem;
+    min-width: 0;
+  }
+
+  .milestone-dot {
+    width: 0.48rem;
+    height: 0.48rem;
+    margin-top: 0.16rem;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: transparent;
+    border: 1.5px solid var(--color-border);
+  }
+
+  .milestone-item[data-earned='true'] .milestone-dot {
+    background: var(--color-tier-mastered);
+    border-color: var(--color-tier-mastered);
+  }
+
+  .milestone-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--color-text);
+    line-height: 1.15;
+  }
+
+  .milestone-ratio {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    color: var(--color-text-muted);
+  }
+
+  .milestone-sub {
+    font-size: 0.62rem;
+    color: var(--color-text-subtle);
+    line-height: 1.2;
+  }
+
+  @media (forced-colors: active) {
+    .tuneup-card {
+      border: 1.5px solid Highlight;
+    }
+
+    .rhythm-dot {
+      background: Canvas;
+      border: 1px solid CanvasText;
+
+      &[data-level='1'],
+      &[data-level='2'],
+      &[data-level='3'] {
+        background: Highlight;
+        border-color: Highlight;
+      }
+
+      &[data-today='true'] {
+        outline: 2px solid CanvasText;
+      }
+    }
+
+    .milestone-item[data-earned='true'] {
+      border: 1.5px solid Highlight;
+    }
+
+    .milestone-item[data-earned='true'] .milestone-dot {
+      background: Highlight;
+      border-color: Highlight;
     }
   }
 </style>

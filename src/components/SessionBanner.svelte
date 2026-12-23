@@ -46,6 +46,9 @@
     if (session.kind === 'test-out') {
       return i18n.messages.learn.testOutSessionTitle(chapterTitle ?? '');
     }
+    if (session.kind === 'tune-up') {
+      return i18n.messages.learn.tuneUpSessionTitle;
+    }
     if (session.kind === 'chapter') {
       return chapterTitle ?? '';
     }

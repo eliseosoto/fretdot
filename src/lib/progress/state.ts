@@ -1,6 +1,7 @@
 import { MAX_FRET, type FretPosition } from '$lib/music';
 import type { AttemptEvent } from '$lib/practice';
 import { updateCardProgress } from './fsrs';
+import { recordDailyPractice } from './gamification';
 import {
   PROGRESS_SCHEMA_VERSION,
   progressItemKey,
@@ -82,9 +83,16 @@ export function recordProgressAttempt(
     });
   }
 
+  const nextDaily = recordDailyPractice(
+    state.dailyPractice,
+    event.timestampMs,
+    1,
+  );
+
   return {
     ...state,
     cards: nextCards,
+    ...(nextDaily ? { dailyPractice: nextDaily } : {}),
     updatedAtMs: nextUpdatedAt(state.updatedAtMs, event.timestampMs),
   };
 }

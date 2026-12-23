@@ -172,6 +172,16 @@ export const enUS = {
         ? `${base}, ${tierLabel}, due for review`
         : `${base}, ${tierLabel}`;
     },
+    speedCellLabel: (stringNumber, fret, speedLabel, secondsLabel, isDue) => {
+      const base =
+        fret === 0
+          ? `String ${formatInteger(stringNumber, 'en-US')}, open`
+          : `String ${formatInteger(stringNumber, 'en-US')}, fret ${formatInteger(fret, 'en-US')}`;
+      const withSpeed = secondsLabel
+        ? `${base}, ${speedLabel}, ${secondsLabel}`
+        : `${base}, ${speedLabel}`;
+      return isDue ? `${withSpeed}, due for review` : withSpeed;
+    },
   },
   learn: {
     subnavLabel: 'Learn view',
@@ -188,6 +198,79 @@ export const enUS = {
     percent: (ratio) => formatPercent(ratio, 'en-US'),
     seconds: (ms) => formatSeconds(ms, 'en-US'),
     integer: (value) => formatInteger(value, 'en-US'),
+    tuneUpTitle: "Today's Tune-Up",
+    tuneUpDurationBadge: '~3 min',
+    tuneUpStart: 'Start tune-up',
+    tuneUpSessionTitle: "Today's Tune-Up",
+    tuneUpSummaryTitle: 'Tune-Up complete',
+    tuneUpAgain: 'Run another tune-up',
+    tuneUpDuePart: (count) =>
+      selectPlural(count, 'en-US', {
+        one: '1 due',
+        other: `${formatInteger(count, 'en-US')} due`,
+      }),
+    tuneUpSweepPart: (count) => `${formatInteger(count, 'en-US')}-string sweep`,
+    tuneUpChapterPart: (count, title) =>
+      `${formatInteger(count, 'en-US')} from ${title}`,
+    tuneUpMaintenancePart: (count) =>
+      `${formatInteger(count, 'en-US')} neck review`,
+    tuneUpPromptsCount: (count) =>
+      selectPlural(count, 'en-US', {
+        one: '1 prompt',
+        other: `${formatInteger(count, 'en-US')} prompts`,
+      }),
+    rhythmTitle: 'Practice rhythm',
+    rhythmWeekSummary: (count) =>
+      selectPlural(count, 'en-US', {
+        one: '1 day in the last 7',
+        other: `${formatInteger(count, 'en-US')} days in the last 7`,
+      }),
+    rhythmMonthSummary: (count) =>
+      selectPlural(count, 'en-US', {
+        one: '1 day in 28',
+        other: `${formatInteger(count, 'en-US')} days in 28`,
+      }),
+    rhythmGridLabel: (activeDaysLast7, activeDaysLast28) => {
+      const week = selectPlural(activeDaysLast7, 'en-US', {
+        one: '1 active day in the last 7',
+        other: `${formatInteger(activeDaysLast7, 'en-US')} active days in the last 7`,
+      });
+      const month = selectPlural(activeDaysLast28, 'en-US', {
+        one: '1 active day of 28',
+        other: `${formatInteger(activeDaysLast28, 'en-US')} active days of 28`,
+      });
+      return `4-week practice rhythm: ${week}, ${month}`;
+    },
+    milestonesTitle: 'Craft milestones',
+    milestoneEarnedLabel: 'Earned',
+    milestonesEarnedRatio: (earned, total) =>
+      `${formatInteger(earned, 'en-US')}/${formatInteger(total, 'en-US')}`,
+    milestones: {
+      'open-anchors': {
+        title: 'Open anchors',
+        subtitle: 'Open strings, 12th fret & frets 5/7 familiar',
+      },
+      'bass-sub-1500': {
+        title: 'Quick bass strings',
+        subtitle: 'Strings 6–4 naturals familiar under 1.5 s',
+      },
+      'b-string-fluent': {
+        title: 'B-string fluency',
+        subtitle: 'Natural notes on string 2 fluent',
+      },
+      'enharmonic-bilingual': {
+        title: 'Sharps & flats',
+        subtitle: 'Bass accidentals familiar in sharps & flats',
+      },
+      'full-neck-naturals': {
+        title: 'Natural neck map',
+        subtitle: 'All natural notes (frets 0–12) fluent',
+      },
+      'full-neck-sub-2s': {
+        title: 'Sub-2s full neck',
+        subtitle: 'All 78 frets familiar under 2.0 s',
+      },
+    },
     drillWeakSpots: 'Drill weak spots',
     drillWeakSpotsCount: (count) =>
       `Drill weak spots (${formatInteger(count, 'en-US')})`,
@@ -226,6 +309,7 @@ export const enUS = {
       combined: 'Combined',
       'find-fret': 'Find',
       'name-note': 'Name',
+      speed: 'Speed',
     },
     clearChapterFilterLabel: 'Show all frets on heatmap',
     legendLabel: 'Mastery legend',
@@ -235,6 +319,21 @@ export const enUS = {
       familiar: 'Familiar',
       fluent: 'Fluent',
       mastered: 'Mastered',
+    },
+    speedLegendLabel: 'Recall speed legend',
+    speedBandLabels: {
+      none: 'No timing yet',
+      crisp: 'Crisp (< 1.3 s)',
+      steady: 'Steady (1.3–2.0 s)',
+      hesitant: 'Hesitant (2.0–2.5 s)',
+      slow: 'Slow (> 2.5 s)',
+    },
+    speedBandShortLabels: {
+      none: 'No data',
+      crisp: '<1.3s',
+      steady: '1.3–2.0s',
+      hesitant: '2.0–2.5s',
+      slow: '>2.5s',
     },
     dueBadge: 'Due',
     inspectorSectionLabel: 'Fret mastery details',
@@ -316,6 +415,19 @@ export const enUS = {
     summaryTestOutPassedBadge: 'Passed',
     summaryTestOutFailedBadge: 'Needs 80%',
     summaryScoreLabel: 'Score',
+    summarySpeedFaster: (ms) => `${formatSeconds(ms, 'en-US')} faster`,
+    summarySpeedSlower: (ms) => `${formatSeconds(ms, 'en-US')} slower`,
+    summaryNeckDiffHint: 'Tap a leveled-up fret to highlight it on the neck',
+    summaryLevelUpRowLabel: (
+      noteLabel,
+      positionLabel,
+      modeLabel,
+      fromTierLabel,
+      toTierLabel,
+    ) =>
+      `${noteLabel}, ${positionLabel}, ${modeLabel}, ${fromTierLabel} to ${toTierLabel}`,
+    summaryLeveledUpMarkerRole: 'Leveled up',
+    summaryMilestonesTitle: 'Milestones earned',
     summaryUnlockedTitle: 'Unlocked chapters',
     summaryLevelUpsTitle: 'Mastery progress',
     summaryWeakestTitle: 'Review next',

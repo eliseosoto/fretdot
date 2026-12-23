@@ -20,6 +20,94 @@ function defaultCreateContext(): AudioContext | null {
   return new AudioContext();
 }
 
+export type MusicalCueKind = 'chapter-unlock' | 'clean-sweep' | 'milestone';
+
+interface MusicalCueNote {
+  readonly frequencyHz: number;
+  readonly startOffsetSec: number;
+  readonly durationSec: number;
+  readonly gain: number;
+  readonly brightness: number;
+}
+
+// Gentle, warm acoustic-guitar-inspired cues scheduled purely via Web Audio clock (no timers).
+const MUSICAL_CUES: Readonly<
+  Record<MusicalCueKind, readonly MusicalCueNote[]>
+> = {
+  // Soft G major add9 open-string-like upward arpeggio (G3, D4, A4, B4).
+  'chapter-unlock': [
+    {
+      frequencyHz: 196.0,
+      startOffsetSec: 0,
+      durationSec: 1.0,
+      gain: 0.24,
+      brightness: 0.58,
+    },
+    {
+      frequencyHz: 293.66,
+      startOffsetSec: 0.085,
+      durationSec: 1.0,
+      gain: 0.22,
+      brightness: 0.62,
+    },
+    {
+      frequencyHz: 440.0,
+      startOffsetSec: 0.17,
+      durationSec: 1.1,
+      gain: 0.21,
+      brightness: 0.68,
+    },
+    {
+      frequencyHz: 493.88,
+      startOffsetSec: 0.26,
+      durationSec: 1.25,
+      gain: 0.23,
+      brightness: 0.72,
+    },
+  ],
+  // Subtle 12th-fret natural harmonic chime (E5, B5).
+  'clean-sweep': [
+    {
+      frequencyHz: 659.25,
+      startOffsetSec: 0,
+      durationSec: 0.85,
+      gain: 0.18,
+      brightness: 0.82,
+    },
+    {
+      frequencyHz: 987.77,
+      startOffsetSec: 0.09,
+      durationSec: 0.95,
+      gain: 0.15,
+      brightness: 0.86,
+    },
+  ],
+  // Warm Dsus2 / Em11 shimmer for earned craft milestones (D4, A4, E5).
+  milestone: [
+    {
+      frequencyHz: 293.66,
+      startOffsetSec: 0,
+      durationSec: 1.05,
+      gain: 0.22,
+      brightness: 0.65,
+    },
+    {
+      frequencyHz: 440.0,
+      startOffsetSec: 0.095,
+      durationSec: 1.15,
+      gain: 0.22,
+      brightness: 0.72,
+    },
+    {
+      frequencyHz: 659.25,
+      startOffsetSec: 0.19,
+      durationSec: 1.35,
+      gain: 0.2,
+      brightness: 0.78,
+    },
+  ],
+};
+
 export class AudioPlayer {
   private readonly registry: AudioEngineRegistry;
   private readonly createContext: () => AudioContext | null;
@@ -150,6 +238,31 @@ export class AudioPlayer {
     }
 
     engine.playNote(ctx, this.masterGain, { frequencyHz, ...options });
+    return true;
+  }
+
+  playChordCue(cue: MusicalCueKind, leadOffsetSec = 0): boolean {
+    if (this.muted) {
+      return false;
+    }
+    const engine = this.registry.get(this.activeEngineId);
+    if (!engine) {
+      return false;
+    }
+    const ctx = this.unlock();
+    if (!ctx || !this.masterGain) {
+      return false;
+    }
+
+    const lead =
+      Number.isFinite(leadOffsetSec) && leadOffsetSec > 0 ? leadOffsetSec : 0;
+    const notes = MUSICAL_CUES[cue];
+    for (const note of notes) {
+      engine.playNote(ctx, this.masterGain, {
+        ...note,
+        startOffsetSec: note.startOffsetSec + lead,
+      });
+    }
     return true;
   }
 

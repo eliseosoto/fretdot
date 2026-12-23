@@ -27,6 +27,7 @@
 
     /* Mastery heatmap tiers (colorblind-safe luminance + hue progression) */
     --color-tier-learning: oklch(64% 0.16 28);
+    --color-tier-learning-text: oklch(82% 0.12 28);
     --color-tier-learning-soft: oklch(
       from var(--color-tier-learning) l c h / 22%
     );
@@ -40,6 +41,21 @@
     --color-tier-mastered-soft: oklch(
       from var(--color-tier-mastered) l c h / 24%
     );
+
+    /* Speed heatmap bands (colorblind-safe luminance + hue progression) */
+    --color-speed-crisp: oklch(78% 0.15 160);
+    --color-speed-crisp-soft: oklch(from var(--color-speed-crisp) l c h / 24%);
+    --color-speed-steady: oklch(74% 0.13 215);
+    --color-speed-steady-soft: oklch(
+      from var(--color-speed-steady) l c h / 22%
+    );
+    --color-speed-hesitant: oklch(78% 0.15 80);
+    --color-speed-hesitant-soft: oklch(
+      from var(--color-speed-hesitant) l c h / 22%
+    );
+    --color-speed-slow: oklch(64% 0.16 28);
+    --color-speed-slow-text: oklch(82% 0.12 28);
+    --color-speed-slow-soft: oklch(from var(--color-speed-slow) l c h / 22%);
 
     /* Fretboard instrument palette (Modern Obsidian Tactile) */
     --color-fretboard-bg: oklch(19% 0.016 65);

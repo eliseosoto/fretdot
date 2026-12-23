@@ -3,12 +3,14 @@ import type { GuitarStringNumber } from '$lib/music';
 import type { AccidentalFilter, DrillMode } from '$lib/practice';
 import type {
   ChapterStatus,
+  CraftMilestoneId,
   DefaultChapterId,
-  HeatmapModeFilter,
+  HeatmapViewMode,
   MasteryTier,
   MicroLessonHighlight,
   SessionFocus,
   SessionOrderPreference,
+  SpeedBand,
   SweepDirection,
   SweepPattern,
 } from '$lib/progress';
@@ -186,6 +188,13 @@ export interface MessageCatalog {
       tierLabel: string,
       isDue: boolean,
     ) => string;
+    readonly speedCellLabel: (
+      stringNumber: GuitarStringNumber,
+      fret: number,
+      speedLabel: string,
+      secondsLabel: string | null,
+      isDue: boolean,
+    ) => string;
   };
   readonly learn: {
     readonly subnavLabel: string;
@@ -201,6 +210,33 @@ export interface MessageCatalog {
     readonly percent: (ratio: number) => string;
     readonly seconds: (ms: number) => string;
     readonly integer: (value: number) => string;
+    readonly tuneUpTitle: string;
+    readonly tuneUpDurationBadge: string;
+    readonly tuneUpStart: string;
+    readonly tuneUpSessionTitle: string;
+    readonly tuneUpSummaryTitle: string;
+    readonly tuneUpAgain: string;
+    readonly tuneUpDuePart: (count: number) => string;
+    readonly tuneUpSweepPart: (count: number) => string;
+    readonly tuneUpChapterPart: (count: number, title: string) => string;
+    readonly tuneUpMaintenancePart: (count: number) => string;
+    readonly tuneUpPromptsCount: (count: number) => string;
+    readonly rhythmTitle: string;
+    readonly rhythmWeekSummary: (count: number) => string;
+    readonly rhythmMonthSummary: (count: number) => string;
+    readonly rhythmGridLabel: (
+      activeDaysLast7: number,
+      activeDaysLast28: number,
+    ) => string;
+    readonly milestonesTitle: string;
+    readonly milestoneEarnedLabel: string;
+    readonly milestonesEarnedRatio: (earned: number, total: number) => string;
+    readonly milestones: Readonly<
+      Record<
+        CraftMilestoneId,
+        { readonly title: string; readonly subtitle: string }
+      >
+    >;
     readonly drillWeakSpots: string;
     readonly drillWeakSpotsCount: (count: number) => string;
     readonly noWeakSpotsHint: string;
@@ -221,10 +257,13 @@ export interface MessageCatalog {
     readonly practiceChapter: string;
     readonly lockedHint: string;
     readonly heatmapModeGroupLabel: string;
-    readonly heatmapModeLabels: Readonly<Record<HeatmapModeFilter, string>>;
+    readonly heatmapModeLabels: Readonly<Record<HeatmapViewMode, string>>;
     readonly clearChapterFilterLabel: string;
     readonly legendLabel: string;
     readonly tierLabels: Readonly<Record<MasteryTier, string>>;
+    readonly speedLegendLabel: string;
+    readonly speedBandLabels: Readonly<Record<SpeedBand, string>>;
+    readonly speedBandShortLabels: Readonly<Record<SpeedBand, string>>;
     readonly dueBadge: string;
     readonly inspectorSectionLabel: string;
     readonly inspectorEmptyTitle: string;
@@ -278,6 +317,18 @@ export interface MessageCatalog {
     readonly summaryTestOutPassedBadge: string;
     readonly summaryTestOutFailedBadge: string;
     readonly summaryScoreLabel: string;
+    readonly summarySpeedFaster: (ms: number) => string;
+    readonly summarySpeedSlower: (ms: number) => string;
+    readonly summaryNeckDiffHint: string;
+    readonly summaryLevelUpRowLabel: (
+      noteLabel: string,
+      positionLabel: string,
+      modeLabel: string,
+      fromTierLabel: string,
+      toTierLabel: string,
+    ) => string;
+    readonly summaryLeveledUpMarkerRole: string;
+    readonly summaryMilestonesTitle: string;
     readonly summaryUnlockedTitle: string;
     readonly summaryLevelUpsTitle: string;
     readonly summaryWeakestTitle: string;

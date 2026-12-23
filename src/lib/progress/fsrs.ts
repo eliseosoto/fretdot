@@ -298,7 +298,10 @@ export function updateCardProgress(
     mode === 'find-fret' &&
     isAccidental(getNoteAt(position.stringNumber, position.fret).pitchClass)
   ) {
-    if (input.accidental === 'sharp' || input.accidental === 'flat') {
+    if (
+      input.correct &&
+      (input.accidental === 'sharp' || input.accidental === 'flat')
+    ) {
       const prev = existing?.accidentalExposure ?? { sharp: 0, flat: 0 };
       accidentalExposure = {
         sharp: prev.sharp + (input.accidental === 'sharp' ? 1 : 0),

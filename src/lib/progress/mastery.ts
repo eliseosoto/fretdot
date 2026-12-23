@@ -348,7 +348,7 @@ export function getLaggingDirection(
   return null;
 }
 
-function calibratedEwmaResponseMs(
+export function calibratedEwmaResponseMs(
   cell: CellMastery,
   filter: HeatmapModeFilter,
   state: ProgressState,

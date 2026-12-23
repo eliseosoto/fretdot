@@ -24,9 +24,21 @@ export type ProgressItemKey =
 
 export type HeatmapModeFilter = 'combined' | ActiveDrillMode;
 
+export type HeatmapViewMode = HeatmapModeFilter | 'speed';
+
+export type SpeedBand = 'none' | 'crisp' | 'steady' | 'hesitant' | 'slow';
+
 export type SessionFocus = 'both' | ActiveDrillMode;
 
-export type SessionKind = 'chapter' | 'weak-spots' | 'test-out';
+export type SessionKind = 'chapter' | 'weak-spots' | 'test-out' | 'tune-up';
+
+export type CraftMilestoneId =
+  | 'open-anchors'
+  | 'bass-sub-1500'
+  | 'b-string-fluent'
+  | 'enharmonic-bilingual'
+  | 'full-neck-naturals'
+  | 'full-neck-sub-2s';
 
 export type ChapterStatus =
   'locked' | 'available' | 'familiar' | 'fluent' | 'mastered';
@@ -40,6 +52,40 @@ export type SessionOrderPreference = 'auto' | SessionOrder;
 export type SweepDirection = 'ascending' | 'descending' | 'shuffled';
 
 export type SweepPattern = 'one-note' | 'circle-of-fourths' | 'anti-pattern';
+
+export interface DailyPracticeDot {
+  readonly dateKey: string;
+  readonly count: number;
+  readonly level: 0 | 1 | 2 | 3;
+  readonly isToday: boolean;
+}
+
+export interface RollingRhythmSummary {
+  readonly days: readonly DailyPracticeDot[];
+  readonly activeDaysLast7: number;
+  readonly activeDaysLast28: number;
+  readonly practicedToday: boolean;
+}
+
+export interface CraftMilestoneProgress {
+  readonly id: CraftMilestoneId;
+  readonly earned: boolean;
+  readonly current: number;
+  readonly total: number;
+}
+
+export interface TuneUpPlan {
+  readonly totalPrompts: number;
+  readonly dueCount: number;
+  readonly chapterCount: number;
+  readonly sweepCount: number;
+  readonly activeChapter: ChapterDefinition | null;
+  readonly duePositions: readonly FretPosition[];
+  readonly sweepAccidentalFilter: AccidentalFilter;
+  readonly sweepPattern: SweepPattern;
+  readonly sweepDirection: SweepDirection;
+  readonly pathComplete: boolean;
+}
 
 export interface AccidentalExposure {
   readonly sharp: number;
@@ -69,6 +115,7 @@ export interface ProgressState {
   readonly seenLessonChapterIds: readonly string[];
   readonly totalSessionsCompleted: number;
   readonly updatedAtMs: number;
+  readonly dailyPractice?: Readonly<Record<string, number>>;
 }
 
 export interface RecordAttemptOptions {
@@ -170,6 +217,7 @@ export interface SessionAttemptRecord {
   readonly responseMs: number;
   readonly inputSource: AttemptInputSource;
   readonly revealed?: boolean;
+  readonly sweepRoundIndex?: number;
 }
 
 export interface GuidedSessionState {
@@ -186,6 +234,7 @@ export interface GuidedSessionState {
   readonly candidatePositions: readonly FretPosition[];
   readonly reviewPositions: readonly FretPosition[];
   readonly accidentalFilter: AccidentalFilter;
+  readonly sweepAccidentalFilter?: AccidentalFilter;
   readonly blocks: readonly GuidedSessionBlock[];
   readonly currentBlockIndex: number;
   readonly blockTransitionPending: boolean;
@@ -218,10 +267,13 @@ export interface SessionSummary {
   readonly firstTryCorrect: number;
   readonly accuracy: number;
   readonly medianResponseMs: number | null;
+  readonly medianSpeedDeltaMs?: number | null;
   readonly leveledUp: readonly SessionLevelUp[];
   readonly weakestPositions: readonly FretPosition[];
   readonly testOutPassed: boolean | null;
   readonly unlockedChapterIds: readonly string[];
+  readonly unlockedMilestoneIds?: readonly CraftMilestoneId[];
+  readonly cleanSweepRounds?: number;
 }
 
 export interface CompletedSessionResult {
