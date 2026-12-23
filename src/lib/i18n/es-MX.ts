@@ -200,8 +200,8 @@ export const esMX = {
     tuneUpAgain: 'Otro calentamiento',
     tuneUpDuePart: (count) =>
       selectPlural(count, 'es-MX', {
-        one: '1 pendiente',
-        other: `${formatInteger(count, 'es-MX')} pendientes`,
+        one: '1 por repasar',
+        other: `${formatInteger(count, 'es-MX')} por repasar`,
       }),
     tuneUpSweepPart: (count) =>
       selectPlural(count, 'es-MX', {
@@ -228,17 +228,10 @@ export const esMX = {
         one: '1 día de 28',
         other: `${formatInteger(count, 'es-MX')} días de 28`,
       }),
-    rhythmGridLabel: (activeDaysLast7, activeDaysLast28) => {
-      const week = selectPlural(activeDaysLast7, 'es-MX', {
-        one: '1 día activo en los últimos 7',
-        other: `${formatInteger(activeDaysLast7, 'es-MX')} días activos en los últimos 7`,
-      });
-      const month = selectPlural(activeDaysLast28, 'es-MX', {
-        one: '1 día activo de 28',
-        other: `${formatInteger(activeDaysLast28, 'es-MX')} días activos de 28`,
-      });
-      return `Ritmo de práctica de 4 semanas: ${week}, ${month}`;
-    },
+    rhythmGridLabel: (practicedToday) =>
+      practicedToday
+        ? 'Calendario de 4 semanas: practicaste hoy'
+        : 'Calendario de 4 semanas: aún sin práctica hoy',
     milestonesTitle: 'Hitos de dominio',
     milestoneEarnedLabel: 'Logrado',
     milestonesEarnedRatio: (earned, total) =>
@@ -246,27 +239,27 @@ export const esMX = {
     milestones: {
       'open-anchors': {
         title: 'Anclas al aire',
-        subtitle: 'Al aire, traste 12 y trastes 5 y 7 en Familiar',
+        subtitle: 'Al aire, traste 12 y trastes 5 y 7 (Familiar)',
       },
       'bass-sub-1500': {
         title: 'Cuerdas graves ágiles',
-        subtitle: 'Naturales en cuerdas 6–4 en Familiar bajo 1.5 s',
+        subtitle: 'Naturales de cuerdas 6–4 en Familiar (< 1.5 s)',
       },
       'b-string-fluent': {
         title: 'Fluidez en cuerda 2',
-        subtitle: 'Notas naturales en cuerda 2 en Fluido',
+        subtitle: 'Notas naturales de la cuerda 2 en Fluido',
       },
       'enharmonic-bilingual': {
         title: 'Sostenidos y bemoles',
-        subtitle: 'Alteraciones en cuerdas 6–4 en Familiar (# y ♭)',
+        subtitle: 'Alteraciones de cuerdas 6–4 en Familiar (# y ♭)',
       },
       'full-neck-naturals': {
         title: 'Mapa de naturales',
         subtitle: 'Todas las naturales (trastes 0–12) en Fluido',
       },
       'full-neck-sub-2s': {
-        title: 'Diapasón bajo 2 s',
-        subtitle: 'Los 78 trastes en Familiar bajo 2.0 s',
+        title: 'Diapasón < 2 s',
+        subtitle: 'Los 78 trastes en Familiar (< 2.0 s)',
       },
     },
     drillWeakSpots: 'Practicar puntos débiles',
@@ -322,17 +315,17 @@ export const esMX = {
     speedLegendLabel: 'Leyenda de velocidad de respuesta',
     speedBandLabels: {
       none: 'Sin tiempo aún',
-      crisp: 'Ágil (< 1.3 s)',
-      steady: 'Constante (1.3–2.0 s)',
-      hesitant: 'Con pausa (2.0–2.5 s)',
-      slow: 'Lento (> 2.5 s)',
+      crisp: 'Ágil',
+      steady: 'Constante',
+      hesitant: 'Con pausa',
+      slow: 'Lento',
     },
     speedBandShortLabels: {
       none: 'Sin datos',
-      crisp: '<1.3s',
-      steady: '1.3–2.0s',
-      hesitant: '2.0–2.5s',
-      slow: '>2.5s',
+      crisp: '< 1.3 s',
+      steady: '1.3–2.0 s',
+      hesitant: '2.0–2.5 s',
+      slow: '> 2.5 s',
     },
     dueBadge: 'Repasar',
     inspectorSectionLabel: 'Detalles de dominio del traste',

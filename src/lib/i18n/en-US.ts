@@ -230,17 +230,10 @@ export const enUS = {
         one: '1 day in 28',
         other: `${formatInteger(count, 'en-US')} days in 28`,
       }),
-    rhythmGridLabel: (activeDaysLast7, activeDaysLast28) => {
-      const week = selectPlural(activeDaysLast7, 'en-US', {
-        one: '1 active day in the last 7',
-        other: `${formatInteger(activeDaysLast7, 'en-US')} active days in the last 7`,
-      });
-      const month = selectPlural(activeDaysLast28, 'en-US', {
-        one: '1 active day of 28',
-        other: `${formatInteger(activeDaysLast28, 'en-US')} active days of 28`,
-      });
-      return `4-week practice rhythm: ${week}, ${month}`;
-    },
+    rhythmGridLabel: (practicedToday) =>
+      practicedToday
+        ? '4-week practice calendar: practiced today'
+        : '4-week practice calendar: not practiced yet today',
     milestonesTitle: 'Craft milestones',
     milestoneEarnedLabel: 'Earned',
     milestonesEarnedRatio: (earned, total) =>
@@ -267,8 +260,8 @@ export const enUS = {
         subtitle: 'All natural notes (frets 0–12) fluent',
       },
       'full-neck-sub-2s': {
-        title: 'Sub-2s full neck',
-        subtitle: 'All 78 frets familiar under 2.0 s',
+        title: 'Full neck < 2 s',
+        subtitle: 'All 78 frets familiar (< 2.0 s)',
       },
     },
     drillWeakSpots: 'Drill weak spots',
@@ -323,17 +316,17 @@ export const enUS = {
     speedLegendLabel: 'Recall speed legend',
     speedBandLabels: {
       none: 'No timing yet',
-      crisp: 'Crisp (< 1.3 s)',
-      steady: 'Steady (1.3–2.0 s)',
-      hesitant: 'Hesitant (2.0–2.5 s)',
-      slow: 'Slow (> 2.5 s)',
+      crisp: 'Crisp',
+      steady: 'Steady',
+      hesitant: 'Hesitant',
+      slow: 'Slow',
     },
     speedBandShortLabels: {
       none: 'No data',
-      crisp: '<1.3s',
-      steady: '1.3–2.0s',
-      hesitant: '2.0–2.5s',
-      slow: '>2.5s',
+      crisp: '< 1.3 s',
+      steady: '1.3–2.0 s',
+      hesitant: '2.0–2.5 s',
+      slow: '> 2.5 s',
     },
     dueBadge: 'Due',
     inspectorSectionLabel: 'Fret mastery details',

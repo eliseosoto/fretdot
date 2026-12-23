@@ -241,7 +241,7 @@ describe('audio/registry and player', () => {
       createBuffer: vi.fn(() => ({})),
       createBufferSource: vi.fn(() => mockSource),
     } as unknown as AudioContext;
-    return { ctx, resume, close, start };
+    return { ctx, mockGain, resume, close, start };
   }
 
   it('registers default engines and supports custom engines', () => {
@@ -511,5 +511,26 @@ describe('audio/registry and player', () => {
 
     const noCtxPlayer = new AudioPlayer({ createContext: () => null });
     expect(noCtxPlayer.playChordCue('milestone')).toBe(false);
+  });
+
+  it('zeroes masterGain immediately on setMuted(true), restores on unmute, and initializes muted context at 0', () => {
+    const { ctx, mockGain } = createMockContext('running');
+    const player = new AudioPlayer({ createContext: () => ctx });
+    player.unlock();
+    expect(mockGain.gain.value).toBeCloseTo(0.72, 5);
+
+    player.setMuted(true);
+    expect(mockGain.gain.value).toBe(0);
+
+    player.setMuted(false);
+    expect(mockGain.gain.value).toBeCloseTo(0.72, 5);
+
+    const mutedMock = createMockContext('running');
+    const mutedPlayer = new AudioPlayer({
+      createContext: () => mutedMock.ctx,
+    });
+    mutedPlayer.setMuted(true);
+    mutedPlayer.unlock();
+    expect(mutedMock.mockGain.gain.value).toBe(0);
   });
 });

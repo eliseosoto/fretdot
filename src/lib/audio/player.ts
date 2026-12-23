@@ -154,6 +154,9 @@ export class AudioPlayer {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    if (this.masterGain) {
+      this.masterGain.gain.value = muted ? 0 : MASTER_GAIN;
+    }
   }
 
   unlock(): AudioContext | null {
@@ -174,7 +177,7 @@ export class AudioPlayer {
       }
       if (this.context) {
         this.masterGain = this.context.createGain();
-        this.masterGain.gain.value = MASTER_GAIN;
+        this.masterGain.gain.value = this.muted ? 0 : MASTER_GAIN;
         if (typeof this.context.createDynamicsCompressor === 'function') {
           const limiter = this.context.createDynamicsCompressor();
           limiter.threshold.value = -3;

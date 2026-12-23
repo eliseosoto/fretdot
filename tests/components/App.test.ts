@@ -630,7 +630,7 @@ describe('App', () => {
         screen.getByRole('button', { name: 'End guided session' }),
       );
       expect(
-        screen.getByRole('heading', { name: 'Fretboard path' }),
+        screen.getByRole('heading', { name: "Today's Tune-Up" }),
       ).toHaveFocus();
 
       // A second Practice visit skips the already-seen micro-lesson.
@@ -887,7 +887,7 @@ describe('App', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(
-      screen.getByRole('heading', { name: 'Fretboard path' }),
+      screen.getByRole('heading', { name: "Today's Tune-Up" }),
     ).toHaveFocus();
     const stored = JSON.parse(
       window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
@@ -973,7 +973,7 @@ describe('App', () => {
     );
     await vi.advanceTimersByTimeAsync(2_000);
     expect(
-      screen.getByRole('heading', { name: 'Fretboard path' }),
+      screen.getByRole('heading', { name: "Today's Tune-Up" }),
     ).toHaveFocus();
     expect(
       screen.queryByRole('region', { name: 'Session summary' }),
@@ -2775,11 +2775,60 @@ describe('App', () => {
       );
       render(App);
       await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const resetBtn = screen.getByRole('button', { name: 'Reset progress' });
+      expect(resetBtn).toBeEnabled();
+      await fireEvent.click(resetBtn);
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Clear progress' }),
+      );
       expect(
         screen.getByRole('button', { name: 'Reset progress' }),
-      ).toBeInTheDocument();
+      ).toBeDisabled();
     } finally {
       randSpy.mockRestore();
+    }
+  });
+
+  it('refreshes rollingRhythm automatically across local midnight while the app stays open', async () => {
+    vi.useFakeTimers();
+    const lateNight = new Date(2026, 11, 22, 23, 59, 55, 0);
+    vi.setSystemTime(lateNight);
+    const { toLocalDateKey } = await import('$lib/progress');
+    const dec22Key = toLocalDateKey(lateNight.getTime());
+    window.localStorage.setItem(
+      'fretdot:progress:v1',
+      JSON.stringify({
+        version: 1,
+        cards: {},
+        testedOutChapterIds: [],
+        unlockedChapterIds: [],
+        seenLessonChapterIds: [],
+        totalSessionsCompleted: 0,
+        dailyPractice: { [dec22Key]: 5 },
+        updatedAtMs: lateNight.getTime(),
+      }),
+    );
+    try {
+      render(App);
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      expect(
+        screen.getByRole('img', {
+          name: '4-week practice calendar: practiced today',
+        }),
+      ).toBeInTheDocument();
+
+      // Advance past 00:00:01 on Dec 23 without visibilitychange or new attempts.
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect(
+        screen.getByRole('img', {
+          name: '4-week practice calendar: not practiced yet today',
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('region', { name: 'Practice rhythm' }),
+      ).toHaveTextContent('1 day in the last 7');
+    } finally {
+      vi.useRealTimers();
     }
   });
 

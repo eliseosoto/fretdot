@@ -198,7 +198,7 @@ describe('Fretboard', () => {
     });
 
     const crisp = screen.getByRole('button', {
-      name: 'String 6, fret 3, Crisp (< 1.3 s), 1.1 s',
+      name: 'String 6, fret 3, Crisp, 1.1 s',
     });
     expect(crisp).toHaveAttribute('data-speed', 'crisp');
     expect(crisp.querySelector('.heat-dot')).toHaveAttribute(
@@ -214,7 +214,7 @@ describe('Fretboard', () => {
     expect(none.querySelector('.heat-dot')).not.toHaveAttribute('data-tier');
 
     const steadyDue = screen.getByRole('button', {
-      name: 'String 4, fret 5, Steady (1.3–2.0 s), 1.7 s, due for review',
+      name: 'String 4, fret 5, Steady, 1.7 s, due for review',
     });
     expect(steadyDue).toHaveAttribute('data-speed', 'steady');
     expect(steadyDue).toHaveAttribute('data-due', 'true');
@@ -263,6 +263,7 @@ describe('Fretboard', () => {
       name: 'String 6, fret 3, Familiar, due for review, Leveled up',
     });
     expect(combinedBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(combinedBtn).toHaveAttribute('data-selected', 'true');
     expect(combinedBtn).toHaveAttribute('data-due', 'true');
     expect(combinedBtn).toHaveAttribute('data-dimmed', 'false');
     expect(combinedBtn).not.toHaveAttribute('data-speed');

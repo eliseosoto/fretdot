@@ -224,10 +224,7 @@ export interface MessageCatalog {
     readonly rhythmTitle: string;
     readonly rhythmWeekSummary: (count: number) => string;
     readonly rhythmMonthSummary: (count: number) => string;
-    readonly rhythmGridLabel: (
-      activeDaysLast7: number,
-      activeDaysLast28: number,
-    ) => string;
+    readonly rhythmGridLabel: (practicedToday: boolean) => string;
     readonly milestonesTitle: string;
     readonly milestoneEarnedLabel: string;
     readonly milestonesEarnedRatio: (earned: number, total: number) => string;

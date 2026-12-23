@@ -218,6 +218,7 @@ export interface SessionAttemptRecord {
   readonly inputSource: AttemptInputSource;
   readonly revealed?: boolean;
   readonly sweepRoundIndex?: number;
+  readonly inSessionLapsed?: boolean;
 }
 
 export interface GuidedSessionState {

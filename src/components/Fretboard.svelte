@@ -1095,6 +1095,10 @@
     outline-offset: 2px;
   }
 
+  .cell[data-selected='true'][data-due='true'] .marker[data-tone='correct'] {
+    outline-offset: 5px;
+  }
+
   @media (min-width: 52rem) {
     .fretboard {
       --neck-max-width: 21rem;
@@ -1169,6 +1173,11 @@
     .cell[data-selected='true'] .marker {
       outline: 2.5px solid Highlight;
       outline-offset: 2px;
+    }
+
+    .cell[data-selected='true'][data-due='true'] .marker[data-tone='correct'] {
+      outline: 3px dashed Highlight;
+      outline-offset: 4px;
     }
 
     .heat-dot {

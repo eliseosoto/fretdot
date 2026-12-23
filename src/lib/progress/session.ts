@@ -1061,6 +1061,9 @@ export function planDailyTuneUp(
   const ch9Status =
     trackProgress.find((item) => item.chapter.id === 'full-neck-naturals')
       ?.status ?? 'available';
+  const accidentalsUnlocked = trackProgress.some(
+    (item) => item.chapter.accidentalFilter === 'all' && item.unlocked,
+  );
   const sweepCfg = resolveDefaultSweepConfig(ch9Status);
   return {
     totalPrompts,
@@ -1069,8 +1072,7 @@ export function planDailyTuneUp(
     sweepCount,
     activeChapter,
     duePositions,
-    sweepAccidentalFilter:
-      activeChapter?.accidentalFilter === 'all' ? 'all' : 'natural',
+    sweepAccidentalFilter: accidentalsUnlocked ? 'all' : 'natural',
     sweepPattern: sweepCfg.pattern,
     sweepDirection: sweepCfg.direction,
     pathComplete: false,
@@ -1517,6 +1519,7 @@ export function submitSessionAttempt(
     session.activeSweepEntry != null
       ? { sweepRoundIndex: session.activeSweepEntry.roundIndex }
       : {}),
+    ...(isInSessionLapsed ? { inSessionLapsed: true } : {}),
   };
 
   let nextLapsedCardKeys = session.lapsedCardKeys;
@@ -1983,6 +1986,7 @@ export function summarizeSession(
     }
   }
 
+  const lapsedDuringSession = new Set<string>();
   const sessionSamplesByCard = new Map<
     string,
     {
@@ -1992,14 +1996,18 @@ export function summarizeSession(
     }
   >();
   for (const attempt of session.attempts) {
+    const key = `${attempt.mode}:${positionKey(attempt.position)}`;
     if (!attempt.correct) {
+      lapsedDuringSession.add(key);
+      continue;
+    }
+    if (attempt.inSessionLapsed || lapsedDuringSession.has(key)) {
       continue;
     }
     const sample = validResponseMs(attempt);
     if (sample === null) {
       continue;
     }
-    const key = `${attempt.mode}:${positionKey(attempt.position)}`;
     const existing = sessionSamplesByCard.get(key);
     if (existing) {
       existing.samples.push(sample);
