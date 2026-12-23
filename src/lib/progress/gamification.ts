@@ -1,11 +1,7 @@
 import { positionKey, type FretPosition } from '$lib/music';
 import { DEFAULT_CURRICULUM_TRACK, getChapterById } from './curriculum';
-import {
-  MASTERY_TIER_RANK,
-  calibratedEwmaResponseMs,
-  getCardFromState,
-  getCellMastery,
-} from './mastery';
+import { NAME_NOTE_LATENCY_OFFSET_MS } from './fsrs';
+import { MASTERY_TIER_RANK, getCardFromState, getCellMastery } from './mastery';
 import type {
   CellMastery,
   CraftMilestoneId,
@@ -162,8 +158,12 @@ export function buildRollingRhythm(
   const safeDays = Number.isFinite(dayCount)
     ? Math.min(DAILY_PRACTICE_RETENTION_DAYS, Math.max(7, Math.trunc(dayCount)))
     : 28;
-  const safeNow = Number.isFinite(nowMs) && nowMs > 0 ? nowMs : Date.now();
-  const anchor = new Date(safeNow);
+  const candidateAnchor =
+    Number.isFinite(nowMs) && nowMs > 0 ? new Date(nowMs) : null;
+  const anchor =
+    candidateAnchor && !Number.isNaN(candidateAnchor.getTime())
+      ? candidateAnchor
+      : new Date();
   const daily = state.dailyPractice;
   const days: DailyPracticeDot[] = [];
 
@@ -239,6 +239,31 @@ function bothDirectionsAtLeast(
   );
 }
 
+function bothDirectionsFastEnough(
+  state: ProgressState,
+  position: FretPosition,
+  maxCalibratedMs: number,
+): boolean {
+  const findCard = getCardFromState(state, 'find-fret', position);
+  const nameCard = getCardFromState(state, 'name-note', position);
+  if (
+    !findCard ||
+    !nameCard ||
+    findCard.ewmaResponseMs === null ||
+    nameCard.ewmaResponseMs === null
+  ) {
+    return false;
+  }
+  const nameCalibrated = Math.max(
+    0,
+    nameCard.ewmaResponseMs - NAME_NOTE_LATENCY_OFFSET_MS,
+  );
+  return (
+    findCard.ewmaResponseMs <= maxCalibratedMs &&
+    nameCalibrated <= maxCalibratedMs
+  );
+}
+
 export function evaluateCraftMilestones(
   state: ProgressState,
   nowMs: number,
@@ -289,11 +314,9 @@ export function evaluateCraftMilestones(
     }),
     makeEntry('bass-sub-1500', bassStrings, (pos) => {
       const cell = getCellMastery(state, pos, 'combined', nowMs);
-      const speedMs = calibratedEwmaResponseMs(cell, 'combined', state);
       return (
         bothDirectionsAtLeast(cell, 'familiar') &&
-        speedMs !== null &&
-        speedMs <= BASS_SUB_1500_MS
+        bothDirectionsFastEnough(state, pos, BASS_SUB_1500_MS)
       );
     }),
     makeEntry('b-string-fluent', bString, (pos) => {
@@ -317,11 +340,9 @@ export function evaluateCraftMilestones(
     }),
     makeEntry('full-neck-sub-2s', fullChromatic, (pos) => {
       const cell = getCellMastery(state, pos, 'combined', nowMs);
-      const speedMs = calibratedEwmaResponseMs(cell, 'combined', state);
       return (
         bothDirectionsAtLeast(cell, 'familiar') &&
-        speedMs !== null &&
-        speedMs <= FULL_NECK_SUB_2S_MS
+        bothDirectionsFastEnough(state, pos, FULL_NECK_SUB_2S_MS)
       );
     }),
   ];

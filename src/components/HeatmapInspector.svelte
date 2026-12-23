@@ -324,7 +324,7 @@
     &[data-tier='unseen'],
     &[data-speed='none'] {
       background: oklch(26% 0.014 260);
-      border: 1px solid oklch(48% 0.015 260 / 65%);
+      border: 1px solid oklch(55% 0.016 260);
     }
 
     &[data-tier='learning'] {

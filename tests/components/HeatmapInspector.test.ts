@@ -89,10 +89,10 @@ describe('HeatmapInspector', () => {
 
   it.each<[number | null, SpeedBand, string]>([
     [null, 'none', 'No data'],
-    [1_100, 'crisp', '<1.3s'],
-    [1_500, 'steady', '1.3–2.0s'],
-    [2_200, 'hesitant', '2.0–2.5s'],
-    [2_800, 'slow', '>2.5s'],
+    [1_100, 'crisp', '< 1.3 s'],
+    [1_500, 'steady', '1.3–2.0 s'],
+    [2_200, 'hesitant', '2.0–2.5 s'],
+    [2_800, 'slow', '> 2.5 s'],
   ])(
     'renders speed pill for ewmaResponseMs=%s as band=%s (%s)',
     (ewmaResponseMs, expectedBand, expectedText) => {

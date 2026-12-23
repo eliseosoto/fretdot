@@ -31,7 +31,7 @@
     onTestOutChapter: (chapter: ChapterDefinition) => void;
     onPracticeChapter: (chapter: ChapterDefinition) => void;
     onDrillWeakSpots: () => void;
-    /** Focus the chapter list heading on mount (when returning to the hub). */
+    /** Focus the top hub heading on mount (when returning to the hub). */
     focusHeadingOnMount?: boolean;
     onHeadingFocused?: () => void;
   }
@@ -123,7 +123,13 @@
     <section class="tuneup-card" aria-label={i18n.messages.learn.tuneUpTitle}>
       <div class="tuneup-top">
         <div class="tuneup-heading">
-          <h2>{i18n.messages.learn.tuneUpTitle}</h2>
+          <h2
+            tabindex="-1"
+            data-focus-target
+            {@attach focusHeadingOnMount && focusHeading}
+          >
+            {i18n.messages.learn.tuneUpTitle}
+          </h2>
           <span class="duration-badge">
             {i18n.messages.learn.tuneUpDurationBadge}
           </span>
@@ -143,7 +149,15 @@
 
   <section class="summary-card" aria-label={i18n.messages.learn.summaryTitle}>
     <div class="summary-head">
-      <h2>{i18n.messages.learn.summaryTitle}</h2>
+      <h2
+        tabindex="-1"
+        data-focus-target
+        {@attach focusHeadingOnMount &&
+          !(tuneUpPlan && onStartTuneUp) &&
+          focusHeading}
+      >
+        {i18n.messages.learn.summaryTitle}
+      </h2>
       <span class="ratio-pill">
         {i18n.messages.learn.practicedRatio(
           neckSummary.practicedCount,
@@ -243,13 +257,7 @@
     aria-label={i18n.messages.learn.chaptersTitle}
   >
     <div class="chapters-head">
-      <h2
-        tabindex="-1"
-        data-focus-target
-        {@attach focusHeadingOnMount && focusHeading}
-      >
-        {i18n.messages.learn.chaptersTitle}
-      </h2>
+      <h2>{i18n.messages.learn.chaptersTitle}</h2>
       <div class="chapters-controls">
         <div
           class="focus-toggle"
@@ -423,8 +431,7 @@
         class="rhythm-grid"
         role="img"
         aria-label={i18n.messages.learn.rhythmGridLabel(
-          rollingRhythm.activeDaysLast7,
-          rollingRhythm.activeDaysLast28,
+          rollingRhythm.practicedToday,
         )}
       >
         {#each rollingRhythm.days as dot (dot.dateKey)}
@@ -1027,7 +1034,7 @@
     height: 0.52rem;
     border-radius: 3px;
     background: var(--color-bg);
-    border: 1px solid var(--color-border);
+    border: 1px solid oklch(55% 0.016 260);
 
     &[data-level='1'] {
       background: oklch(from var(--color-tier-mastered) l c h / 54%);
@@ -1089,7 +1096,7 @@
     border-radius: 50%;
     flex-shrink: 0;
     background: transparent;
-    border: 1.5px solid var(--color-border);
+    border: 1.5px solid oklch(55% 0.016 260);
   }
 
   .milestone-item[data-earned='true'] .milestone-dot {

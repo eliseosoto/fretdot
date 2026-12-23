@@ -828,4 +828,228 @@ describe('gamification/Tune-Up planner & session summaries', () => {
       ).unlockedMilestoneIds,
     ).toBeUndefined();
   });
+
+  it('rejects null or slow-direction-masked speed milestones and guards invalid Date timestamps in buildRollingRhythm', () => {
+    const nowMs = new Date(2026, 11, 22, 12, 0, 0, 0).getTime();
+    const bassPositions = [
+      ...getChapterById('string-6-naturals')!.positions,
+      ...getChapterById('string-5-naturals')!.positions,
+      ...getChapterById('string-4-octaves')!.positions,
+    ];
+    const fullPositions = getChapterById('full-chromatic')!.positions;
+
+    // One direction familiar with null EWMA (distracted >15s) must NOT earn speed milestones.
+    const buildSplit = (
+      positions: readonly FretPosition[],
+      findEwma: number | null,
+      nameEwma: number | null,
+    ): ProgressState => {
+      const cards: Record<ProgressItemKey, CardProgress> = {};
+      for (const pos of positions) {
+        const f = makeCard('find-fret', pos, {
+          stabilityDays: 6,
+          reps: 3,
+          recentOutcomes: [true, true, true],
+          ewmaResponseMs: findEwma,
+        });
+        const n = makeCard('name-note', pos, {
+          stabilityDays: 6,
+          reps: 3,
+          recentOutcomes: [true, true, true],
+          ewmaResponseMs: nameEwma,
+        });
+        cards[f.key] = f;
+        cards[n.key] = n;
+      }
+      return { ...createEmptyProgressState(), cards };
+    };
+
+    expect(
+      evaluateCraftMilestones(
+        buildSplit(bassPositions, null, 1_400),
+        nowMs,
+      ).find((m) => m.id === 'bass-sub-1500')?.earned,
+    ).toBe(false);
+    expect(
+      evaluateCraftMilestones(
+        buildSplit(fullPositions, 1_500, null),
+        nowMs,
+      ).find((m) => m.id === 'full-neck-sub-2s')?.earned,
+    ).toBe(false);
+
+    // Fast opposite direction must NOT mask a slow direction (find=1900 + name=1400 -> calibrated mean 1450 <= 1500).
+    expect(
+      evaluateCraftMilestones(
+        buildSplit(bassPositions, 1_900, 1_400),
+        nowMs,
+      ).find((m) => m.id === 'bass-sub-1500')?.earned,
+    ).toBe(false);
+    expect(
+      evaluateCraftMilestones(
+        buildSplit(fullPositions, 2_200, 1_200),
+        nowMs,
+      ).find((m) => m.id === 'full-neck-sub-2s')?.earned,
+    ).toBe(false);
+
+    // Out-of-Date-range finite nowMs falls back to a valid 28-day calendar with unique YYYY-MM-DD keys.
+    const rhythm = buildRollingRhythm(
+      createEmptyProgressState(),
+      Number.MAX_SAFE_INTEGER,
+    );
+    expect(rhythm.days).toHaveLength(28);
+    expect(new Set(rhythm.days.map((d) => d.dateKey)).size).toBe(28);
+    for (const dot of rhythm.days) {
+      expect(dot.dateKey).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+  });
+
+  it('keeps sweepAccidentalFilter at all when Ch 11 is familiar before Ch 1 is mastered and excludes re-asks from medianSpeedDeltaMs', () => {
+    const nowMs = new Date(2026, 11, 22, 12, 0, 0, 0).getTime();
+    const allPos = getChapterById('full-chromatic')!.positions;
+    // Familiar (not 14-day mastered) across all 78 positions, so Ch 11 is familiar and activeChapter falls back to Ch 1.
+    const allFamiliar = withPositionsAtTier(allPos, {
+      stabilityDays: 6,
+      reps: 3,
+      lastReviewMs: nowMs,
+      recentOutcomes: [true, true, true],
+      ewmaResponseMs: 2_400,
+    });
+    const plan = planDailyTuneUp(allFamiliar, nowMs);
+    expect(plan.pathComplete).toBe(false);
+    expect(plan.activeChapter?.id).toBe('open-octaves');
+    expect(plan.sweepAccidentalFilter).toBe('all');
+
+    // Direct summarizeSession check: inSessionLapsed & post-miss same-card attempts are excluded from pairedDeltas.
+    const posA: FretPosition = { stringNumber: 6, fret: 3 };
+    const posB: FretPosition = { stringNumber: 5, fret: 0 };
+    const prior: ProgressState = {
+      ...createEmptyProgressState(),
+      cards: {
+        'find-fret:6:3': makeCard('find-fret', posA, { ewmaResponseMs: 2_400 }),
+        'find-fret:5:0': makeCard('find-fret', posB, { ewmaResponseMs: 1_500 }),
+      },
+    };
+    const ch3 = getChapterById('string-6-naturals')!;
+    const baseSession = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch3,
+      focus: 'find-fret',
+      progress: prior,
+      nowMs,
+      random: () => 0.2,
+    });
+    const directSummary = summarizeSession(
+      {
+        ...baseSession,
+        attempts: [
+          {
+            promptId: 1,
+            promptKey: 'find:6:7',
+            mode: 'find-fret',
+            position: posA,
+            pitchClass: 7,
+            correct: false,
+            responseMs: 2_000,
+            inputSource: 'touch',
+          },
+          {
+            promptId: 4,
+            promptKey: 'find:6:7',
+            mode: 'find-fret',
+            position: posA,
+            pitchClass: 7,
+            correct: true,
+            responseMs: 600,
+            inputSource: 'touch',
+            inSessionLapsed: true,
+          },
+        ],
+      },
+      prior,
+      prior,
+      nowMs,
+    );
+    expect(directSummary.medianSpeedDeltaMs).toBeNull();
+
+    // Real session flow: miss prompt 1, answer until the missed-queue re-ask is served, answer it fast -> flagged inSessionLapsed and excluded.
+    let progress: ProgressState = {
+      ...createEmptyProgressState(),
+      cards: Object.fromEntries(
+        ch3.positions.map((pos) => {
+          const card = makeCard('find-fret', pos, { ewmaResponseMs: 2_400 });
+          return [card.key, card];
+        }),
+      ),
+    };
+    const flowPrior = progress;
+    let session = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch3,
+      focus: 'find-fret',
+      progress,
+      nowMs,
+      random: () => 0.2,
+    });
+    const missedKey = progressItemKey(
+      'find-fret',
+      session.currentPrompt!.position,
+    );
+    const first = session.currentPrompt!;
+    const missRes = submitSessionAttempt(
+      session,
+      {
+        promptId: first.id,
+        mode: 'find-fret',
+        targetPosition: first.position,
+        targetPitchClass: first.note.pitchClass,
+        correct: false,
+        firstAttempt: true,
+        responseMs: 2_400,
+        timestampMs: nowMs,
+        tappedPosition: {
+          stringNumber: first.position.stringNumber,
+          fret: (first.position.fret + 1) % 12,
+        },
+      },
+      progress,
+    );
+    progress = missRes.progress;
+    session = advanceSessionPrompt(missRes.session, progress, {
+      nowMs,
+      random: () => 0.2,
+    });
+
+    let sawFlaggedReask = false;
+    for (let i = 0; i < 6 && !sawFlaggedReask; i += 1) {
+      const p = session.currentPrompt!;
+      const isReask = session.currentPromptIsReask;
+      const hitRes = submitSessionAttempt(
+        session,
+        {
+          promptId: p.id,
+          mode: 'find-fret',
+          targetPosition: p.position,
+          targetPitchClass: p.note.pitchClass,
+          correct: true,
+          firstAttempt: true,
+          responseMs: isReask ? 600 : 2_400,
+          timestampMs: nowMs + (i + 1) * 1_000,
+          tappedPosition: p.position,
+        },
+        progress,
+      );
+      if (isReask && progressItemKey('find-fret', p.position) === missedKey) {
+        expect(hitRes.session.attempts.at(-1)?.inSessionLapsed).toBe(true);
+        sawFlaggedReask = true;
+      }
+      progress = hitRes.progress;
+      session = advanceSessionPrompt(hitRes.session, progress, {
+        nowMs: nowMs + (i + 1) * 1_000,
+        random: () => 0.2,
+      });
+    }
+    expect(sawFlaggedReask).toBe(true);
+    const flowSummary = summarizeSession(session, flowPrior, progress, nowMs);
+    expect(flowSummary.medianSpeedDeltaMs).toBe(0);
+  });
 });

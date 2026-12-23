@@ -217,6 +217,35 @@
     }
   }
 
+  let midnightTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clearMidnightTimer(): void {
+    if (midnightTimer !== null) {
+      clearTimeout(midnightTimer);
+      midnightTimer = null;
+    }
+  }
+
+  function scheduleNextMidnightRefresh(): void {
+    clearMidnightTimer();
+    const now = new Date();
+    const nextMidnight = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+      0,
+      0,
+      1,
+      0,
+    );
+    const delayMs = Math.max(1_000, nextMidnight.getTime() - now.getTime());
+    midnightTimer = setTimeout(() => {
+      midnightTimer = null;
+      progressClockMs = Date.now();
+      scheduleNextMidnightRefresh();
+    }, delayMs);
+  }
+
   function clearAllTimers(): void {
     clearAdvanceTimer();
     clearGuidedAdvanceTimer();
@@ -227,6 +256,7 @@
       return;
     }
     progressClockMs = Date.now();
+    scheduleNextMidnightRefresh();
     if (settingsOpen) {
       return;
     }
@@ -252,10 +282,12 @@
 
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    scheduleNextMidnightRefresh();
   }
 
   onDestroy(() => {
     clearAllTimers();
+    clearMidnightTimer();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     }

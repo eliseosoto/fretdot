@@ -253,7 +253,7 @@ describe('LearnHub', () => {
     expect(rhythm).toHaveTextContent('6 days in 28');
     expect(
       within(rhythm).getByRole('img', {
-        name: '4-week practice rhythm: 2 active days in the last 7, 6 active days of 28',
+        name: '4-week practice calendar: practiced today',
       }),
     ).toBeInTheDocument();
     const rhythmDots = Array.from(container.querySelectorAll('.rhythm-dot'));
@@ -277,6 +277,7 @@ describe('LearnHub', () => {
     expect(milestoneItems[1]).toHaveAttribute('data-earned', 'false');
     expect(milestoneItems[1]).not.toHaveTextContent('Earned');
     expect(milestones).toHaveTextContent('Sharps & flats');
+    expect(milestones).toHaveTextContent('Full neck < 2 s');
     expect(
       within(
         screen.getByRole('region', { name: 'Fretboard path' }),
@@ -284,14 +285,15 @@ describe('LearnHub', () => {
     ).toHaveLength(11);
   });
 
-  it('shows maintenance neck review breakdown when pathComplete and omits studio cards when props absent', () => {
+  it('shows maintenance neck review breakdown when pathComplete, omits studio cards when props absent, and focuses top heading on return', async () => {
     const chapters = getTrackProgress(createEmptyProgressState(), 0);
-    const { rerender } = render(LearnHub, {
+    const { rerender, unmount } = render(LearnHub, {
       neckSummary: EMPTY_SUMMARY,
       chapters,
       weakSpotCount: 0,
       selectedChapterId: null,
       sessionFocus: 'both',
+      focusHeadingOnMount: true,
       onChangeSessionFocus: vi.fn(),
       onSelectChapterMap: vi.fn(),
       onOpenLesson: vi.fn(),
@@ -300,6 +302,9 @@ describe('LearnHub', () => {
       onDrillWeakSpots: vi.fn(),
     });
 
+    expect(
+      screen.getByRole('heading', { name: 'Fretboard mastery' }),
+    ).toHaveFocus();
     expect(
       screen.queryByRole('region', { name: "Today's Tune-Up" }),
     ).not.toBeInTheDocument();
@@ -310,7 +315,7 @@ describe('LearnHub', () => {
       screen.queryByRole('region', { name: 'Craft milestones' }),
     ).not.toBeInTheDocument();
 
-    return rerender({
+    await rerender({
       tuneUpPlan: {
         totalPrompts: 14,
         dueCount: 3,
@@ -324,11 +329,57 @@ describe('LearnHub', () => {
         pathComplete: true,
       },
       onStartTuneUp: vi.fn(),
-    }).then(() => {
-      const tuneUp = screen.getByRole('region', { name: "Today's Tune-Up" });
-      expect(tuneUp).toHaveTextContent(
-        '3 due · 6-string sweep · 5 neck review',
-      );
     });
+    const tuneUp = screen.getByRole('region', { name: "Today's Tune-Up" });
+    expect(tuneUp).toHaveTextContent('3 due · 6-string sweep · 5 neck review');
+    unmount();
+
+    const days = Array.from({ length: 28 }, (_, idx) => ({
+      dateKey: `2026-12-${String(idx + 1).padStart(2, '0')}`,
+      count: 0,
+      level: 0 as const,
+      isToday: idx === 27,
+    }));
+    render(LearnHub, {
+      neckSummary: EMPTY_SUMMARY,
+      chapters,
+      weakSpotCount: 0,
+      selectedChapterId: null,
+      sessionFocus: 'both',
+      focusHeadingOnMount: true,
+      tuneUpPlan: {
+        totalPrompts: 12,
+        dueCount: 0,
+        chapterCount: 12,
+        sweepCount: 0,
+        activeChapter: DEFAULT_CURRICULUM_TRACK.chapters[0]!,
+        duePositions: [],
+        sweepAccidentalFilter: 'natural',
+        sweepPattern: 'one-note',
+        sweepDirection: 'ascending',
+        pathComplete: false,
+      },
+      rollingRhythm: {
+        days,
+        activeDaysLast7: 0,
+        activeDaysLast28: 0,
+        practicedToday: false,
+      },
+      onStartTuneUp: vi.fn(),
+      onChangeSessionFocus: vi.fn(),
+      onSelectChapterMap: vi.fn(),
+      onOpenLesson: vi.fn(),
+      onTestOutChapter: vi.fn(),
+      onPracticeChapter: vi.fn(),
+      onDrillWeakSpots: vi.fn(),
+    });
+    expect(
+      screen.getByRole('heading', { name: "Today's Tune-Up" }),
+    ).toHaveFocus();
+    expect(
+      screen.getByRole('img', {
+        name: '4-week practice calendar: not practiced yet today',
+      }),
+    ).toBeInTheDocument();
   });
 });

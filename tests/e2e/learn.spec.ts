@@ -471,9 +471,10 @@ test('passes interleaved Chapter 3 Test-Out, shows summary card, and persists un
   );
 
   await summary.getByRole('button', { name: 'Back to Learn' }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Fretboard path' }),
-  ).toBeFocused();
+  const tuneUpHeading = page.getByRole('heading', { name: "Today's Tune-Up" });
+  await expect(tuneUpHeading).toBeFocused();
+  await expect(tuneUpHeading).toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(80);
   const statusOf = (index: number) =>
     chapters.nth(index).locator('.status-badge');
   await expect(statusOf(2)).toHaveAttribute('data-status', 'familiar');
