@@ -27,6 +27,7 @@
 
     /* Mastery heatmap tiers (colorblind-safe luminance + hue progression) */
     --color-tier-learning: oklch(64% 0.16 28);
+    --color-tier-learning-text: oklch(82% 0.12 28);
     --color-tier-learning-soft: oklch(
       from var(--color-tier-learning) l c h / 22%
     );
@@ -53,6 +54,7 @@
       from var(--color-speed-hesitant) l c h / 22%
     );
     --color-speed-slow: oklch(64% 0.16 28);
+    --color-speed-slow-text: oklch(82% 0.12 28);
     --color-speed-slow-soft: oklch(from var(--color-speed-slow) l c h / 22%);
 
     /* Fretboard instrument palette (Modern Obsidian Tactile) */

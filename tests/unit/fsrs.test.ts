@@ -348,6 +348,20 @@ describe('Hybrid FSRS and progress recording', () => {
     );
     expect(sharpCard.accidentalExposure).toEqual({ sharp: 1, flat: 0 });
 
+    // Wrong answers do not increment accidentalExposure.
+    const missedFlat = updateCardProgress(
+      sharpCard,
+      'find-fret',
+      accidentalPos,
+      {
+        correct: false,
+        responseMs: 1_200,
+        timestampMs: 1_500,
+        accidental: 'flat',
+      },
+    );
+    expect(missedFlat.accidentalExposure).toEqual({ sharp: 1, flat: 0 });
+
     const flatCard = updateCardProgress(sharpCard, 'find-fret', accidentalPos, {
       correct: true,
       responseMs: 1_200,

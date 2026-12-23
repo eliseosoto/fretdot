@@ -224,9 +224,12 @@ export interface MessageCatalog {
     readonly rhythmTitle: string;
     readonly rhythmWeekSummary: (count: number) => string;
     readonly rhythmMonthSummary: (count: number) => string;
-    readonly rhythmGridLabel: (activeDays: number) => string;
-    readonly rhythmDayTitle: (dateKey: string, count: number) => string;
+    readonly rhythmGridLabel: (
+      activeDaysLast7: number,
+      activeDaysLast28: number,
+    ) => string;
     readonly milestonesTitle: string;
+    readonly milestoneEarnedLabel: string;
     readonly milestonesEarnedRatio: (earned: number, total: number) => string;
     readonly milestones: Readonly<
       Record<
@@ -317,6 +320,13 @@ export interface MessageCatalog {
     readonly summarySpeedFaster: (ms: number) => string;
     readonly summarySpeedSlower: (ms: number) => string;
     readonly summaryNeckDiffHint: string;
+    readonly summaryLevelUpRowLabel: (
+      noteLabel: string,
+      positionLabel: string,
+      modeLabel: string,
+      fromTierLabel: string,
+      toTierLabel: string,
+    ) => string;
     readonly summaryLeveledUpMarkerRole: string;
     readonly summaryMilestonesTitle: string;
     readonly summaryUnlockedTitle: string;

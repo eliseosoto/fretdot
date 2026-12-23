@@ -456,6 +456,7 @@ test('passes interleaved Chapter 3 Test-Out, shows summary card, and persists un
   );
   expect(summaryOverflowX).toBe(false);
 
+  await page.mouse.move(0, 0);
   await expect(page).toHaveScreenshot('learn-summary.png', { fullPage: true });
 
   const pulsingMarkers = page.locator(
@@ -516,10 +517,51 @@ test.describe('Learn es-MX layout', () => {
   test('renders Aprender, Mapa, Lección, and Sesión guiada cleanly without overflow', async ({
     page,
   }, testInfo) => {
-    // Deterministic prompts so the overflow check sees the same copy each run.
-    await page.addInitScript(() => {
-      Math.random = () => 0.05;
-    });
+    // Deterministic prompts and seeded progress/dailyPractice in browser timezone.
+    const seed = buildSeededProgress();
+    await page.addInitScript(
+      (payload) => {
+        const today = new Date();
+        const key = (daysAgo: number) => {
+          const d = new Date(
+            today.getFullYear(),
+            today.getMonth(),
+            today.getDate() - daysAgo,
+            12,
+            0,
+            0,
+            0,
+          );
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        };
+        window.localStorage.setItem(
+          'fretdot:progress:v1',
+          JSON.stringify({
+            ...payload,
+            dailyPractice: {
+              [key(0)]: 14,
+              [key(2)]: 6,
+              [key(5)]: 26,
+            },
+          }),
+        );
+        Math.random = () => 0.05;
+      },
+      {
+        ...seed,
+        unlockedChapterIds: [
+          'fret-landmarks',
+          'string-6-naturals',
+          'string-1-mirror',
+          'string-5-naturals',
+          'string-4-octaves',
+          'string-3-octaves',
+          'string-2-naturals',
+          'full-neck-naturals',
+        ],
+        seenLessonChapterIds: [],
+      },
+    );
     await page.goto('/');
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.evaluate(() => document.fonts.ready);
@@ -528,6 +570,17 @@ test.describe('Learn es-MX layout', () => {
     await expect(
       page.getByRole('region', { name: 'Dominio del diapasón' }),
     ).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Calentamiento de hoy' }),
+    ).toBeVisible();
+    const rhythmEs = page.getByRole('region', { name: 'Ritmo de práctica' });
+    await expect(rhythmEs).toContainText('3 días en los últimos 7');
+    await expect(rhythmEs.locator('.rhythm-dot')).toHaveCount(28);
+    await expect(
+      page
+        .getByRole('region', { name: 'Hitos de dominio' })
+        .getByRole('listitem'),
+    ).toHaveCount(6);
 
     const pathOverflowX = await page.evaluate(
       () =>
@@ -558,6 +611,13 @@ test.describe('Learn es-MX layout', () => {
     await expect(
       page.getByRole('list', { name: 'Leyenda de velocidad de respuesta' }),
     ).toBeVisible();
+    const crispEsCell = page.locator('button.cell[data-pos="6:0"]');
+    await crispEsCell.click();
+    await expect(
+      page
+        .getByRole('region', { name: 'Detalles de dominio del traste' })
+        .locator('.speed-pill'),
+    ).toHaveAttribute('data-speed', 'crisp');
     expect(
       await page.evaluate(
         () =>
@@ -569,6 +629,43 @@ test.describe('Learn es-MX layout', () => {
     if (isMobile) {
       await page.getByRole('button', { name: 'Camino' }).click();
     }
+
+    await page
+      .getByRole('region', { name: 'Calentamiento de hoy' })
+      .getByRole('button', { name: 'Iniciar calentamiento' })
+      .click();
+    const esBanner = page.getByRole('region', { name: 'Sesión guiada' });
+    await expect(
+      esBanner.getByRole('heading', { name: 'Calentamiento de hoy' }),
+    ).toBeVisible();
+    await expect(esBanner).toContainText('0/16');
+    await expect(esBanner.locator('.sweep-dot')).toHaveCount(6);
+    const tuneUpEsOverflow = await page.evaluate(() => {
+      const workspace = document.querySelector('.workspace')!;
+      const neck = document.querySelector('.neck')!;
+      const lastFret = document
+        .querySelector('button[data-pos="6:12"]')!
+        .getBoundingClientRect();
+      return {
+        x:
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+        y: document.documentElement.scrollHeight > window.innerHeight,
+        workspaceClipped: workspace.scrollHeight > workspace.clientHeight + 1,
+        neckClipped: neck.scrollHeight > neck.clientHeight + 1,
+        lastFretClipped: lastFret.bottom > window.innerHeight + 1,
+      };
+    });
+    expect(tuneUpEsOverflow).toEqual({
+      x: false,
+      y: false,
+      workspaceClipped: false,
+      neckClipped: false,
+      lastFretClipped: false,
+    });
+    await page
+      .getByRole('button', { name: 'Salir de la sesión guiada' })
+      .click();
 
     const firstChapter = page
       .getByRole('region', { name: 'Ruta del diapasón' })
@@ -1081,34 +1178,46 @@ test('supports Today Tune-Up, Speed Heatmap, rhythm grid, and milestones while k
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
   const seed = buildSeededProgress();
-  const today = new Date();
-  const dateKey = (daysAgo: number) => {
-    const d = new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate() - daysAgo,
-      12,
-      0,
-      0,
-      0,
-    );
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
   await page.addInitScript(
     (payload) => {
+      const today = new Date();
+      const key = (daysAgo: number) => {
+        const d = new Date(
+          today.getFullYear(),
+          today.getMonth(),
+          today.getDate() - daysAgo,
+          12,
+          0,
+          0,
+          0,
+        );
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      };
       window.localStorage.setItem(
         'fretdot:progress:v1',
-        JSON.stringify(payload),
+        JSON.stringify({
+          ...payload,
+          dailyPractice: {
+            [key(0)]: 14,
+            [key(2)]: 6,
+            [key(5)]: 26,
+          },
+        }),
       );
       Math.random = () => 0.1;
     },
     {
       ...seed,
-      dailyPractice: {
-        [dateKey(0)]: 14,
-        [dateKey(2)]: 6,
-        [dateKey(5)]: 26,
-      },
+      unlockedChapterIds: [
+        'fret-landmarks',
+        'string-6-naturals',
+        'string-1-mirror',
+        'string-5-naturals',
+        'string-4-octaves',
+        'string-3-octaves',
+        'string-2-naturals',
+        'full-neck-naturals',
+      ],
     },
   );
 
@@ -1185,8 +1294,10 @@ test('supports Today Tune-Up, Speed Heatmap, rhythm grid, and milestones while k
     banner.getByRole('heading', { name: "Today's Tune-Up" }),
   ).toBeVisible();
   await expect(banner).toContainText('0/16');
+  await expect(banner.locator('.sweep-dot')).toHaveCount(6);
 
   const tuneUpOverflow = await page.evaluate(() => {
+    const workspace = document.querySelector('.workspace')!;
     const neck = document.querySelector('.neck')!;
     const lastFret = document
       .querySelector('button[data-pos="6:12"]')!
@@ -1196,6 +1307,7 @@ test('supports Today Tune-Up, Speed Heatmap, rhythm grid, and milestones while k
         document.documentElement.scrollWidth >
         document.documentElement.clientWidth,
       y: document.documentElement.scrollHeight > window.innerHeight,
+      workspaceClipped: workspace.scrollHeight > workspace.clientHeight + 1,
       neckClipped: neck.scrollHeight > neck.clientHeight + 1,
       lastFretClipped: lastFret.bottom > window.innerHeight + 1,
     };
@@ -1203,6 +1315,7 @@ test('supports Today Tune-Up, Speed Heatmap, rhythm grid, and milestones while k
   expect(tuneUpOverflow).toEqual({
     x: false,
     y: false,
+    workspaceClipped: false,
     neckClipped: false,
     lastFretClipped: false,
   });

@@ -240,7 +240,9 @@ describe('LearnHub', () => {
     const tuneUp = screen.getByRole('region', { name: "Today's Tune-Up" });
     expect(tuneUp).toHaveTextContent('~3 min');
     expect(tuneUp).toHaveTextContent('16 prompts');
-    expect(tuneUp).toHaveTextContent('4 due · 6-string sweep');
+    expect(tuneUp).toHaveTextContent(
+      '4 due · 6-string sweep · 6 from Open Strings & 12th Fret',
+    );
     await fireEvent.click(
       within(tuneUp).getByRole('button', { name: 'Start tune-up' }),
     );
@@ -251,19 +253,82 @@ describe('LearnHub', () => {
     expect(rhythm).toHaveTextContent('6 days in 28');
     expect(
       within(rhythm).getByRole('img', {
-        name: '4-week practice rhythm: 6 of 28 days active',
+        name: '4-week practice rhythm: 2 active days in the last 7, 6 active days of 28',
       }),
     ).toBeInTheDocument();
-    expect(container.querySelectorAll('.rhythm-dot')).toHaveLength(28);
+    const rhythmDots = Array.from(container.querySelectorAll('.rhythm-dot'));
+    expect(rhythmDots).toHaveLength(28);
+    expect(rhythmDots[27]).toHaveAttribute('data-level', '2');
+    expect(rhythmDots[27]).toHaveAttribute('data-today', 'true');
+    expect(rhythmDots[0]).toHaveAttribute('data-level', '1');
+    expect(rhythmDots[0]).toHaveAttribute('data-today', 'false');
+    expect(rhythmDots[1]).toHaveAttribute('data-level', '0');
+    for (const dot of rhythmDots) {
+      expect(dot).not.toHaveAttribute('title');
+    }
 
     const milestones = screen.getByRole('region', { name: 'Craft milestones' });
     expect(milestones).toHaveTextContent('1/6');
-    expect(within(milestones).getAllByRole('listitem')).toHaveLength(6);
-    expect(milestones).toHaveTextContent('Open anchors');
+    const milestoneItems = within(milestones).getAllByRole('listitem');
+    expect(milestoneItems).toHaveLength(6);
+    expect(milestoneItems[0]).toHaveAttribute('data-earned', 'true');
+    expect(milestoneItems[0]).toHaveTextContent('Open anchors');
+    expect(milestoneItems[0]).toHaveTextContent('Earned');
+    expect(milestoneItems[1]).toHaveAttribute('data-earned', 'false');
+    expect(milestoneItems[1]).not.toHaveTextContent('Earned');
+    expect(milestones).toHaveTextContent('Sharps & flats');
     expect(
       within(
         screen.getByRole('region', { name: 'Fretboard path' }),
       ).getAllByRole('listitem'),
     ).toHaveLength(11);
+  });
+
+  it('shows maintenance neck review breakdown when pathComplete and omits studio cards when props absent', () => {
+    const chapters = getTrackProgress(createEmptyProgressState(), 0);
+    const { rerender } = render(LearnHub, {
+      neckSummary: EMPTY_SUMMARY,
+      chapters,
+      weakSpotCount: 0,
+      selectedChapterId: null,
+      sessionFocus: 'both',
+      onChangeSessionFocus: vi.fn(),
+      onSelectChapterMap: vi.fn(),
+      onOpenLesson: vi.fn(),
+      onTestOutChapter: vi.fn(),
+      onPracticeChapter: vi.fn(),
+      onDrillWeakSpots: vi.fn(),
+    });
+
+    expect(
+      screen.queryByRole('region', { name: "Today's Tune-Up" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Practice rhythm' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Craft milestones' }),
+    ).not.toBeInTheDocument();
+
+    return rerender({
+      tuneUpPlan: {
+        totalPrompts: 14,
+        dueCount: 3,
+        chapterCount: 5,
+        sweepCount: 6,
+        activeChapter: null,
+        duePositions: [],
+        sweepAccidentalFilter: 'all',
+        sweepPattern: 'circle-of-fourths',
+        sweepDirection: 'descending',
+        pathComplete: true,
+      },
+      onStartTuneUp: vi.fn(),
+    }).then(() => {
+      const tuneUp = screen.getByRole('region', { name: "Today's Tune-Up" });
+      expect(tuneUp).toHaveTextContent(
+        '3 due · 6-string sweep · 5 neck review',
+      );
+    });
   });
 });

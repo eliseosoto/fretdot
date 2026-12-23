@@ -275,6 +275,7 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   expect(catalog.learn.tuneUpAgain.trim().length).toBeGreaterThan(0);
   expect(catalog.learn.tuneUpDuePart(1).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.tuneUpDuePart(4).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.tuneUpSweepPart(1).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.tuneUpSweepPart(6).trim().length).toBeGreaterThan(0);
   expect(
     catalog.learn.tuneUpChapterPart(5, 'Ch 1').trim().length,
@@ -289,17 +290,10 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   expect(catalog.learn.rhythmWeekSummary(5).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.rhythmMonthSummary(1).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.rhythmMonthSummary(12).trim().length).toBeGreaterThan(0);
-  expect(catalog.learn.rhythmGridLabel(12).trim().length).toBeGreaterThan(0);
-  expect(
-    catalog.learn.rhythmDayTitle('2026-12-22', 0).trim().length,
-  ).toBeGreaterThan(0);
-  expect(
-    catalog.learn.rhythmDayTitle('2026-12-22', 1).trim().length,
-  ).toBeGreaterThan(0);
-  expect(
-    catalog.learn.rhythmDayTitle('2026-12-22', 8).trim().length,
-  ).toBeGreaterThan(0);
+  expect(catalog.learn.rhythmGridLabel(1, 1).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.rhythmGridLabel(3, 12).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.milestonesTitle.trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.milestoneEarnedLabel.trim().length).toBeGreaterThan(0);
   expect(
     catalog.learn.milestonesEarnedRatio(2, 6).trim().length,
   ).toBeGreaterThan(0);
@@ -327,6 +321,11 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
     0,
   );
   expect(catalog.learn.summaryNeckDiffHint.trim().length).toBeGreaterThan(0);
+  expect(
+    catalog.learn
+      .summaryLevelUpRowLabel('E', '6th string', 'Find', 'Learning', 'Familiar')
+      .trim().length,
+  ).toBeGreaterThan(0);
   expect(
     catalog.learn.summaryLeveledUpMarkerRole.trim().length,
   ).toBeGreaterThan(0);
@@ -435,6 +434,64 @@ describe('i18n catalogs', () => {
       .map((part) => part.value)
       .join(' ');
     expect(esFind).toBe('Encuentra Sol# en la Cuerda 6');
+
+    expect(enUS.learn.milestones['enharmonic-bilingual'].title).toBe(
+      'Sharps & flats',
+    );
+    expect(enUS.learn.milestoneEarnedLabel).toBe('Earned');
+    expect(enUS.learn.speedBandLabels.hesitant).toBe('Hesitant (2.0–2.5 s)');
+    expect(enUS.learn.tuneUpSweepPart(1)).toBe('1-string sweep');
+    expect(enUS.learn.tuneUpSweepPart(6)).toBe('6-string sweep');
+    expect(enUS.learn.rhythmGridLabel(1, 1)).toBe(
+      '4-week practice rhythm: 1 active day in the last 7, 1 active day of 28',
+    );
+    expect(enUS.learn.rhythmGridLabel(3, 12)).toBe(
+      '4-week practice rhythm: 3 active days in the last 7, 12 active days of 28',
+    );
+    expect(
+      enUS.fretboard.speedCellLabel(6, 0, 'Crisp (< 1.3 s)', '1.1 s', false),
+    ).toBe('String 6, open, Crisp (< 1.3 s), 1.1 s');
+    expect(
+      enUS.fretboard.speedCellLabel(6, 3, 'Crisp (< 1.3 s)', '1.1 s', true),
+    ).toBe('String 6, fret 3, Crisp (< 1.3 s), 1.1 s, due for review');
+    expect(
+      enUS.fretboard.speedCellLabel(6, 0, 'No timing yet', null, false),
+    ).toBe('String 6, open, No timing yet');
+    expect(
+      enUS.fretboard.speedCellLabel(6, 3, 'No timing yet', null, true),
+    ).toBe('String 6, fret 3, No timing yet, due for review');
+
+    expect(esMX.learn.tuneUpTitle).toBe('Calentamiento de hoy');
+    expect(esMX.learn.tuneUpStart).toBe('Iniciar calentamiento');
+    expect(esMX.learn.tuneUpSummaryTitle).toBe('Calentamiento completado');
+    expect(esMX.learn.tuneUpAgain).toBe('Otro calentamiento');
+    expect(esMX.learn.milestonesTitle).toBe('Hitos de dominio');
+    expect(esMX.learn.milestoneEarnedLabel).toBe('Logrado');
+    expect(esMX.learn.speedBandLabels.hesitant).toBe('Con pausa (2.0–2.5 s)');
+    expect(esMX.learn.milestones['enharmonic-bilingual']).toEqual({
+      title: 'Sostenidos y bemoles',
+      subtitle: 'Alteraciones en cuerdas 6–4 en Familiar (# y ♭)',
+    });
+    expect(esMX.learn.tuneUpSweepPart(1)).toBe('barrido de 1 cuerda');
+    expect(esMX.learn.tuneUpSweepPart(6)).toBe('barrido de 6 cuerdas');
+    expect(esMX.learn.rhythmGridLabel(1, 1)).toBe(
+      'Ritmo de práctica de 4 semanas: 1 día activo en los últimos 7, 1 día activo de 28',
+    );
+    expect(esMX.learn.rhythmGridLabel(3, 12)).toBe(
+      'Ritmo de práctica de 4 semanas: 3 días activos en los últimos 7, 12 días activos de 28',
+    );
+    expect(
+      esMX.fretboard.speedCellLabel(6, 0, 'Ágil (< 1.3 s)', '1.1 s', false),
+    ).toBe('Cuerda 6, al aire, Ágil (< 1.3 s), 1.1 s');
+    expect(
+      esMX.fretboard.speedCellLabel(6, 3, 'Ágil (< 1.3 s)', '1.1 s', true),
+    ).toBe('Cuerda 6, traste 3, Ágil (< 1.3 s), 1.1 s, por repasar');
+    expect(
+      esMX.fretboard.speedCellLabel(6, 0, 'Sin tiempo aún', null, false),
+    ).toBe('Cuerda 6, al aire, Sin tiempo aún');
+    expect(
+      esMX.fretboard.speedCellLabel(6, 3, 'Sin tiempo aún', null, true),
+    ).toBe('Cuerda 6, traste 3, Sin tiempo aún, por repasar');
   });
 
   it('falls back to engine metadata for custom unregistered audio engines', () => {

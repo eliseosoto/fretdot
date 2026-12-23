@@ -111,6 +111,10 @@
           <span>{i18n.messages.learn.speedBandShortLabels[band]}</span>
         </li>
       {/each}
+      <li class="legend-item">
+        <span class="swatch swatch-due" aria-hidden="true"></span>
+        <span>{i18n.messages.learn.dueBadge}</span>
+      </li>
     </ul>
   {:else}
     <ul class="legend" aria-label={i18n.messages.learn.legendLabel}>
@@ -222,6 +226,7 @@
 
   .filter-toggle {
     display: inline-flex;
+    flex-wrap: wrap;
     padding: 0.14rem;
     border-radius: var(--radius-pill);
     background: var(--color-surface);
@@ -238,6 +243,7 @@
     font-size: 0.68rem;
     font-weight: 600;
     line-height: 1.1;
+    min-block-size: 1.5rem;
     padding: 0.32rem 0.48rem;
     cursor: pointer;
     touch-action: manipulation;
@@ -433,7 +439,7 @@
     &[data-tier='learning'] {
       background: var(--color-tier-learning-soft);
       border-color: oklch(from var(--color-tier-learning) l c h / 45%);
-      color: var(--color-tier-learning);
+      color: var(--color-tier-learning-text);
     }
 
     &[data-tier='familiar'] {
@@ -479,7 +485,7 @@
     &[data-speed='slow'] {
       background: var(--color-speed-slow-soft);
       border-color: oklch(from var(--color-speed-slow) l c h / 45%);
-      color: var(--color-speed-slow);
+      color: var(--color-speed-slow-text);
     }
   }
 
@@ -554,6 +560,9 @@
 
       &[data-tier='fluent'],
       &[data-speed='steady'] {
+        width: 0.72rem;
+        height: 0.72rem;
+        border-width: 3px;
         border-style: double;
       }
 

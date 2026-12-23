@@ -380,7 +380,7 @@ describe('audio/registry and player', () => {
     await Promise.resolve();
   });
 
-  it('schedules startOffsetSec cleanly on both engines and plays all 3 musical cues', async () => {
+  it('schedules startOffsetSec cleanly on both engines, clamps invalid values, and plays all 3 musical cues', async () => {
     const { KarplusStrongEngine, CleanToneEngine } = await import('$lib/audio');
     const ks = new KarplusStrongEngine();
     const ksStart = vi.fn();
@@ -405,10 +405,20 @@ describe('audio/registry and player', () => {
       frequencyHz: 220,
       startOffsetSec: 0.25,
     });
-    expect(ksStart).toHaveBeenCalledWith(2.25);
+    expect(ksStart).toHaveBeenLastCalledWith(2.25);
+
+    for (const invalid of [-0.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      ks.playNote(ksCtx, {} as AudioNode, {
+        frequencyHz: 220,
+        startOffsetSec: invalid,
+      });
+      expect(ksStart).toHaveBeenLastCalledWith(2.0);
+    }
 
     const tone = new CleanToneEngine();
     const toneStarts: number[] = [];
+    const toneStops: number[] = [];
+    const envExpRamps: number[] = [];
     const toneCtx = {
       currentTime: 1.0,
       createOscillator: vi.fn(() => ({
@@ -417,14 +427,15 @@ describe('audio/registry and player', () => {
         connect: vi.fn(),
         disconnect: vi.fn(),
         start: (t: number) => toneStarts.push(t),
-        stop: vi.fn(),
+        stop: (t: number) => toneStops.push(t),
         onended: null,
       })),
       createGain: vi.fn(() => ({
         gain: {
           setValueAtTime: vi.fn(),
           linearRampToValueAtTime: vi.fn(),
-          exponentialRampToValueAtTime: vi.fn(),
+          exponentialRampToValueAtTime: (_v: number, t: number) =>
+            envExpRamps.push(t),
         },
         connect: vi.fn(),
         disconnect: vi.fn(),
@@ -440,8 +451,21 @@ describe('audio/registry and player', () => {
     tone.playNote(toneCtx, {} as AudioNode, {
       frequencyHz: 440,
       startOffsetSec: 0.15,
+      durationSec: 0.001, // clamped to ATTACK_SEC (0.008) + 0.02 = 0.028
     });
     expect(toneStarts).toEqual([1.15, 1.15]);
+    expect(envExpRamps[0]).toBeCloseTo(1.178, 5);
+    expect(toneStops[0]).toBeCloseTo(1.198, 5);
+
+    toneStarts.length = 0;
+    envExpRamps.length = 0;
+    tone.playNote(toneCtx, {} as AudioNode, {
+      frequencyHz: 440,
+      startOffsetSec: Number.NaN,
+      durationSec: Number.NaN,
+    });
+    expect(toneStarts).toEqual([1.0, 1.0]);
+    expect(envExpRamps[0]).toBeCloseTo(2.1, 5);
 
     const playSpy = vi.fn();
     const registry = new AudioEngineRegistry();
@@ -464,12 +488,21 @@ describe('audio/registry and player', () => {
     ).toEqual([0, 0.085, 0.17, 0.26]);
 
     playSpy.mockClear();
-    expect(player.playChordCue('clean-sweep')).toBe(true);
-    expect(playSpy).toHaveBeenCalledTimes(2);
+    expect(player.playChordCue('clean-sweep', 0.2)).toBe(true);
+    const offsetCalls = playSpy.mock.calls.map(
+      (c) => (c[2] as { startOffsetSec: number }).startOffsetSec,
+    );
+    expect(offsetCalls).toHaveLength(2);
+    expect(offsetCalls[0]).toBeCloseTo(0.2, 5);
+    expect(offsetCalls[1]).toBeCloseTo(0.29, 5);
 
     playSpy.mockClear();
-    expect(player.playChordCue('milestone')).toBe(true);
-    expect(playSpy).toHaveBeenCalledTimes(3);
+    expect(player.playChordCue('milestone', Number.NaN)).toBe(true);
+    expect(
+      playSpy.mock.calls.map(
+        (c) => (c[2] as { startOffsetSec: number }).startOffsetSec,
+      ),
+    ).toEqual([0, 0.095, 0.19]);
 
     player.setMuted(true);
     playSpy.mockClear();

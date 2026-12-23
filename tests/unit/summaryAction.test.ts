@@ -145,6 +145,27 @@ describe('resolveSummaryPrimaryAction', () => {
       }),
     ).toEqual({ kind: 'tune-up' });
 
+    const nextUnlockedTrack = freshTrack.map((item) =>
+      item.chapter.id === chapters[1]!.id ? { ...item, unlocked: true } : item,
+    );
+    expect(
+      resolveSummaryPrimaryAction({
+        summary: makeSummary({ kind: 'tune-up', unlockedChapterIds: [] }),
+        chapter: chapters[0]!,
+        trackProgress: nextUnlockedTrack,
+        weakSpotCount: 3,
+      }),
+    ).toEqual({ kind: 'tune-up' });
+
+    expect(
+      resolveSummaryPrimaryAction({
+        summary: makeSummary({ kind: 'tune-up' }),
+        chapter: null,
+        trackProgress: freshTrack,
+        weakSpotCount: 0,
+      }),
+    ).toEqual({ kind: 'tune-up' });
+
     expect(
       resolveSummaryPrimaryAction({
         summary: makeSummary({

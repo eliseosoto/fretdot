@@ -52,6 +52,7 @@ export {
   MASTERED_MIN_REPS,
   MASTERED_MIN_STABILITY_DAYS,
   MASTERY_TIER_RANK,
+  calibratedEwmaResponseMs,
   computeMedian,
   getAllCellMasteries,
   getCardFromState,

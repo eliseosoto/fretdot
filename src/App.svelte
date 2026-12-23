@@ -871,7 +871,9 @@
   });
 
   const summaryChapterTitle = $derived(
-    learnScreen.kind === 'summary' && learnScreen.chapter
+    learnScreen.kind === 'summary' &&
+      learnScreen.summary.kind !== 'tune-up' &&
+      learnScreen.chapter
       ? getChapterCopy(i18n.messages, learnScreen.chapter.id).title
       : null,
   );
@@ -900,15 +902,11 @@
       seen.push(key);
       const note = getNoteAt(item.position.stringNumber, item.position.fret);
       const label = formatPitchClass(note.pitchClass, notation, 'sharp');
-      const selected =
-        summarySelectedPosition !== null &&
-        positionKey(summarySelectedPosition) === key;
       list.push({
         position: item.position,
         label,
         tone: 'correct',
         ariaLabel: `${label}, ${i18n.messages.learn.summaryLeveledUpMarkerRole}`,
-        pressed: selected,
         pulse: true,
       });
     }
@@ -1083,12 +1081,25 @@
         progress,
         nowMs,
       );
+      const finalRoundClean =
+        previousSweepRound !== null &&
+        (() => {
+          const roundAttempts = nextSession.attempts.filter(
+            (attempt) => attempt.sweepRoundIndex === previousSweepRound,
+          );
+          return (
+            roundAttempts.length >= 6 &&
+            roundAttempts.every(
+              (attempt) => attempt.correct && !attempt.revealed,
+            )
+          );
+        })();
       if (result.summary.unlockedChapterIds.length > 0) {
-        audioPlayer.playChordCue('chapter-unlock');
+        audioPlayer.playChordCue('chapter-unlock', 0.15);
       } else if ((result.summary.unlockedMilestoneIds?.length ?? 0) > 0) {
-        audioPlayer.playChordCue('milestone');
-      } else if ((result.summary.cleanSweepRounds ?? 0) > 0) {
-        audioPlayer.playChordCue('clean-sweep');
+        audioPlayer.playChordCue('milestone', 0.15);
+      } else if (finalRoundClean) {
+        audioPlayer.playChordCue('clean-sweep', 0.15);
       }
       progress = result.progress;
       progressClockMs = nowMs;
@@ -1111,23 +1122,9 @@
     }
 
     guidedSession = nextSession;
-    const nextSweepRound = nextSession.activeSweepEntry?.roundIndex ?? null;
-    const completedSweepRound =
-      previousSweepRound !== null && nextSweepRound !== previousSweepRound;
     const nextPromptIsNameNote =
       !nextSession.blockTransitionPending &&
       nextSession.currentPrompt?.mode === 'name-note';
-    if (completedSweepRound && !nextPromptIsNameNote) {
-      const roundAttempts = nextSession.attempts.filter(
-        (attempt) => attempt.sweepRoundIndex === previousSweepRound,
-      );
-      if (
-        roundAttempts.length >= 6 &&
-        roundAttempts.every((attempt) => attempt.correct && !attempt.revealed)
-      ) {
-        audioPlayer.playChordCue('clean-sweep');
-      }
-    }
     const modeChanged =
       previousMode !== null &&
       nextSession.currentPrompt !== null &&
@@ -1514,7 +1511,8 @@
         correct: result.correct,
         firstAttempt: isFirst,
         accidental:
-          guidedSession.accidentalFilter === 'all'
+          guidedSession.accidentalFilter !== 'sharp' &&
+          guidedSession.accidentalFilter !== 'flat'
             ? guidedActivePrompt.accidental
             : undefined,
         responseMs,
@@ -1544,6 +1542,34 @@
         fret: position.fret,
         speedCue: isFirst ? buildRecallSpeedCue(responseMs, 'find-fret') : null,
       };
+      const isFinalPrompt =
+        submitted.session.completedPrompts + 1 >=
+        submitted.session.totalTargetPrompts;
+      const sweepEntry = submitted.session.activeSweepEntry;
+      if (
+        !isFinalPrompt &&
+        submitted.session.drillKind === 'one-note-sweep' &&
+        !submitted.session.currentPromptIsReask &&
+        sweepEntry != null
+      ) {
+        const roundIdx = sweepEntry.roundIndex;
+        const roundHasMore = submitted.session.sweepQueue.some(
+          (entry) => entry.roundIndex === roundIdx,
+        );
+        if (!roundHasMore) {
+          const roundAttempts = submitted.session.attempts.filter(
+            (attempt) => attempt.sweepRoundIndex === roundIdx,
+          );
+          if (
+            roundAttempts.length >= 6 &&
+            roundAttempts.every(
+              (attempt) => attempt.correct && !attempt.revealed,
+            )
+          ) {
+            audioPlayer.playChordCue('clean-sweep', 0.22);
+          }
+        }
+      }
       scheduleGuidedAdvance();
     } else {
       guidedWrongAttemptCount += 1;
@@ -2008,6 +2034,7 @@
     startGuidedSession({
       kind: 'tune-up',
       focus: 'both',
+      orderPreference: sessionFocus === 'both' ? sessionOrder : 'auto',
     });
   }
 
@@ -2514,7 +2541,9 @@
       <Fretboard
         markers={summaryMarkers}
         heatmapCells={combinedHeatmapCells}
-        highlightedPositions={learnScreen.chapter?.positions ?? null}
+        highlightedPositions={learnScreen.summary.kind === 'tune-up'
+          ? null
+          : (learnScreen.chapter?.positions ?? null)}
         selectedPosition={summarySelectedPosition}
         onSelect={handleSelectSummaryFret}
       />

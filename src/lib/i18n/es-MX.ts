@@ -192,19 +192,22 @@ export const esMX = {
     percent: (ratio) => formatPercent(ratio, 'es-MX'),
     seconds: (ms) => formatSeconds(ms, 'es-MX'),
     integer: (value) => formatInteger(value, 'es-MX'),
-    tuneUpTitle: 'Afinación de hoy',
+    tuneUpTitle: 'Calentamiento de hoy',
     tuneUpDurationBadge: '~3 min',
-    tuneUpStart: 'Iniciar afinación',
-    tuneUpSessionTitle: 'Afinación de hoy',
-    tuneUpSummaryTitle: 'Afinación completada',
-    tuneUpAgain: 'Hacer otra afinación',
+    tuneUpStart: 'Iniciar calentamiento',
+    tuneUpSessionTitle: 'Calentamiento de hoy',
+    tuneUpSummaryTitle: 'Calentamiento completado',
+    tuneUpAgain: 'Otro calentamiento',
     tuneUpDuePart: (count) =>
       selectPlural(count, 'es-MX', {
         one: '1 pendiente',
         other: `${formatInteger(count, 'es-MX')} pendientes`,
       }),
     tuneUpSweepPart: (count) =>
-      `barrido de ${formatInteger(count, 'es-MX')} cuerdas`,
+      selectPlural(count, 'es-MX', {
+        one: 'barrido de 1 cuerda',
+        other: `barrido de ${formatInteger(count, 'es-MX')} cuerdas`,
+      }),
     tuneUpChapterPart: (count, title) =>
       `${formatInteger(count, 'es-MX')} de ${title}`,
     tuneUpMaintenancePart: (count) =>
@@ -225,16 +228,19 @@ export const esMX = {
         one: '1 día de 28',
         other: `${formatInteger(count, 'es-MX')} días de 28`,
       }),
-    rhythmGridLabel: (activeDays) =>
-      `Ritmo de práctica de 4 semanas: ${formatInteger(activeDays, 'es-MX')} de 28 días activos`,
-    rhythmDayTitle: (dateKey, count) =>
-      count === 0
-        ? `${dateKey}: día de descanso`
-        : selectPlural(count, 'es-MX', {
-            one: `${dateKey}: 1 intento`,
-            other: `${dateKey}: ${formatInteger(count, 'es-MX')} intentos`,
-          }),
-    milestonesTitle: 'Hitos de oficio',
+    rhythmGridLabel: (activeDaysLast7, activeDaysLast28) => {
+      const week = selectPlural(activeDaysLast7, 'es-MX', {
+        one: '1 día activo en los últimos 7',
+        other: `${formatInteger(activeDaysLast7, 'es-MX')} días activos en los últimos 7`,
+      });
+      const month = selectPlural(activeDaysLast28, 'es-MX', {
+        one: '1 día activo de 28',
+        other: `${formatInteger(activeDaysLast28, 'es-MX')} días activos de 28`,
+      });
+      return `Ritmo de práctica de 4 semanas: ${week}, ${month}`;
+    },
+    milestonesTitle: 'Hitos de dominio',
+    milestoneEarnedLabel: 'Logrado',
     milestonesEarnedRatio: (earned, total) =>
       `${formatInteger(earned, 'es-MX')}/${formatInteger(total, 'es-MX')}`,
     milestones: {
@@ -251,8 +257,8 @@ export const esMX = {
         subtitle: 'Notas naturales en cuerda 2 en Fluido',
       },
       'enharmonic-bilingual': {
-        title: 'Dominio enarmónico',
-        subtitle: 'Alteraciones graves en Familiar (# y ♭)',
+        title: 'Sostenidos y bemoles',
+        subtitle: 'Alteraciones en cuerdas 6–4 en Familiar (# y ♭)',
       },
       'full-neck-naturals': {
         title: 'Mapa de naturales',
@@ -318,7 +324,7 @@ export const esMX = {
       none: 'Sin tiempo aún',
       crisp: 'Ágil (< 1.3 s)',
       steady: 'Constante (1.3–2.0 s)',
-      hesitant: 'Dudoso (2.0–2.5 s)',
+      hesitant: 'Con pausa (2.0–2.5 s)',
       slow: 'Lento (> 2.5 s)',
     },
     speedBandShortLabels: {
@@ -411,7 +417,15 @@ export const esMX = {
     summarySpeedFaster: (ms) => `${formatSeconds(ms, 'es-MX')} más rápido`,
     summarySpeedSlower: (ms) => `${formatSeconds(ms, 'es-MX')} más lento`,
     summaryNeckDiffHint:
-      'Toca un traste mejorado para resaltarlo en el diapasón',
+      'Toca un traste que subió de nivel para resaltarlo en el diapasón',
+    summaryLevelUpRowLabel: (
+      noteLabel,
+      positionLabel,
+      modeLabel,
+      fromTierLabel,
+      toTierLabel,
+    ) =>
+      `${noteLabel}, ${positionLabel}, ${modeLabel}, ${fromTierLabel} a ${toTierLabel}`,
     summaryLeveledUpMarkerRole: 'Subió de nivel',
     summaryMilestonesTitle: 'Hitos logrados',
     summaryUnlockedTitle: 'Capítulos desbloqueados',

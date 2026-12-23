@@ -424,7 +424,7 @@
         {:else if heatCell}
           <span
             class="heat-dot"
-            data-tier={heatCell.tier}
+            data-tier={heatmapView === 'speed' ? undefined : heatCell.tier}
             data-speed={heatmapView === 'speed'
               ? cellSpeedBand(heatCell)
               : undefined}
@@ -1090,6 +1090,11 @@
       0 3px 10px oklch(0% 0 0 / 55%);
   }
 
+  .cell[data-due='true'] .marker[data-tone='correct'] {
+    outline: 2px dashed var(--color-accent-strong);
+    outline-offset: 2px;
+  }
+
   @media (min-width: 52rem) {
     .fretboard {
       --neck-max-width: 21rem;
@@ -1148,6 +1153,11 @@
       border: 2px solid Highlight;
     }
 
+    .cell[data-due='true'] .marker[data-tone='correct'] {
+      outline: 2px dashed Highlight;
+      outline-offset: 2px;
+    }
+
     .marker[data-tone='octave'] {
       border: 2px dotted Highlight;
     }
@@ -1174,6 +1184,7 @@
 
       &[data-tier='fluent'],
       &[data-speed='steady'] {
+        border-width: 3px;
         border-style: double;
       }
 
@@ -1195,6 +1206,11 @@
     .cell[data-selected='true'] .heat-dot {
       outline: 2.5px solid Highlight;
       outline-offset: 2px;
+    }
+
+    .cell[data-selected='true'] .heat-dot[data-due='true'] {
+      outline: 3px dashed Highlight;
+      outline-offset: 3px;
     }
   }
 </style>

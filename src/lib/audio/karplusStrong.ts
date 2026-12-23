@@ -196,7 +196,13 @@ export class KarplusStrongEngine implements AudioEngine {
       source.disconnect();
       gainNode.disconnect();
     };
-    source.start(ctx.currentTime + Math.max(0, options.startOffsetSec ?? 0));
+    const offsetSec =
+      typeof options.startOffsetSec === 'number' &&
+      Number.isFinite(options.startOffsetSec) &&
+      options.startOffsetSec > 0
+        ? options.startOffsetSec
+        : 0;
+    source.start(ctx.currentTime + offsetSec);
   }
 
   dispose(): void {

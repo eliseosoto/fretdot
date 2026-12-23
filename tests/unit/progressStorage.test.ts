@@ -460,5 +460,41 @@ describe('progress storage persistence', () => {
       '2026-12-22': 10_000,
       '2026-12-21': 3,
     });
+
+    expect(
+      normalizeProgress({
+        version: PROGRESS_SCHEMA_VERSION,
+        cards: {},
+        dailyPractice: {},
+      }).dailyPractice,
+    ).toBeUndefined();
+    expect(
+      normalizeProgress({
+        version: PROGRESS_SCHEMA_VERSION,
+        cards: {},
+        dailyPractice: {
+          bad: 5,
+          '2026-12-19': 0,
+          '2026-12-18': '5',
+          '2026-12-17': Number.POSITIVE_INFINITY,
+          '2026-12-16': 0.9,
+        },
+      }).dailyPractice,
+    ).toBeUndefined();
+    for (const nonRecord of [null, [], 42]) {
+      expect(
+        normalizeProgress({
+          version: PROGRESS_SCHEMA_VERSION,
+          cards: {},
+          dailyPractice: nonRecord,
+        }).dailyPractice,
+      ).toBeUndefined();
+    }
+
+    const exported = exportProgressJson(state);
+    expect(importProgressJson(exported)?.dailyPractice).toEqual({
+      '2026-12-20': 14,
+      '2026-12-21': 6,
+    });
   });
 });

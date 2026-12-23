@@ -1,11 +1,18 @@
 import { positionKey, type FretPosition } from '$lib/music';
 import { DEFAULT_CURRICULUM_TRACK, getChapterById } from './curriculum';
-import { MASTERY_TIER_RANK, getCardFromState, getCellMastery } from './mastery';
+import {
+  MASTERY_TIER_RANK,
+  calibratedEwmaResponseMs,
+  getCardFromState,
+  getCellMastery,
+} from './mastery';
 import type {
+  CellMastery,
   CraftMilestoneId,
   CraftMilestoneProgress,
   CurriculumTrack,
   DailyPracticeDot,
+  MasteryTier,
   ProgressState,
   RollingRhythmSummary,
   SpeedBand,
@@ -95,12 +102,8 @@ export function recordDailyPractice(
   timestampMs: number,
   delta = 1,
 ): Readonly<Record<string, number>> | undefined {
-  if (
-    !Number.isFinite(timestampMs) ||
-    timestampMs <= 0 ||
-    !Number.isFinite(delta) ||
-    delta <= 0
-  ) {
+  const safeDelta = Number.isFinite(delta) ? Math.trunc(delta) : 0;
+  if (!Number.isFinite(timestampMs) || timestampMs <= 0 || safeDelta < 1) {
     return current;
   }
   const todayKey = toLocalDateKey(timestampMs);
@@ -118,31 +121,23 @@ export function recordDailyPractice(
       }
       const parsed = parseLocalDateKey(key);
       const value = current[key];
-      if (!parsed || typeof value !== 'number' || !Number.isFinite(value)) {
+      if (
+        !parsed ||
+        typeof value !== 'number' ||
+        !Number.isFinite(value) ||
+        value < 1
+      ) {
         continue;
       }
       const ageDays = todayNum - dayNumberLocal(parsed);
-      if (ageDays >= 0 && ageDays <= DAILY_PRACTICE_RETENTION_DAYS - 1) {
-        const clamped = Math.min(
-          DAILY_PRACTICE_MAX_COUNT,
-          Math.max(1, Math.trunc(value)),
-        );
-        next[key] = clamped;
-      } else if (ageDays < 0) {
-        // Keep slightly future-dated keys intact rather than silently discarding.
-        next[key] = Math.min(
-          DAILY_PRACTICE_MAX_COUNT,
-          Math.max(1, Math.trunc(value)),
-        );
+      if (ageDays >= -2 && ageDays <= DAILY_PRACTICE_RETENTION_DAYS - 1) {
+        next[key] = Math.min(DAILY_PRACTICE_MAX_COUNT, Math.trunc(value));
       }
     }
   }
 
   const prev = Object.hasOwn(next, todayKey) ? (next[todayKey] ?? 0) : 0;
-  next[todayKey] = Math.min(
-    DAILY_PRACTICE_MAX_COUNT,
-    prev + Math.max(1, Math.trunc(delta)),
-  );
+  next[todayKey] = Math.min(DAILY_PRACTICE_MAX_COUNT, prev + safeDelta);
   return next;
 }
 
@@ -164,7 +159,9 @@ export function buildRollingRhythm(
   nowMs: number,
   dayCount = 28,
 ): RollingRhythmSummary {
-  const safeDays = Math.max(7, Math.trunc(dayCount));
+  const safeDays = Number.isFinite(dayCount)
+    ? Math.min(DAILY_PRACTICE_RETENTION_DAYS, Math.max(7, Math.trunc(dayCount)))
+    : 28;
   const safeNow = Number.isFinite(nowMs) && nowMs > 0 ? nowMs : Date.now();
   const anchor = new Date(safeNow);
   const daily = state.dailyPractice;
@@ -196,7 +193,9 @@ export function buildRollingRhythm(
   }
 
   const activeDaysLast7 = days.slice(-7).filter((dot) => dot.count > 0).length;
-  const activeDaysLast28 = days.filter((dot) => dot.count > 0).length;
+  const activeDaysLast28 = days
+    .slice(-28)
+    .filter((dot) => dot.count > 0).length;
   const practicedToday = (days.at(-1)?.count ?? 0) > 0;
 
   return {
@@ -227,6 +226,17 @@ function collectChapterPositions(
     }
   }
   return positions;
+}
+
+function bothDirectionsAtLeast(
+  cell: CellMastery,
+  minTier: MasteryTier,
+): boolean {
+  const rank = MASTERY_TIER_RANK[minTier];
+  return (
+    MASTERY_TIER_RANK[cell.findTier] >= rank &&
+    MASTERY_TIER_RANK[cell.nameTier] >= rank
+  );
 }
 
 export function evaluateCraftMilestones(
@@ -275,26 +285,27 @@ export function evaluateCraftMilestones(
   return [
     makeEntry('open-anchors', openAnchors, (pos) => {
       const cell = getCellMastery(state, pos, 'combined', nowMs);
-      return MASTERY_TIER_RANK[cell.tier] >= MASTERY_TIER_RANK.familiar;
+      return bothDirectionsAtLeast(cell, 'familiar');
     }),
     makeEntry('bass-sub-1500', bassStrings, (pos) => {
       const cell = getCellMastery(state, pos, 'combined', nowMs);
+      const speedMs = calibratedEwmaResponseMs(cell, 'combined', state);
       return (
-        MASTERY_TIER_RANK[cell.tier] >= MASTERY_TIER_RANK.familiar &&
-        cell.ewmaResponseMs !== null &&
-        cell.ewmaResponseMs <= BASS_SUB_1500_MS
+        bothDirectionsAtLeast(cell, 'familiar') &&
+        speedMs !== null &&
+        speedMs <= BASS_SUB_1500_MS
       );
     }),
     makeEntry('b-string-fluent', bString, (pos) => {
       const cell = getCellMastery(state, pos, 'combined', nowMs);
-      return MASTERY_TIER_RANK[cell.tier] >= MASTERY_TIER_RANK.fluent;
+      return bothDirectionsAtLeast(cell, 'fluent');
     }),
     makeEntry('enharmonic-bilingual', bassAccidentals, (pos) => {
       const cell = getCellMastery(state, pos, 'combined', nowMs);
       const findCard = getCardFromState(state, 'find-fret', pos);
       const exp = findCard?.accidentalExposure;
       return (
-        MASTERY_TIER_RANK[cell.tier] >= MASTERY_TIER_RANK.familiar &&
+        bothDirectionsAtLeast(cell, 'familiar') &&
         exp !== undefined &&
         exp.sharp >= 1 &&
         exp.flat >= 1
@@ -302,14 +313,15 @@ export function evaluateCraftMilestones(
     }),
     makeEntry('full-neck-naturals', fullNeckNaturals, (pos) => {
       const cell = getCellMastery(state, pos, 'combined', nowMs);
-      return MASTERY_TIER_RANK[cell.tier] >= MASTERY_TIER_RANK.fluent;
+      return bothDirectionsAtLeast(cell, 'fluent');
     }),
     makeEntry('full-neck-sub-2s', fullChromatic, (pos) => {
       const cell = getCellMastery(state, pos, 'combined', nowMs);
+      const speedMs = calibratedEwmaResponseMs(cell, 'combined', state);
       return (
-        MASTERY_TIER_RANK[cell.tier] >= MASTERY_TIER_RANK.familiar &&
-        cell.ewmaResponseMs !== null &&
-        cell.ewmaResponseMs <= FULL_NECK_SUB_2S_MS
+        bothDirectionsAtLeast(cell, 'familiar') &&
+        speedMs !== null &&
+        speedMs <= FULL_NECK_SUB_2S_MS
       );
     }),
   ];

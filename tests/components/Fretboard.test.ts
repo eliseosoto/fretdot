@@ -161,7 +161,7 @@ describe('Fretboard', () => {
   });
 
   it('renders speed heatmap attributes and accessible latency labels when heatmapView is speed', () => {
-    render(Fretboard, {
+    const { container } = render(Fretboard, {
       heatmapView: 'speed',
       heatmapCells: [
         {
@@ -184,18 +184,107 @@ describe('Fretboard', () => {
           ewmaResponseMs: null,
           reps: 0,
         },
+        {
+          position: { stringNumber: 4, fret: 5 },
+          tier: 'familiar',
+          isDue: true,
+          findTier: 'familiar',
+          nameTier: 'familiar',
+          accuracy: 0.9,
+          ewmaResponseMs: 1_650,
+          reps: 4,
+        },
       ],
     });
 
     const crisp = screen.getByRole('button', {
-      name: 'String 6, fret 3, Crisp (< 1.3s), 1.1 s',
+      name: 'String 6, fret 3, Crisp (< 1.3 s), 1.1 s',
     });
     expect(crisp).toHaveAttribute('data-speed', 'crisp');
+    expect(crisp.querySelector('.heat-dot')).toHaveAttribute(
+      'data-speed',
+      'crisp',
+    );
+    expect(crisp.querySelector('.heat-dot')).not.toHaveAttribute('data-tier');
 
     const none = screen.getByRole('button', {
       name: 'String 5, fret 2, No timing yet, due for review',
     });
     expect(none).toHaveAttribute('data-speed', 'none');
+    expect(none.querySelector('.heat-dot')).not.toHaveAttribute('data-tier');
+
+    const steadyDue = screen.getByRole('button', {
+      name: 'String 4, fret 5, Steady (1.3–2.0 s), 1.7 s, due for review',
+    });
+    expect(steadyDue).toHaveAttribute('data-speed', 'steady');
+    expect(steadyDue).toHaveAttribute('data-due', 'true');
+    expect(container.querySelectorAll('.heat-dot[data-tier]')).toHaveLength(0);
+  });
+
+  it('combines markers, heatmapCells, selection, and highlighting cleanly and omits data-speed outside speed mode', () => {
+    const { container } = render(Fretboard, {
+      heatmapView: 'combined',
+      heatmapCells: [
+        {
+          position: { stringNumber: 6, fret: 3 },
+          tier: 'familiar',
+          isDue: true,
+          findTier: 'familiar',
+          nameTier: 'familiar',
+          accuracy: 1,
+          ewmaResponseMs: 1_100,
+          reps: 4,
+        },
+        {
+          position: { stringNumber: 6, fret: 5 },
+          tier: 'learning',
+          isDue: false,
+          findTier: 'learning',
+          nameTier: 'learning',
+          accuracy: 0.5,
+          ewmaResponseMs: 2_600,
+          reps: 2,
+        },
+      ],
+      markers: [
+        {
+          position: { stringNumber: 6, fret: 3 },
+          label: 'G',
+          tone: 'correct',
+          ariaLabel: 'Leveled up',
+          pressed: false,
+        },
+      ],
+      highlightedPositions: [{ stringNumber: 6, fret: 3 }],
+      selectedPosition: { stringNumber: 6, fret: 3 },
+    });
+
+    const combinedBtn = screen.getByRole('button', {
+      name: 'String 6, fret 3, Familiar, due for review, Leveled up',
+    });
+    expect(combinedBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(combinedBtn).toHaveAttribute('data-due', 'true');
+    expect(combinedBtn).toHaveAttribute('data-dimmed', 'false');
+    expect(combinedBtn).not.toHaveAttribute('data-speed');
+    expect(combinedBtn.querySelector('.marker')).toHaveAttribute(
+      'data-tone',
+      'correct',
+    );
+    expect(combinedBtn.querySelector('.heat-dot')).toBeNull();
+
+    const otherBtn = screen.getByRole('button', {
+      name: 'String 6, fret 5, Learning',
+    });
+    expect(otherBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(otherBtn).toHaveAttribute('data-dimmed', 'true');
+    expect(otherBtn.querySelector('.heat-dot')).toHaveAttribute(
+      'data-tier',
+      'learning',
+    );
+    expect(otherBtn.querySelector('.heat-dot')).not.toHaveAttribute(
+      'data-speed',
+    );
+    expect(container.querySelectorAll('[data-speed]')).toHaveLength(0);
   });
 
   it.each([1, 5, 12, 15, 12.5])(

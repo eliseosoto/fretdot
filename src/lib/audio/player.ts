@@ -241,7 +241,7 @@ export class AudioPlayer {
     return true;
   }
 
-  playChordCue(cue: MusicalCueKind): boolean {
+  playChordCue(cue: MusicalCueKind, leadOffsetSec = 0): boolean {
     if (this.muted) {
       return false;
     }
@@ -254,9 +254,14 @@ export class AudioPlayer {
       return false;
     }
 
+    const lead =
+      Number.isFinite(leadOffsetSec) && leadOffsetSec > 0 ? leadOffsetSec : 0;
     const notes = MUSICAL_CUES[cue];
     for (const note of notes) {
-      engine.playNote(ctx, this.masterGain, note);
+      engine.playNote(ctx, this.masterGain, {
+        ...note,
+        startOffsetSec: note.startOffsetSec + lead,
+      });
     }
     return true;
   }

@@ -1293,6 +1293,20 @@ describe('App', () => {
       await fireEvent.click(
         screen.getByRole('button', { name: 'Reveal answer' }),
       );
+      const afterRevealStored = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(
+        afterRevealStored.cards['find-fret:6:4']?.accidentalExposure,
+      ).toBeUndefined();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      expect(
+        screen.getByRole('region', { name: 'Practice prompt' }),
+      ).toHaveTextContent('G#');
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 4' }),
+      );
       const allStored = JSON.parse(
         window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
       );
@@ -1301,7 +1315,7 @@ describe('App', () => {
         flat: 0,
       });
 
-      await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
       expect(
         screen.getByRole('region', { name: 'Practice prompt' }),
       ).toHaveTextContent('A♭');
@@ -2440,6 +2454,416 @@ describe('App', () => {
     } finally {
       randSpy.mockRestore();
       vi.useRealTimers();
+    }
+  });
+
+  it('plays chord cues with chapter-unlock > milestone > clean-sweep priority, mid-session sweep timing, and miss/reveal suppression', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.2);
+    const audioMod = await import('$lib/audio');
+    const cueSpy = vi.spyOn(audioMod.AudioPlayer.prototype, 'playChordCue');
+    const { getChapterById } = await import('$lib/progress');
+    const buildOpenAnchorCards = () => {
+      const now = Date.now();
+      const cards: Record<string, unknown> = {};
+      const ch1 = getChapterById('open-octaves')!;
+      const ch2 = getChapterById('fret-landmarks')!;
+      for (const pos of [...ch1.positions, ...ch2.positions]) {
+        const isTargetLearning =
+          (pos.stringNumber === 6 && (pos.fret === 5 || pos.fret === 7)) ||
+          (pos.stringNumber === 5 && pos.fret === 5);
+        for (const mode of ['find-fret', 'name-note'] as const) {
+          const key = `${mode}:${pos.stringNumber}:${pos.fret}`;
+          const learning = mode === 'find-fret' && isTargetLearning;
+          cards[key] = {
+            key,
+            mode,
+            position: pos,
+            stabilityDays: learning ? 2 : 5,
+            difficulty: 5,
+            lastReviewMs: now,
+            reps: learning ? 1 : 3,
+            lapses: 0,
+            ewmaResponseMs: 1_200,
+            recentOutcomes: learning ? [true] : [true, true, true],
+          };
+        }
+      }
+      return cards;
+    };
+
+    try {
+      // 1) Both chapter unlock (string-6-naturals) AND milestone (open-anchors) -> only chapter-unlock fires.
+      window.localStorage.setItem(
+        'fretdot:progress:v1',
+        JSON.stringify({
+          version: 1,
+          cards: buildOpenAnchorCards(),
+          testedOutChapterIds: [],
+          unlockedChapterIds: [],
+          seenLessonChapterIds: ['fret-landmarks'],
+          totalSessionsCompleted: 0,
+          updatedAtMs: Date.now(),
+        }),
+      );
+      const first = render(App);
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(
+        within(
+          screen.getByRole('group', { name: 'Session skill focus' }),
+        ).getByRole('button', { name: 'Find' }),
+      );
+      await fireEvent.click(
+        chapterCards()[1]!.querySelector('.practice-btn') as HTMLButtonElement,
+      );
+      const ch2Total = Number(/^0\/(\d+)$/.exec(sessionPill())?.[1]);
+      for (let i = 0; i < ch2Total; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+      expect(
+        screen.getByRole('heading', { name: 'Session complete' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Unlocked chapters')).toBeInTheDocument();
+      expect(screen.getByText('Milestones earned')).toBeInTheDocument();
+      expect(cueSpy.mock.calls).toEqual([['chapter-unlock', 0.15]]);
+      first.unmount();
+
+      // 2) Milestone alone (string-6-naturals already unlocked) -> only milestone fires.
+      cueSpy.mockClear();
+      window.localStorage.setItem(
+        'fretdot:progress:v1',
+        JSON.stringify({
+          version: 1,
+          cards: buildOpenAnchorCards(),
+          testedOutChapterIds: [],
+          unlockedChapterIds: ['fret-landmarks', 'string-6-naturals'],
+          seenLessonChapterIds: ['fret-landmarks'],
+          totalSessionsCompleted: 0,
+          updatedAtMs: Date.now(),
+        }),
+      );
+      const second = render(App);
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(
+        within(
+          screen.getByRole('group', { name: 'Session skill focus' }),
+        ).getByRole('button', { name: 'Find' }),
+      );
+      await fireEvent.click(
+        chapterCards()[1]!.querySelector('.practice-btn') as HTMLButtonElement,
+      );
+      const ch2SecondTotal = Number(/^0\/(\d+)$/.exec(sessionPill())?.[1]);
+      for (let i = 0; i < ch2SecondTotal; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+      expect(screen.getByText('Milestones earned')).toBeInTheDocument();
+      expect(screen.queryByText('Unlocked chapters')).not.toBeInTheDocument();
+      expect(cueSpy.mock.calls).toEqual([['milestone', 0.15]]);
+      second.unmount();
+
+      // 3) Ch 9 sweep (18 Find prompts = 3 rounds of 6): mid-session 0.22 cue + final 0.15 cue, no double-fire.
+      const sweepSeed = {
+        version: 1,
+        cards: {},
+        testedOutChapterIds: [],
+        unlockedChapterIds: [
+          'fret-landmarks',
+          'string-6-naturals',
+          'string-1-mirror',
+          'string-5-naturals',
+          'string-4-octaves',
+          'string-3-octaves',
+          'string-2-naturals',
+          'full-neck-naturals',
+          'bass-accidentals',
+        ],
+        seenLessonChapterIds: ['full-neck-naturals'],
+        totalSessionsCompleted: 0,
+        updatedAtMs: Date.now(),
+      };
+      cueSpy.mockClear();
+      window.localStorage.setItem(
+        'fretdot:progress:v1',
+        JSON.stringify(sweepSeed),
+      );
+      const third = render(App);
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(
+        within(
+          screen.getByRole('group', { name: 'Session skill focus' }),
+        ).getByRole('button', { name: 'Find' }),
+      );
+      await fireEvent.click(
+        chapterCards()[8]!.querySelector('.practice-btn') as HTMLButtonElement,
+      );
+      for (let i = 0; i < 5; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+      expect(cueSpy).not.toHaveBeenCalled();
+      // Prompt 6 completes round 0 cleanly: fires immediately with 0.22 offset.
+      await answerGuidedPrompt(true);
+      expect(cueSpy.mock.calls).toEqual([['clean-sweep', 0.22]]);
+      await vi.advanceTimersByTimeAsync(900);
+      expect(cueSpy).toHaveBeenCalledTimes(1);
+
+      // Round 1 (prompts 7-12): clean round fires immediately on prompt 12 with 0.22 offset.
+      for (let i = 6; i < 11; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+      expect(cueSpy).toHaveBeenCalledTimes(1);
+      await answerGuidedPrompt(true);
+      expect(cueSpy.mock.calls).toEqual([
+        ['clean-sweep', 0.22],
+        ['clean-sweep', 0.22],
+      ]);
+      await vi.advanceTimersByTimeAsync(900);
+      expect(cueSpy).toHaveBeenCalledTimes(2);
+
+      // Round 2 (prompts 13-18): clean final round does not fire mid-feedback, fires 0.15 on completion.
+      for (let i = 12; i < 17; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+      expect(cueSpy).toHaveBeenCalledTimes(2);
+      await answerGuidedPrompt(true);
+      expect(cueSpy).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(900);
+      expect(cueSpy.mock.calls).toEqual([
+        ['clean-sweep', 0.22],
+        ['clean-sweep', 0.22],
+        ['clean-sweep', 0.15],
+      ]);
+      third.unmount();
+
+      // 4a) Miss on prompt 6 suppresses mid-session cue.
+      cueSpy.mockClear();
+      window.localStorage.setItem(
+        'fretdot:progress:v1',
+        JSON.stringify(sweepSeed),
+      );
+      const fourthMissMid = render(App);
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(
+        within(
+          screen.getByRole('group', { name: 'Session skill focus' }),
+        ).getByRole('button', { name: 'Find' }),
+      );
+      await fireEvent.click(
+        chapterCards()[8]!.querySelector('.practice-btn') as HTMLButtonElement,
+      );
+      for (let i = 0; i < 5; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+      await answerGuidedPrompt(false);
+      await vi.advanceTimersByTimeAsync(900);
+      expect(cueSpy).not.toHaveBeenCalled();
+      fourthMissMid.unmount();
+
+      // 4b) Miss on final prompt suppresses completion cue.
+      cueSpy.mockClear();
+      window.localStorage.setItem(
+        'fretdot:progress:v1',
+        JSON.stringify(sweepSeed),
+      );
+      const fourth = render(App);
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(
+        within(
+          screen.getByRole('group', { name: 'Session skill focus' }),
+        ).getByRole('button', { name: 'Find' }),
+      );
+      await fireEvent.click(
+        chapterCards()[8]!.querySelector('.practice-btn') as HTMLButtonElement,
+      );
+      for (let i = 0; i < 17; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+      expect(cueSpy).toHaveBeenCalledTimes(2);
+      await answerGuidedPrompt(false);
+      await vi.advanceTimersByTimeAsync(900);
+      expect(cueSpy).toHaveBeenCalledTimes(2);
+      fourth.unmount();
+
+      cueSpy.mockClear();
+      window.localStorage.setItem(
+        'fretdot:progress:v1',
+        JSON.stringify(sweepSeed),
+      );
+      const fifth = render(App);
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(
+        within(
+          screen.getByRole('group', { name: 'Session skill focus' }),
+        ).getByRole('button', { name: 'Find' }),
+      );
+      await fireEvent.click(
+        chapterCards()[8]!.querySelector('.practice-btn') as HTMLButtonElement,
+      );
+      for (let i = 0; i < 5; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+      }
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reveal answer' }),
+      );
+      expect(cueSpy).not.toHaveBeenCalled();
+      fifth.unmount();
+    } finally {
+      cueSpy.mockRestore();
+      randSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('tracks dailyPractice from Free Play through Learn rhythm and treats dailyPractice-only saves as hasProgress', async () => {
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    const { toLocalDateKey } = await import('$lib/progress');
+    const todayKey = toLocalDateKey(Date.now());
+    try {
+      const first = render(App);
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3' }),
+      );
+      const saved = JSON.parse(
+        window.localStorage.getItem('fretdot:progress:v1') ?? '{}',
+      );
+      expect(saved.dailyPractice?.[todayKey]).toBe(1);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      const rhythm = screen.getByRole('region', { name: 'Practice rhythm' });
+      expect(rhythm).toHaveTextContent('1 day in the last 7');
+      expect(rhythm).toHaveTextContent('1 day in 28');
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reset progress' }),
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Clear progress' }),
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+      expect(
+        screen.getByRole('region', { name: 'Practice rhythm' }),
+      ).toHaveTextContent('0 days in the last 7');
+      expect(
+        screen.getByRole('region', { name: 'Practice rhythm' }),
+      ).toHaveTextContent('0 days in 28');
+      first.unmount();
+
+      // Seed ONLY dailyPractice to confirm hasProgress includes it.
+      window.localStorage.setItem(
+        'fretdot:progress:v1',
+        JSON.stringify({
+          version: 1,
+          cards: {},
+          testedOutChapterIds: [],
+          unlockedChapterIds: [],
+          seenLessonChapterIds: [],
+          totalSessionsCompleted: 0,
+          dailyPractice: { [todayKey]: 3 },
+          updatedAtMs: Date.now(),
+        }),
+      );
+      render(App);
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      expect(
+        screen.getByRole('button', { name: 'Reset progress' }),
+      ).toBeInTheDocument();
+    } finally {
+      randSpy.mockRestore();
+    }
+  });
+
+  it('completes a Tune-Up session without chapter subtitle or dimmed summary cells and restarts via Run another tune-up', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.1);
+    try {
+      render(App);
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Start tune-up' }),
+      );
+      expect(sessionPill()).toBe('0/12');
+
+      for (let i = 0; i < 12; i += 1) {
+        await answerGuidedPrompt(true);
+        await vi.advanceTimersByTimeAsync(900);
+        if (screen.queryByRole('button', { name: 'Continue' })) {
+          await fireEvent.click(
+            screen.getByRole('button', { name: 'Continue' }),
+          );
+        }
+      }
+
+      const summary = screen.getByRole('region', { name: 'Session summary' });
+      expect(
+        within(summary).getByRole('heading', { name: 'Tune-Up complete' }),
+      ).toBeInTheDocument();
+      expect(summary.querySelector('.chapter-sub')).toBeNull();
+      expect(
+        document.querySelectorAll('.cell[data-dimmed="true"]'),
+      ).toHaveLength(0);
+
+      await fireEvent.click(
+        within(summary).getByRole('button', { name: 'Run another tune-up' }),
+      );
+      expect(
+        screen.getByRole('heading', { name: "Today's Tune-Up" }),
+      ).toBeInTheDocument();
+      expect(sessionPill()).toBe('0/12');
+    } finally {
+      randSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('transitions Learn heatmap cleanly from Name to Speed and displays speed pill in inspector', async () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      render(App);
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3' }),
+      );
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+
+      const filterGroup = screen.getByRole('group', {
+        name: 'Heatmap skill filter',
+      });
+      await fireEvent.click(
+        within(filterGroup).getByRole('button', { name: 'Name' }),
+      );
+      expect(
+        screen.getByRole('button', { name: 'String 6, fret 3, Unseen' }),
+      ).toBeInTheDocument();
+
+      await fireEvent.click(
+        within(filterGroup).getByRole('button', { name: 'Speed' }),
+      );
+      expect(
+        screen.getByRole('list', { name: 'Recall speed legend' }),
+      ).toBeInTheDocument();
+      const speedCell = document.querySelector<HTMLButtonElement>(
+        'button.cell[data-pos="6:3"]',
+      )!;
+      expect(speedCell).toHaveAttribute('data-speed');
+      await fireEvent.click(speedCell);
+      expect(
+        screen
+          .getByRole('region', { name: 'Fret mastery details' })
+          .querySelector('.speed-pill'),
+      ).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
     }
   });
 });

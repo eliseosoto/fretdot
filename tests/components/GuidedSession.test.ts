@@ -731,7 +731,7 @@ describe('SessionSummaryCard', () => {
     ).toBeInTheDocument();
 
     const levelUpBtn = screen.getByRole('button', {
-      name: /E.*6th string · Open.*Learning → Familiar/,
+      name: /E, 6th string · Open, Find, Learning to Familiar/,
     });
     expect(levelUpBtn).toHaveAttribute('aria-pressed', 'true');
     await fireEvent.click(levelUpBtn);
@@ -742,23 +742,30 @@ describe('SessionSummaryCard', () => {
     );
     expect(onPrimaryAction).toHaveBeenCalledOnce();
 
-    // Slower delta shows slower copy; |delta| < 50 hides delta pill.
-    await rerender({
+    // Slower delta shows slower copy; data-faster toggles cleanly at ±50 boundaries.
+    const fasterView = await rerender({
       summary: {
         kind: 'tune-up',
         chapterId: 'open-octaves',
         totalPrompts: 12,
-        firstTryCorrect: 10,
-        accuracy: 10 / 12,
-        medianResponseMs: 1_700,
-        medianSpeedDeltaMs: 300,
+        firstTryCorrect: 11,
+        accuracy: 11 / 12,
+        medianResponseMs: 1_100,
+        medianSpeedDeltaMs: -50,
+        unlockedMilestoneIds: ['open-anchors', 'b-string-fluent'],
         leveledUp: [],
         weakestPositions: [],
         testOutPassed: null,
         unlockedChapterIds: [],
       },
     });
-    expect(screen.getByText('0.3 s slower')).toBeInTheDocument();
+    void fasterView;
+    const fasterPill = document.querySelector('.speed-delta');
+    expect(fasterPill).toHaveAttribute('data-faster', 'true');
+    expect(fasterPill).toHaveTextContent('0.1 s faster');
+    expect(
+      screen.getByText('Open anchors · B-string fluency'),
+    ).toBeInTheDocument();
 
     await rerender({
       summary: {
@@ -768,13 +775,35 @@ describe('SessionSummaryCard', () => {
         firstTryCorrect: 10,
         accuracy: 10 / 12,
         medianResponseMs: 1_700,
-        medianSpeedDeltaMs: 40,
+        medianSpeedDeltaMs: 50,
         leveledUp: [],
         weakestPositions: [],
         testOutPassed: null,
         unlockedChapterIds: [],
       },
     });
-    expect(screen.queryByText(/faster|slower/)).not.toBeInTheDocument();
+    const slowerPill = document.querySelector('.speed-delta');
+    expect(slowerPill).toHaveAttribute('data-faster', 'false');
+    expect(slowerPill).toHaveTextContent('0.1 s slower');
+
+    for (const boundaryDelta of [-49, 49, null] as const) {
+      await rerender({
+        summary: {
+          kind: 'tune-up',
+          chapterId: 'open-octaves',
+          totalPrompts: 12,
+          firstTryCorrect: 10,
+          accuracy: 10 / 12,
+          medianResponseMs: 1_700,
+          medianSpeedDeltaMs: boundaryDelta,
+          leveledUp: [],
+          weakestPositions: [],
+          testOutPassed: null,
+          unlockedChapterIds: [],
+        },
+      });
+      expect(document.querySelector('.speed-delta')).toBeNull();
+      expect(screen.queryByText(/faster|slower/)).not.toBeInTheDocument();
+    }
   });
 });

@@ -234,6 +234,7 @@ export interface GuidedSessionState {
   readonly candidatePositions: readonly FretPosition[];
   readonly reviewPositions: readonly FretPosition[];
   readonly accidentalFilter: AccidentalFilter;
+  readonly sweepAccidentalFilter?: AccidentalFilter;
   readonly blocks: readonly GuidedSessionBlock[];
   readonly currentBlockIndex: number;
   readonly blockTransitionPending: boolean;

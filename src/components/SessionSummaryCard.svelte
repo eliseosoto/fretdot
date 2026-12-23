@@ -148,7 +148,7 @@
   </div>
 
   {#if summary.unlockedChapterIds.length > 0}
-    <div class="unlocked-banner" role="status">
+    <div class="unlocked-banner">
       <h3 class="group-title">{i18n.messages.learn.summaryUnlockedTitle}</h3>
       <p class="unlocked-names">
         {summary.unlockedChapterIds
@@ -159,7 +159,7 @@
   {/if}
 
   {#if unlockedMilestones.length > 0}
-    <div class="milestone-banner" role="status">
+    <div class="milestone-banner">
       <h3 class="group-title">{i18n.messages.learn.summaryMilestonesTitle}</h3>
       <p class="milestone-names">
         {unlockedMilestones
@@ -179,6 +179,16 @@
             <button
               type="button"
               class="levelup-row"
+              aria-label={i18n.messages.learn.summaryLevelUpRowLabel(
+                formatPosNote(item.position),
+                i18n.messages.readout.positionDetail(
+                  item.position.stringNumber,
+                  item.position.fret,
+                ),
+                i18n.messages.modes.labels[item.mode],
+                i18n.messages.learn.tierLabels[item.fromTier],
+                i18n.messages.learn.tierLabels[item.toTier],
+              )}
               aria-pressed={isSelected(item.position)}
               onclick={() => onSelectPosition(item.position)}
             >
@@ -320,7 +330,7 @@
 
   .speed-delta {
     font-family: var(--font-mono);
-    font-size: 0.62rem;
+    font-size: 0.6rem;
     font-weight: 600;
     color: var(--color-text-muted);
     line-height: 1.15;
@@ -427,6 +437,10 @@
     color: var(--color-text-subtle);
     flex: 1;
     min-width: 0;
+  }
+
+  .levelup-row[aria-pressed='true'] .levelup-meta {
+    color: var(--color-text-muted);
   }
 
   .levelup-tiers {

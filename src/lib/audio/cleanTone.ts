@@ -18,8 +18,18 @@ export class CleanToneEngine implements AudioEngine {
     destination: AudioNode,
     options: PlayNoteOptions,
   ): void {
-    const now = ctx.currentTime + Math.max(0, options.startOffsetSec ?? 0);
-    const durationSec = options.durationSec ?? DEFAULT_DURATION_SEC;
+    const offsetSec =
+      typeof options.startOffsetSec === 'number' &&
+      Number.isFinite(options.startOffsetSec) &&
+      options.startOffsetSec > 0
+        ? options.startOffsetSec
+        : 0;
+    const now = ctx.currentTime + offsetSec;
+    const durationSec =
+      typeof options.durationSec === 'number' &&
+      Number.isFinite(options.durationSec)
+        ? Math.max(ATTACK_SEC + 0.02, options.durationSec)
+        : DEFAULT_DURATION_SEC;
     const peakGain = Math.max(
       MIN_EXPONENTIAL_GAIN * 2,
       options.gain ?? DEFAULT_GAIN,

@@ -230,16 +230,19 @@ export const enUS = {
         one: '1 day in 28',
         other: `${formatInteger(count, 'en-US')} days in 28`,
       }),
-    rhythmGridLabel: (activeDays) =>
-      `4-week practice rhythm: ${formatInteger(activeDays, 'en-US')} of 28 days active`,
-    rhythmDayTitle: (dateKey, count) =>
-      count === 0
-        ? `${dateKey}: rest day`
-        : selectPlural(count, 'en-US', {
-            one: `${dateKey}: 1 attempt`,
-            other: `${dateKey}: ${formatInteger(count, 'en-US')} attempts`,
-          }),
+    rhythmGridLabel: (activeDaysLast7, activeDaysLast28) => {
+      const week = selectPlural(activeDaysLast7, 'en-US', {
+        one: '1 active day in the last 7',
+        other: `${formatInteger(activeDaysLast7, 'en-US')} active days in the last 7`,
+      });
+      const month = selectPlural(activeDaysLast28, 'en-US', {
+        one: '1 active day of 28',
+        other: `${formatInteger(activeDaysLast28, 'en-US')} active days of 28`,
+      });
+      return `4-week practice rhythm: ${week}, ${month}`;
+    },
     milestonesTitle: 'Craft milestones',
+    milestoneEarnedLabel: 'Earned',
     milestonesEarnedRatio: (earned, total) =>
       `${formatInteger(earned, 'en-US')}/${formatInteger(total, 'en-US')}`,
     milestones: {
@@ -249,14 +252,14 @@ export const enUS = {
       },
       'bass-sub-1500': {
         title: 'Quick bass strings',
-        subtitle: 'Strings 6–4 naturals familiar under 1.5s',
+        subtitle: 'Strings 6–4 naturals familiar under 1.5 s',
       },
       'b-string-fluent': {
         title: 'B-string fluency',
         subtitle: 'Natural notes on string 2 fluent',
       },
       'enharmonic-bilingual': {
-        title: 'Enharmonic fluency',
+        title: 'Sharps & flats',
         subtitle: 'Bass accidentals familiar in sharps & flats',
       },
       'full-neck-naturals': {
@@ -265,7 +268,7 @@ export const enUS = {
       },
       'full-neck-sub-2s': {
         title: 'Sub-2s full neck',
-        subtitle: 'All 78 frets familiar under 2.0s',
+        subtitle: 'All 78 frets familiar under 2.0 s',
       },
     },
     drillWeakSpots: 'Drill weak spots',
@@ -320,10 +323,10 @@ export const enUS = {
     speedLegendLabel: 'Recall speed legend',
     speedBandLabels: {
       none: 'No timing yet',
-      crisp: 'Crisp (< 1.3s)',
-      steady: 'Steady (1.3–2.0s)',
-      hesitant: 'Hesitant (2.0–2.5s)',
-      slow: 'Slow (> 2.5s)',
+      crisp: 'Crisp (< 1.3 s)',
+      steady: 'Steady (1.3–2.0 s)',
+      hesitant: 'Hesitant (2.0–2.5 s)',
+      slow: 'Slow (> 2.5 s)',
     },
     speedBandShortLabels: {
       none: 'No data',
@@ -415,6 +418,14 @@ export const enUS = {
     summarySpeedFaster: (ms) => `${formatSeconds(ms, 'en-US')} faster`,
     summarySpeedSlower: (ms) => `${formatSeconds(ms, 'en-US')} slower`,
     summaryNeckDiffHint: 'Tap a leveled-up fret to highlight it on the neck',
+    summaryLevelUpRowLabel: (
+      noteLabel,
+      positionLabel,
+      modeLabel,
+      fromTierLabel,
+      toTierLabel,
+    ) =>
+      `${noteLabel}, ${positionLabel}, ${modeLabel}, ${fromTierLabel} to ${toTierLabel}`,
     summaryLeveledUpMarkerRole: 'Leveled up',
     summaryMilestonesTitle: 'Milestones earned',
     summaryUnlockedTitle: 'Unlocked chapters',

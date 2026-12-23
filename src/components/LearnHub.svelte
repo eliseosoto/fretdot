@@ -238,74 +238,6 @@
     </div>
   </section>
 
-  {#if rollingRhythm}
-    <section class="rhythm-card" aria-label={i18n.messages.learn.rhythmTitle}>
-      <div class="rhythm-head">
-        <h2>{i18n.messages.learn.rhythmTitle}</h2>
-        <span class="rhythm-meta">
-          {i18n.messages.learn.rhythmWeekSummary(rollingRhythm.activeDaysLast7)} ·
-          {i18n.messages.learn.rhythmMonthSummary(
-            rollingRhythm.activeDaysLast28,
-          )}
-        </span>
-      </div>
-      <div
-        class="rhythm-grid"
-        role="img"
-        aria-label={i18n.messages.learn.rhythmGridLabel(
-          rollingRhythm.activeDaysLast28,
-        )}
-      >
-        {#each rollingRhythm.days as dot (dot.dateKey)}
-          <span
-            class="rhythm-dot"
-            data-level={dot.level}
-            data-today={dot.isToday}
-            title={i18n.messages.learn.rhythmDayTitle(dot.dateKey, dot.count)}
-          ></span>
-        {/each}
-      </div>
-    </section>
-  {/if}
-
-  {#if craftMilestones.length > 0}
-    <section
-      class="milestones-card"
-      aria-label={i18n.messages.learn.milestonesTitle}
-    >
-      <div class="milestones-head">
-        <h2>{i18n.messages.learn.milestonesTitle}</h2>
-        <span class="ratio-pill">
-          {i18n.messages.learn.milestonesEarnedRatio(
-            earnedMilestoneCount,
-            craftMilestones.length,
-          )}
-        </span>
-      </div>
-      <ul class="milestones-grid">
-        {#each craftMilestones as item (item.id)}
-          <li class="milestone-item" data-earned={item.earned}>
-            <div class="milestone-top">
-              <span class="milestone-dot" aria-hidden="true"></span>
-              <span class="milestone-title">
-                {i18n.messages.learn.milestones[item.id].title}
-              </span>
-              <span class="milestone-ratio">
-                {i18n.messages.learn.chapterProgressRatio(
-                  item.current,
-                  item.total,
-                )}
-              </span>
-            </div>
-            <p class="milestone-sub">
-              {i18n.messages.learn.milestones[item.id].subtitle}
-            </p>
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
-
   <section
     class="chapters-section"
     aria-label={i18n.messages.learn.chaptersTitle}
@@ -475,6 +407,79 @@
       {/each}
     </ol>
   </section>
+
+  {#if rollingRhythm}
+    <section class="rhythm-card" aria-label={i18n.messages.learn.rhythmTitle}>
+      <div class="rhythm-head">
+        <h2>{i18n.messages.learn.rhythmTitle}</h2>
+        <span class="rhythm-meta">
+          {i18n.messages.learn.rhythmWeekSummary(rollingRhythm.activeDaysLast7)} ·
+          {i18n.messages.learn.rhythmMonthSummary(
+            rollingRhythm.activeDaysLast28,
+          )}
+        </span>
+      </div>
+      <div
+        class="rhythm-grid"
+        role="img"
+        aria-label={i18n.messages.learn.rhythmGridLabel(
+          rollingRhythm.activeDaysLast7,
+          rollingRhythm.activeDaysLast28,
+        )}
+      >
+        {#each rollingRhythm.days as dot (dot.dateKey)}
+          <span
+            class="rhythm-dot"
+            data-level={dot.level}
+            data-today={dot.isToday}
+          ></span>
+        {/each}
+      </div>
+    </section>
+  {/if}
+
+  {#if craftMilestones.length > 0}
+    <section
+      class="milestones-card"
+      aria-label={i18n.messages.learn.milestonesTitle}
+    >
+      <div class="milestones-head">
+        <h2>{i18n.messages.learn.milestonesTitle}</h2>
+        <span class="ratio-pill">
+          {i18n.messages.learn.milestonesEarnedRatio(
+            earnedMilestoneCount,
+            craftMilestones.length,
+          )}
+        </span>
+      </div>
+      <ul class="milestones-grid">
+        {#each craftMilestones as item (item.id)}
+          <li class="milestone-item" data-earned={item.earned}>
+            <div class="milestone-top">
+              <span class="milestone-dot" aria-hidden="true"></span>
+              <span class="milestone-title">
+                {i18n.messages.learn.milestones[item.id].title}
+              </span>
+              <span class="milestone-ratio">
+                {i18n.messages.learn.chapterProgressRatio(
+                  item.current,
+                  item.total,
+                )}
+              </span>
+            </div>
+            <p class="milestone-sub">
+              {i18n.messages.learn.milestones[item.id].subtitle}
+              {#if item.earned}
+                <span class="sr-only">
+                  · {i18n.messages.learn.milestoneEarnedLabel}
+                </span>
+              {/if}
+            </p>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 </div>
 
 <style>
@@ -1021,17 +1026,17 @@
   .rhythm-dot {
     height: 0.52rem;
     border-radius: 3px;
-    background: oklch(26% 0.014 260);
-    border: 1px solid var(--color-border-subtle);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
 
     &[data-level='1'] {
-      background: oklch(from var(--color-tier-mastered) l c h / 34%);
-      border-color: oklch(from var(--color-tier-mastered) l c h / 46%);
+      background: oklch(from var(--color-tier-mastered) l c h / 54%);
+      border-color: oklch(from var(--color-tier-mastered) l c h / 72%);
     }
 
     &[data-level='2'] {
-      background: oklch(from var(--color-tier-mastered) l c h / 62%);
-      border-color: oklch(from var(--color-tier-mastered) l c h / 72%);
+      background: oklch(from var(--color-tier-mastered) l c h / 76%);
+      border-color: oklch(from var(--color-tier-mastered) l c h / 86%);
     }
 
     &[data-level='3'] {
@@ -1072,7 +1077,7 @@
 
   .milestone-top {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.3rem;
     min-width: 0;
   }
@@ -1080,6 +1085,7 @@
   .milestone-dot {
     width: 0.48rem;
     height: 0.48rem;
+    margin-top: 0.16rem;
     border-radius: 50%;
     flex-shrink: 0;
     background: transparent;
@@ -1098,9 +1104,6 @@
     font-weight: 700;
     color: var(--color-text);
     line-height: 1.15;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .milestone-ratio {

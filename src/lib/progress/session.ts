@@ -42,7 +42,6 @@ import {
   getCardMasteryTier,
   getCellMastery,
   getLaggingDirection,
-  getNeckMasterySummary,
   getWeakPositions,
   isCardDue,
 } from './mastery';
@@ -991,7 +990,6 @@ export function planDailyTuneUp(
   track: CurriculumTrack = DEFAULT_CURRICULUM_TRACK,
 ): TuneUpPlan {
   const trackProgress = getTrackProgress(progress, nowMs, track);
-  const neckSummary = getNeckMasterySummary(progress, 'combined', nowMs);
 
   const dueSet = new Set(
     getAllCellMasteries(progress, 'combined', nowMs)
@@ -1016,9 +1014,10 @@ export function planDailyTuneUp(
   const pathComplete = activeEntry === null;
   const activeChapter = activeEntry?.chapter ?? null;
 
-  const unlockedCount = trackProgress.filter((item) => item.unlocked).length;
-  const includeSweep =
-    pathComplete || unlockedCount >= 3 || neckSummary.practicedCount >= 6;
+  const fullNeckUnlocked = trackProgress.some(
+    (item) => item.chapter.id === 'full-neck-naturals' && item.unlocked,
+  );
+  const includeSweep = pathComplete || fullNeckUnlocked;
 
   if (!includeSweep) {
     const totalPrompts = 12;
@@ -1141,9 +1140,12 @@ export function createGuidedSession(
     ).positions;
     candidatePositions =
       tuneUpPlan.activeChapter?.positions ??
-      (fallbackPositions.length > 0
-        ? fallbackPositions
-        : (track.chapters[0]?.positions ?? []));
+      (tuneUpPlan.pathComplete
+        ? (track.chapters.find((c) => c.id === 'full-chromatic')?.positions ??
+          fallbackPositions)
+        : fallbackPositions.length > 0
+          ? fallbackPositions
+          : (track.chapters[0]?.positions ?? []));
     accidentalFilter = tuneUpPlan.activeChapter?.accidentalFilter ?? 'all';
     totalTargetPrompts = tuneUpPlan.totalPrompts;
     reviewPositions = tuneUpPlan.duePositions;
@@ -1159,7 +1161,7 @@ export function createGuidedSession(
     );
     reviewRatio =
       tuneUpPlan.dueCount > 0
-        ? Math.min(0.5, tuneUpPlan.dueCount / nonSweepCount)
+        ? Math.min(0.6, tuneUpPlan.dueCount / nonSweepCount)
         : 0;
   } else {
     const resolvedWeak = resolveWeakSpotPositions(progress, nowMs, track);
@@ -1355,6 +1357,13 @@ export function createGuidedSession(
     missedQueue = selected.missedQueue;
   }
 
+  const savedSweepAccidentalFilter =
+    drillKind === 'one-note-sweep'
+      ? kind === 'tune-up' && tuneUpPlan !== null
+        ? tuneUpPlan.sweepAccidentalFilter
+        : accidentalFilter
+      : undefined;
+
   return {
     kind,
     trackId,
@@ -1367,6 +1376,7 @@ export function createGuidedSession(
       ? {
           sweepDirection: resolvedSweepDirection,
           sweepPattern: resolvedSweepPattern,
+          sweepAccidentalFilter: savedSweepAccidentalFilter,
           activeSweepEntry,
         }
       : {}),
@@ -1600,7 +1610,10 @@ export function revealSessionPrompt(
           inputSource: options.inputSource,
           revealed: true,
           accidental:
-            session.accidentalFilter === 'all' ? prompt.accidental : undefined,
+            session.accidentalFilter !== 'sharp' &&
+            session.accidentalFilter !== 'flat'
+              ? prompt.accidental
+              : undefined,
           tappedPosition: prompt.position,
         }
       : {
@@ -1764,7 +1777,7 @@ export function advanceSessionPrompt(
         currentPrompt: buildPrompt(
           'find-fret',
           { note, key: nextEntry.key },
-          session.accidentalFilter,
+          session.sweepAccidentalFilter ?? session.accidentalFilter,
           session.nextPromptId,
           random,
           {
@@ -1970,28 +1983,49 @@ export function summarizeSession(
     }
   }
 
-  const priorSamples: number[] = [];
-  const seenPriorKeys = new Set<string>();
+  const sessionSamplesByCard = new Map<
+    string,
+    {
+      mode: ActiveDrillMode;
+      position: FretPosition;
+      samples: number[];
+    }
+  >();
   for (const attempt of session.attempts) {
-    const key = `${attempt.mode}:${positionKey(attempt.position)}`;
-    if (seenPriorKeys.has(key)) {
+    if (!attempt.correct) {
       continue;
     }
-    seenPriorKeys.add(key);
-    const priorCard = getCardFromState(
-      beforeProgress,
-      attempt.mode,
-      attempt.position,
-    );
-    if (priorCard && priorCard.ewmaResponseMs !== null) {
-      priorSamples.push(priorCard.ewmaResponseMs);
+    const sample = validResponseMs(attempt);
+    if (sample === null) {
+      continue;
+    }
+    const key = `${attempt.mode}:${positionKey(attempt.position)}`;
+    const existing = sessionSamplesByCard.get(key);
+    if (existing) {
+      existing.samples.push(sample);
+    } else {
+      sessionSamplesByCard.set(key, {
+        mode: attempt.mode,
+        position: attempt.position,
+        samples: [sample],
+      });
     }
   }
-  const baselineMedianMs = computeMedian(priorSamples);
-  const medianSpeedDeltaMs =
-    medianResponseMs !== null && baselineMedianMs !== null
-      ? medianResponseMs - baselineMedianMs
-      : null;
+  const pairedDeltas: number[] = [];
+  for (const entry of sessionSamplesByCard.values()) {
+    const priorCard = getCardFromState(
+      beforeProgress,
+      entry.mode,
+      entry.position,
+    );
+    if (priorCard && priorCard.ewmaResponseMs !== null) {
+      const cardMedian = computeMedian(entry.samples);
+      if (cardMedian !== null) {
+        pairedDeltas.push(Math.round(cardMedian - priorCard.ewmaResponseMs));
+      }
+    }
+  }
+  const medianSpeedDeltaMs = computeMedian(pairedDeltas);
 
   const beforeMilestones = evaluateCraftMilestones(
     beforeProgress,
