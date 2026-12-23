@@ -506,10 +506,65 @@ test('keeps Learn heatmap sticky and viewport-capped on short desktop screens', 
         document.documentElement.scrollWidth >
         document.documentElement.clientWidth,
       stageHeight: stage ? stage.getBoundingClientRect().height : 0,
+      stagePosition: stage ? getComputedStyle(stage).position : null,
     };
   });
   expect(metrics.overflowX).toBe(false);
   expect(metrics.stageHeight).toBeLessThanOrEqual(680);
+  expect(metrics.stagePosition).toBe('sticky');
+
+  const checkSessionBounds = () =>
+    page.evaluate(() => {
+      const workspace = document.querySelector('.workspace')!;
+      const neck = document.querySelector('.neck')!;
+      const lastFret = document
+        .querySelector('button[data-pos="6:12"]')!
+        .getBoundingClientRect();
+      return {
+        x:
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+        y: document.documentElement.scrollHeight > window.innerHeight,
+        workspaceClipped: workspace.scrollHeight > workspace.clientHeight + 1,
+        neckClipped: neck.scrollHeight > neck.clientHeight + 1,
+        lastFretClipped: lastFret.bottom > window.innerHeight + 1,
+      };
+    });
+
+  const firstChapter = page.locator('.chapter-card').first();
+  await firstChapter
+    .getByRole('button', { name: 'Practice', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Start session' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Guided session' }),
+  ).toBeVisible();
+  expect(await checkSessionBounds()).toEqual({
+    x: false,
+    y: false,
+    workspaceClipped: false,
+    neckClipped: false,
+    lastFretClipped: false,
+  });
+
+  await page.getByRole('button', { name: 'End guided session' }).click();
+  await page
+    .getByRole('group', { name: 'Session skill focus' })
+    .getByRole('button', { name: 'Name' })
+    .click();
+  await firstChapter
+    .getByRole('button', { name: 'Practice', exact: true })
+    .click();
+  await expect(
+    page.getByRole('group', { name: 'Choose note name' }),
+  ).toBeVisible();
+  expect(await checkSessionBounds()).toEqual({
+    x: false,
+    y: false,
+    workspaceClipped: false,
+    neckClipped: false,
+    lastFretClipped: false,
+  });
 });
 
 test.describe('Learn es-MX layout', () => {
@@ -1332,4 +1387,180 @@ test('supports Today Tune-Up, Speed Heatmap, rhythm grid, and milestones while k
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
+});
+
+test('avoids overlap, clipping, and stat label truncation at 320–375px in en-US and es-MX', async ({
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'mobile-portrait',
+    'Narrow phone viewport check runs only in mobile-portrait project',
+  );
+
+  const seed = buildSeededProgress();
+  for (const width of [320, 360, 375] as const) {
+    for (const locale of ['en-US', 'es-MX'] as const) {
+      const label = `${width}px ${locale}`;
+      const context = await browser.newContext({
+        baseURL,
+        locale,
+        viewport: { width, height: 640 },
+      });
+      try {
+        const page = await context.newPage();
+        await page.addInitScript((payload) => {
+          window.localStorage.setItem(
+            'fretdot:progress:v1',
+            JSON.stringify(payload),
+          );
+        }, seed);
+        await page.goto('/');
+        await page.evaluate(() => document.fonts.ready);
+
+        // Free Play: topbar non-overlap, audio controls grouping, mute button inside viewport.
+        const freePlayMetrics = await page.evaluate(() => {
+          const brand = document
+            .querySelector('.brand')!
+            .getBoundingClientRect();
+          const pill = document
+            .querySelector('.version-pill')!
+            .getBoundingClientRect();
+          const actions = document
+            .querySelector('.topbar-actions')!
+            .getBoundingClientRect();
+          const seg = document
+            .querySelector('.audio-controls .segmented')!
+            .getBoundingClientRect();
+          const mute = document
+            .querySelector('.audio-controls .mute-btn')!
+            .getBoundingClientRect();
+          return {
+            scrollWidth: document.documentElement.scrollWidth,
+            brandRight: brand.right,
+            pillWidth: pill.width,
+            pillRight: pill.right,
+            actionsLeft: actions.left,
+            actionsRight: actions.right,
+            muteRight: mute.right,
+            audioGap: mute.left - seg.right,
+          };
+        });
+        expect(freePlayMetrics.scrollWidth, label).toBeLessThanOrEqual(width);
+        expect(freePlayMetrics.brandRight, label).toBeLessThanOrEqual(
+          freePlayMetrics.actionsLeft + 0.5,
+        );
+        if (freePlayMetrics.pillWidth > 0) {
+          expect(freePlayMetrics.pillRight, label).toBeLessThanOrEqual(
+            freePlayMetrics.actionsLeft + 0.5,
+          );
+        }
+        expect(freePlayMetrics.actionsRight, label).toBeLessThanOrEqual(
+          width + 0.5,
+        );
+        expect(freePlayMetrics.muteRight, label).toBeLessThanOrEqual(
+          width + 0.5,
+        );
+        expect(freePlayMetrics.audioGap, label).toBeLessThanOrEqual(12);
+
+        // UpdateToast: temporarily reveal popover and verify actions do not clip.
+        const toastMetrics = await page.evaluate(() => {
+          const toast = document.querySelector<HTMLElement>('.toast')!;
+          const prevOpen = toast.getAttribute('data-open');
+          toast.setAttribute('data-open', 'true');
+          const toastRect = toast.getBoundingClientRect();
+          const buttons = toast.querySelectorAll('button');
+          const lastBtnRect =
+            buttons[buttons.length - 1]!.getBoundingClientRect();
+          const metrics = {
+            scrollWidth: toast.scrollWidth,
+            clientWidth: toast.clientWidth,
+            toastRight: toastRect.right,
+            lastBtnRight: lastBtnRect.right,
+          };
+          if (prevOpen !== null) {
+            toast.setAttribute('data-open', prevOpen);
+          } else {
+            toast.removeAttribute('data-open');
+          }
+          return metrics;
+        });
+        expect(toastMetrics.scrollWidth, `${label} toast`).toBeLessThanOrEqual(
+          toastMetrics.clientWidth + 1,
+        );
+        expect(toastMetrics.lastBtnRight, `${label} toast`).toBeLessThanOrEqual(
+          toastMetrics.toastRight + 0.5,
+        );
+
+        // Learn Hub: no horizontal overflow and no stat label text truncation (Range width).
+        await page
+          .getByRole('button', {
+            name: locale === 'es-MX' ? 'Aprender' : 'Learn',
+          })
+          .click();
+        const learnMetrics = await page.evaluate(() => {
+          const labels = Array.from(
+            document.querySelectorAll('.stats-grid .stat-label'),
+          ).map((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const textWidth = range.getBoundingClientRect().width;
+            const boxWidth = el.getBoundingClientRect().width;
+            return {
+              text: el.textContent?.trim() ?? '',
+              textWidth,
+              boxWidth,
+            };
+          });
+          return {
+            scrollWidth: document.documentElement.scrollWidth,
+            labels,
+          };
+        });
+        expect(learnMetrics.scrollWidth, `${label} learn`).toBeLessThanOrEqual(
+          width,
+        );
+        for (const stat of learnMetrics.labels) {
+          expect(
+            stat.textWidth,
+            `${label} stat label "${stat.text}" truncated`,
+          ).toBeLessThanOrEqual(stat.boxWidth + 0.5);
+        }
+
+        // SettingsDialog: dialog fits viewport without horizontal overflow.
+        await page
+          .getByRole('button', {
+            name: locale === 'es-MX' ? 'Ajustes' : 'Settings',
+          })
+          .click();
+        const dialog = page.getByRole('dialog', {
+          name: locale === 'es-MX' ? 'Ajustes' : 'Settings',
+        });
+        await expect(dialog).toBeVisible();
+        const settingsMetrics = await page.evaluate(() => {
+          const el = document.querySelector('dialog')!;
+          return {
+            dialogScrollWidth: el.scrollWidth,
+            dialogClientWidth: el.clientWidth,
+            docScrollWidth: document.documentElement.scrollWidth,
+          };
+        });
+        expect(
+          settingsMetrics.dialogScrollWidth,
+          `${label} settings`,
+        ).toBeLessThanOrEqual(settingsMetrics.dialogClientWidth + 1);
+        expect(
+          settingsMetrics.docScrollWidth,
+          `${label} settings doc`,
+        ).toBeLessThanOrEqual(width);
+        await page
+          .getByRole('button', {
+            name: locale === 'es-MX' ? 'Cerrar ajustes' : 'Close settings',
+          })
+          .click();
+      } finally {
+        await context.close();
+      }
+    }
+  }
 });

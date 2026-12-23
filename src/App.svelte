@@ -2677,6 +2677,7 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
+    min-width: 0;
   }
 
   h1 {
@@ -2834,9 +2835,10 @@
 
   .controls-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.25rem;
+    gap: 0.3rem 0.25rem;
   }
 
   .desktop-intro {
@@ -3049,6 +3051,7 @@
   @media (min-width: 52rem) and (max-height: 43rem) {
     .workspace[data-view='learn'] {
       align-items: start;
+      padding-block: var(--space-4);
     }
 
     .workspace[data-view='learn'] .board-stage {
@@ -3056,6 +3059,12 @@
       top: var(--space-4);
       height: min(calc(100dvh - 2rem), 42rem);
       min-height: 31rem;
+    }
+  }
+
+  @media (max-width: 22.999rem) {
+    .version-pill {
+      display: none;
     }
   }
 </style>
