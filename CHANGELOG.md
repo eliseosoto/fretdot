@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.6.0...fretdot-v0.7.0) (2026-12-23)
+
+
+### Features
+
+* **learn:** studio gamification — Tune-Up, Speed Heatmap, neck diff, rhythm, and milestones ([#30](https://github.com/eliseosoto/fretdot/issues/30)) ([69fe907](https://github.com/eliseosoto/fretdot/commit/69fe9075d753244d0072f6a24bce4d166e2381fc))
+
+
+### Bug Fixes
+
+* **learn:** polish studio gamification edge cases before v0.7.0 ([#32](https://github.com/eliseosoto/fretdot/issues/32)) ([8050071](https://github.com/eliseosoto/fretdot/commit/80500715dbc4be118acc938bb995c89f3c76192e))
+
 ## [0.6.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.5.0...fretdot-v0.6.0) (2026-12-22)
 
 
