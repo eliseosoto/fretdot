@@ -1,0 +1,284 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+async function expectKeyboardFocusRing(
+  page: Page,
+  target: Locator,
+  neighbor: Locator,
+  key: 'Tab' | 'Shift+Tab' | 'ArrowLeft',
+  expectedOffset = '2px',
+): Promise<void> {
+  await neighbor.focus();
+  await page.keyboard.press(key);
+  await expect(target).toBeFocused();
+  const styles = await target.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return {
+      focusVisible: el.matches(':focus-visible'),
+      outlineStyle: cs.outlineStyle,
+      outlineWidth: cs.outlineWidth,
+      outlineOffset: cs.outlineOffset,
+    };
+  });
+  expect(styles).toEqual({
+    focusVisible: true,
+    outlineStyle: 'solid',
+    outlineWidth: '2px',
+    outlineOffset: expectedOffset,
+  });
+}
+
+test('preserves focus-visible rings and semantic styling in forced-colors mode', async ({
+  page,
+}, testInfo) => {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', (err) => {
+    pageErrors.push(err.message);
+  });
+
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.evaluate(() => document.fonts.ready);
+
+  // 1. Free Play pressed controls, focus rings, and disabled Clear button.
+  await expectKeyboardFocusRing(
+    page,
+    page.getByRole('button', { name: 'EN', exact: true }),
+    page.getByRole('button', { name: 'Solfège', exact: true }),
+    'Shift+Tab',
+  );
+  await expectKeyboardFocusRing(
+    page,
+    page.getByRole('button', { name: 'Free Play', exact: true }),
+    page.getByRole('button', { name: 'Learn', exact: true }),
+    'Tab',
+  );
+  await expectKeyboardFocusRing(
+    page,
+    page.getByRole('button', { name: 'Explore', exact: true }),
+    page.getByRole('button', { name: 'Find', exact: true }),
+    'Shift+Tab',
+  );
+  await expectKeyboardFocusRing(
+    page,
+    page.getByRole('button', { name: 'Pluck', exact: true }),
+    page.getByRole('button', { name: 'Tone', exact: true }),
+    'Shift+Tab',
+  );
+
+  const exploreVsFind = await page.evaluate(() => {
+    const buttons = Array.from(document.querySelectorAll('.mode-btn'));
+    const explore = buttons.find(
+      (b) => b.getAttribute('aria-pressed') === 'true',
+    );
+    const find = buttons.find(
+      (b) => b.getAttribute('aria-pressed') === 'false',
+    );
+    return {
+      pressedBg: getComputedStyle(explore!).backgroundColor,
+      unpressedBg: getComputedStyle(find!).backgroundColor,
+    };
+  });
+  expect(exploreVsFind.pressedBg).not.toBe(exploreVsFind.unpressedBg);
+
+  await page.locator('.mute-btn').click();
+  await page.getByRole('button', { name: 'String 6, fret 5' }).click();
+  const replayDisabledOpacity = await page.evaluate(
+    () =>
+      getComputedStyle(
+        document.querySelector('.readout-actions .replay-btn:disabled')!,
+      ).opacity,
+  );
+  expect(replayDisabledOpacity).toBe('1');
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await page.locator('.mute-btn').click();
+
+  // 2. Settings dialog pressed engine card, disabled controls, and fret range.
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await expect(dialog).toBeVisible();
+
+  await expectKeyboardFocusRing(
+    page,
+    dialog.locator(".engine-card[aria-pressed='true']"),
+    dialog.locator(".engine-card[aria-pressed='false']"),
+    'Shift+Tab',
+  );
+
+  const settingsStyles = await page.evaluate(() => {
+    const activeCard = document.querySelector(
+      ".engine-card[aria-pressed='true']",
+    )!;
+    const inactiveCard = document.querySelector(
+      ".engine-card[aria-pressed='false']",
+    )!;
+    const activeBg = getComputedStyle(activeCard).backgroundColor;
+    const activeTitleColor = getComputedStyle(
+      activeCard.querySelector('.engine-title')!,
+    ).color;
+    return {
+      activeBg,
+      inactiveBg: getComputedStyle(inactiveCard).backgroundColor,
+      activeTitleColor,
+      resetProgressOpacity: getComputedStyle(
+        document.querySelector('.reset-progress-btn:disabled')!,
+      ).opacity,
+    };
+  });
+  expect(settingsStyles.activeBg).not.toBe(settingsStyles.inactiveBg);
+  expect(settingsStyles.activeTitleColor).not.toBe(settingsStyles.activeBg);
+  expect(settingsStyles.resetProgressOpacity).toBe('1');
+
+  // Toggle strings 2..6 (indices 1..5) off so one string stays locked/disabled.
+  const stringBtns = dialog.locator('.string-btn');
+  for (let i = 1; i < 6; i += 1) {
+    await stringBtns.nth(i).click();
+  }
+  const lockedStringBtn = dialog.locator(
+    ".string-btn[aria-pressed='true']:disabled",
+  );
+  await expect(lockedStringBtn).toHaveCount(1);
+  const lockedStringStyles = await lockedStringBtn.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return {
+      opacity: cs.opacity,
+      borderTopStyle: cs.borderTopStyle,
+    };
+  });
+  expect(lockedStringStyles).toEqual({
+    opacity: '1',
+    borderTopStyle: 'dashed',
+  });
+
+  // Re-enable string at index 1 and set fret range 5–9.
+  await stringBtns.nth(1).click();
+  await dialog.getByLabel('From fret').selectOption('5');
+  await dialog.getByLabel('To fret').selectOption('9');
+  await dialog.getByRole('button', { name: 'Close settings' }).click();
+  await expect(dialog).toBeHidden();
+
+  // 3. Fretboard out-of-range overlay (transparent veil, full-opacity GrayText fret num) and cell focus ring.
+  await page.getByRole('button', { name: 'Find', exact: true }).click();
+  const fretOutOfRange = await page.evaluate(() => {
+    const row = document.querySelector('.fret-row[data-out-of-range="true"]')!;
+    const num = document.querySelector('.fret-num[data-out-of-range="true"]')!;
+    return {
+      overlayBg: getComputedStyle(row, '::after').backgroundColor,
+      numOpacity: getComputedStyle(num).opacity,
+    };
+  });
+  expect(fretOutOfRange.overlayBg).toMatch(/^rgba\(\d+,\s*\d+,\s*\d+,\s*0\)$/);
+  expect(fretOutOfRange.numOpacity).toBe('1');
+
+  await page.getByRole('button', { name: 'Explore', exact: true }).click();
+  await expectKeyboardFocusRing(
+    page,
+    page.getByRole('button', { name: 'String 6, fret 5' }),
+    page.getByRole('button', { name: 'String 5, fret 5' }),
+    'ArrowLeft',
+    '-3px',
+  );
+
+  // 4. Learn Hub tracks, disabled weak-spot button, toggles, Heatmap filter, Micro-Lesson, and Guided Session.
+  await page.getByRole('button', { name: 'Learn', exact: true }).click();
+  const hubStyles = await page.evaluate(() => {
+    const tierBar = getComputedStyle(document.querySelector('.tier-bar')!);
+    const meterTrack = getComputedStyle(
+      document.querySelector('.meter-track')!,
+    );
+    const weakBtn = getComputedStyle(
+      document.querySelector('.weak-btn:disabled')!,
+    );
+    return {
+      tierBorderStyle: tierBar.borderTopStyle,
+      tierBorderWidth: Number.parseFloat(tierBar.borderTopWidth),
+      meterBorderStyle: meterTrack.borderTopStyle,
+      meterBorderWidth: Number.parseFloat(meterTrack.borderTopWidth),
+      weakOpacity: weakBtn.opacity,
+    };
+  });
+  expect(hubStyles.tierBorderStyle).toBe('solid');
+  expect(hubStyles.tierBorderWidth).toBeGreaterThanOrEqual(1);
+  expect(hubStyles.meterBorderStyle).toBe('solid');
+  expect(hubStyles.meterBorderWidth).toBeGreaterThanOrEqual(1);
+  expect(hubStyles.weakOpacity).toBe('1');
+
+  const focusToggle = page.locator('.focus-toggle').first();
+  await expectKeyboardFocusRing(
+    page,
+    focusToggle.getByRole('button', { name: 'Both', exact: true }),
+    focusToggle.getByRole('button', { name: 'Find', exact: true }),
+    'Shift+Tab',
+  );
+
+  const isMobile = testInfo.project.name === 'mobile-portrait';
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Heatmap', exact: true }).click();
+  }
+  const filterToggle = page.locator('.filter-toggle');
+  await expectKeyboardFocusRing(
+    page,
+    filterToggle.getByRole('button', { name: 'Combined', exact: true }),
+    filterToggle.getByRole('button', { name: 'Find', exact: true }),
+    'Shift+Tab',
+  );
+
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Path', exact: true }).click();
+  }
+  await page
+    .getByRole('region', { name: 'Fretboard path' })
+    .getByRole('listitem')
+    .first()
+    .getByRole('button', { name: 'Practice', exact: true })
+    .click();
+
+  const lessonHeading = page.locator('.lesson-card h2[data-focus-target]');
+  await expect(lessonHeading).toBeFocused();
+  const lessonStyles = await page.evaluate(() => {
+    const heading = getComputedStyle(
+      document.querySelector('.lesson-card h2[data-focus-target]')!,
+    );
+    const anchorDot = getComputedStyle(
+      document.querySelector(".role-dot[data-role='anchor']")!,
+    );
+    const octaveDot = getComputedStyle(
+      document.querySelector(".role-dot[data-role='octave']")!,
+    );
+    const startBtn = getComputedStyle(document.querySelector('.start-btn')!);
+    return {
+      headingOutlineStyle: heading.outlineStyle,
+      anchorBorderStyle: anchorDot.borderTopStyle,
+      anchorBorderWidth: anchorDot.borderTopWidth,
+      octaveBorderStyle: octaveDot.borderTopStyle,
+      startBorderWidth: startBtn.borderTopWidth,
+    };
+  });
+  expect(lessonStyles).toEqual({
+    headingOutlineStyle: 'none',
+    anchorBorderStyle: 'solid',
+    anchorBorderWidth: '2px',
+    octaveBorderStyle: 'dotted',
+    startBorderWidth: '2px',
+  });
+
+  await page
+    .getByRole('button', { name: 'Start session', exact: true })
+    .click();
+  const sessionTrack = await page.evaluate(() => {
+    const cs = getComputedStyle(document.querySelector('.progress-track')!);
+    return {
+      borderStyle: cs.borderTopStyle,
+      borderWidth: Number.parseFloat(cs.borderTopWidth),
+    };
+  });
+  expect(sessionTrack.borderStyle).toBe('solid');
+  expect(sessionTrack.borderWidth).toBeGreaterThanOrEqual(1);
+
+  expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});

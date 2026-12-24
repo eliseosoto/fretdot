@@ -682,7 +682,10 @@
     .filter-btn[aria-pressed='true'] {
       background: Highlight;
       color: HighlightText;
-      outline: 1px solid Highlight;
+    }
+
+    .scope-pill {
+      border: 1px solid Highlight;
     }
 
     .swatch {
@@ -720,9 +723,12 @@
 
     .speed-pill,
     .tier-pill,
-    .due-pill,
     .imbalance-pill {
       border: 1px solid CanvasText;
+    }
+
+    .due-pill {
+      border: 1px dashed Highlight;
     }
   }
 </style>

@@ -53,16 +53,6 @@
     flex-direction: column;
   }
 
-  :is(a, button, select, [tabindex]):focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-
-  /* Non-control focus targets (headings, prompts) receive programmatic focus on screen changes. */
-  [data-focus-target][tabindex='-1']:focus {
-    outline: none;
-  }
-
   .sr-only {
     position: absolute;
     width: 1px;
@@ -88,4 +78,21 @@
       /* eslint-enable css/no-important */
     }
   }
+}
+
+/* Unlayered so keyboard focus rings always beat component styles (including forced-colors rules). */
+:is(a, button, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  :is(a, button, select, [tabindex]):focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+/* Non-control focus targets (headings, prompts) receive programmatic focus on screen changes. */
+[data-focus-target][tabindex='-1']:focus {
+  outline: none;
 }

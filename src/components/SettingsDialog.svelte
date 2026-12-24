@@ -1090,4 +1090,57 @@
       transition: none;
     }
   }
+
+  @media (forced-colors: active) {
+    .settings-dialog {
+      border: 2px solid CanvasText;
+    }
+
+    .seg-btn[aria-pressed='true'],
+    .string-btn[aria-pressed='true'],
+    .mute-pill[aria-pressed='true'],
+    .engine-card[aria-pressed='true'] {
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .string-btn[aria-pressed='true'],
+    .mute-pill[aria-pressed='true'],
+    .engine-card[aria-pressed='true'] {
+      border-color: Highlight;
+    }
+
+    .engine-card[aria-pressed='true'] .engine-title,
+    .engine-card[aria-pressed='true'] .engine-desc {
+      color: HighlightText;
+    }
+
+    .string-btn:disabled,
+    .string-btn[aria-pressed='true']:disabled {
+      opacity: 1;
+      background: ButtonFace;
+      color: GrayText;
+      border: 2px dashed CanvasText;
+    }
+
+    .reset-progress-btn:disabled {
+      opacity: 1;
+      border-color: GrayText;
+      color: GrayText;
+    }
+
+    .notice {
+      border: 1.5px solid Highlight;
+    }
+
+    .confirm-box {
+      border: 2px solid Highlight;
+    }
+
+    .danger-btn {
+      border: 2px solid Highlight;
+      background: ButtonFace;
+      color: ButtonText;
+    }
+  }
 </style>

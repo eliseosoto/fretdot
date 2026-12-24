@@ -178,4 +178,16 @@
       display: inline;
     }
   }
+
+  @media (forced-colors: active) {
+    .seg-btn[aria-pressed='true'],
+    .mute-btn[aria-pressed='true'] {
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .mute-btn[aria-pressed='true'] {
+      border-color: Highlight;
+    }
+  }
 </style>
