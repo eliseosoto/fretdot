@@ -633,4 +633,48 @@ describe('i18n resolveLocale & formatters', () => {
       takeaway: '',
     });
   });
+
+  it('uses accurate singular/plural chapter progress strings and en Familiar in es-MX', () => {
+    expect(enUS.learn.chapterStartedCount(1)).toBe('1 started');
+    expect(enUS.learn.chapterStartedCount(4)).toBe('4 started');
+    expect(enUS.learn.chapterUnlockRemaining(1)).toBe(
+      '1 more familiar unlocks next',
+    );
+    expect(enUS.learn.chapterUnlockRemaining(4)).toBe(
+      '4 more familiar unlock next',
+    );
+    expect(enUS.learn.summaryChapterUnlockGoal(1, 'Ch 2')).toBe(
+      '1 more familiar fret unlocks Ch 2',
+    );
+    expect(enUS.learn.summaryChapterUnlockGoal(4, 'Ch 2')).toBe(
+      '4 more familiar frets unlock Ch 2',
+    );
+
+    expect(esMX.learn.chapterStartedCount(1)).toBe('1 iniciado');
+    expect(esMX.learn.chapterStartedCount(4)).toBe('4 iniciados');
+    expect(esMX.learn.chapterUnlockRemaining(1)).toBe(
+      '1 más en Familiar desbloquea el siguiente',
+    );
+    expect(esMX.learn.chapterUnlockRemaining(4)).toBe(
+      '4 más en Familiar desbloquean el siguiente',
+    );
+    expect(esMX.learn.summaryChapterFamiliarDelta(0, 1, 12)).toBe(
+      '0 → 1/12 en Familiar',
+    );
+    expect(esMX.learn.summaryChapterFamiliarDelta(0, 6, 12)).toBe(
+      '0 → 6/12 en Familiar',
+    );
+    expect(esMX.learn.summaryChapterFamiliarRatio(1, 12)).toBe(
+      '1/12 en Familiar',
+    );
+    expect(esMX.learn.summaryChapterFamiliarRatio(6, 12)).toBe(
+      '6/12 en Familiar',
+    );
+    expect(esMX.learn.summaryChapterUnlockGoal(1, 'Cap 2')).toBe(
+      '1 traste familiar más desbloquea Cap 2',
+    );
+    expect(esMX.learn.summaryChapterUnlockGoal(4, 'Cap 2')).toBe(
+      '4 trastes familiares más desbloquean Cap 2',
+    );
+  });
 });

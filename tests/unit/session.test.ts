@@ -851,8 +851,8 @@ describe('adaptive guided sessions', () => {
         },
       },
     };
-    // Weights for name-note: p0 = 3.5 (unseen), p1 = 5.2 (unseen, opposite familiar). Total = 8.7.
-    // random = 0.45 => target = 3.915 (> 3.5), picks p1; with equal 3.5/3.5 (total 7.0), target = 3.15 picks p0.
+    // Weights for name-note: p0 = 4.2 (unseen), p1 = 5.6 (unseen, opposite familiar). Total = 9.8.
+    // random = 0.45 => target = 4.41 (> 4.2), picks p1.
     const boosted = selectAdaptivePrompt({
       mode: 'name-note',
       candidatePositions: [p0, p1],
@@ -863,7 +863,7 @@ describe('adaptive guided sessions', () => {
     });
     expect(boosted.prompt.position).toEqual(p1);
 
-    // Learning card with Fluent opposite (5.4) beats ordinary Learning (5.0).
+    // Clean Learning card with Fluent opposite (4.4) beats ordinary clean Learning (3.8).
     const learningProgress = {
       ...createEmptyProgressState(),
       cards: {
@@ -905,7 +905,7 @@ describe('adaptive guided sessions', () => {
         },
       },
     };
-    // Weights: p0 = 5.0, p1 = 5.4 (total 10.4). random = 0.49 => 5.096 (> 5.0), picks p1.
+    // Weights: p0 = 3.8, p1 = 4.4 (total 8.2). random = 0.49 => 4.018 (> 3.8), picks p1.
     expect(
       selectAdaptivePrompt({
         mode: 'name-note',
@@ -913,11 +913,12 @@ describe('adaptive guided sessions', () => {
         accidentalFilter: 'all',
         progress: learningProgress,
         reviewRatio: 0,
+        nowMs: 1_000,
         random: () => 0.49,
       }).prompt.position,
     ).toEqual(p1);
 
-    // lapsedCardKeys caps p0 from 6.0 (recent false) down to 1.0, so p1 (3.5) wins at random = 0.3.
+    // lapsedCardKeys caps p0 from 6.0 (recent false) down to 1.0, so p1 (4.2) wins at random = 0.3.
     const lapsedState = {
       ...createEmptyProgressState(),
       cards: {
@@ -2478,12 +2479,12 @@ describe('upgraded sweep engine and blocked-to-interleaved graduation', () => {
       totalPositions: 12,
       unlockTarget: 10,
       beforeFamiliarCount: 0,
-      beforeLearningCount: 0,
       familiarCount: 6,
       learningCount: 6,
       fluentCount: 0,
       masteredCount: 0,
       nextChapterId: 'fret-landmarks',
+      beforeNextChapterUnlocked: false,
       nextChapterUnlocked: false,
     });
 
@@ -2492,7 +2493,333 @@ describe('upgraded sweep engine and blocked-to-interleaved graduation', () => {
     expect(s2.summary.chapterProgress?.familiarCount).toBe(12);
     expect(s2.summary.chapterProgress?.learningCount).toBe(0);
     expect(s2.summary.chapterProgress?.nextChapterId).toBe('fret-landmarks');
+    expect(s2.summary.chapterProgress?.beforeNextChapterUnlocked).toBe(false);
     expect(s2.summary.chapterProgress?.nextChapterUnlocked).toBe(true);
     expect(s2.summary.unlockedChapterIds).toContain('fret-landmarks');
+  });
+
+  it('applies waitingKeys, previousKey, and excludePositionKey before soft coverage excludeKeys', () => {
+    const p0 = { stringNumber: 6 as const, fret: 0 };
+    const p1 = { stringNumber: 5 as const, fret: 0 };
+    const p2 = { stringNumber: 4 as const, fret: 0 };
+    const k0 = progressItemKey('find-fret', p0);
+    const k1 = progressItemKey('find-fret', p1);
+    const k2 = progressItemKey('find-fret', p2);
+
+    // k0 and k1 are covered; only k2 is uncovered, but k2 was just missed (previousKey & waitingKeys).
+    // Hard guards must pick k0 or k1 instead of repeating k2 back-to-back.
+    const pickedAfterMiss = selectAdaptivePrompt({
+      mode: 'find-fret',
+      candidatePositions: [p0, p1, p2],
+      accidentalFilter: 'all',
+      progress: createEmptyProgressState(),
+      reviewRatio: 0,
+      excludeKeys: [k0, k1],
+      previousKey: k2,
+      missedQueue: [
+        {
+          mode: 'find-fret',
+          key: k2,
+          position: p2,
+          countdown: 1,
+        },
+      ],
+      random: () => 0.1,
+    });
+    expect(pickedAfterMiss.prompt.key).not.toBe(k2);
+
+    // Interleaved anti-spoiler: only p2 is uncovered, but excludePositionKey blocks p2.
+    const pickedNoSpoiler = selectAdaptivePrompt({
+      mode: 'find-fret',
+      candidatePositions: [p0, p1, p2],
+      accidentalFilter: 'all',
+      progress: createEmptyProgressState(),
+      reviewRatio: 0,
+      excludeKeys: [k0, k1],
+      excludePositionKey: '4:0',
+      random: () => 0.1,
+    });
+    expect(pickedNoSpoiler.prompt.key).not.toBe(k2);
+  });
+
+  it('cycles evenly past round 1 when block length exceeds distinct candidate keys', () => {
+    const ch1 = getChapterById('open-octaves')!;
+    let prog = createEmptyProgressState();
+    let sess = createGuidedSession({
+      kind: 'chapter',
+      chapter: ch1,
+      focus: 'find-fret',
+      orderPreference: 'blocked',
+      progress: prog,
+      nowMs: 10_000,
+      random: () => 0.01,
+    });
+    const counts = new Map<string, number>();
+    let step = 0;
+
+    while (!sess.completed && sess.currentPrompt) {
+      const prompt = sess.currentPrompt;
+      counts.set(prompt.key, (counts.get(prompt.key) ?? 0) + 1);
+      const submitted = submitSessionAttempt(
+        sess,
+        {
+          promptId: prompt.id,
+          mode: 'find-fret',
+          targetPosition: prompt.position,
+          targetPitchClass: prompt.note.pitchClass,
+          correct: true,
+          firstAttempt: true,
+          responseMs: 1_100,
+          timestampMs: 10_000 + step * 1_200,
+          tappedPosition: prompt.position,
+        },
+        prog,
+      );
+      prog = submitted.progress;
+      sess = advanceSessionPrompt(submitted.session, prog, {
+        nowMs: 10_000 + step * 1_200,
+        random: () => 0.01,
+      });
+      step += 1;
+    }
+
+    expect(counts.size).toBe(6);
+    expect([...counts.values()]).toEqual([2, 2, 2, 2, 2, 2]);
+  });
+
+  it('prioritizes overdue clean learning cards above fresh unseen and overdue mastered cards', () => {
+    const pDueLearning = { stringNumber: 6 as const, fret: 0 };
+    const pUnseen = { stringNumber: 5 as const, fret: 0 };
+    const pDueMastered = { stringNumber: 4 as const, fret: 0 };
+    const nowMs = 30 * 86_400_000;
+    const progress = {
+      ...createEmptyProgressState(),
+      cards: {
+        [progressItemKey('find-fret', pDueLearning)]: {
+          key: progressItemKey('find-fret', pDueLearning),
+          mode: 'find-fret' as const,
+          position: pDueLearning,
+          stabilityDays: 2,
+          difficulty: 5,
+          lastReviewMs: 0,
+          reps: 1,
+          lapses: 0,
+          ewmaResponseMs: 1_500,
+          recentOutcomes: [true],
+        },
+        [progressItemKey('find-fret', pDueMastered)]: {
+          key: progressItemKey('find-fret', pDueMastered),
+          mode: 'find-fret' as const,
+          position: pDueMastered,
+          stabilityDays: 14,
+          difficulty: 5,
+          lastReviewMs: 0,
+          reps: 6,
+          lapses: 0,
+          ewmaResponseMs: 1_200,
+          recentOutcomes: [true, true, true, true, true, true],
+        },
+      },
+    };
+    // Weights: pDueLearning = 4.8, pUnseen = 4.2, pDueMastered = 4.5 (total = 13.5).
+    // random = 0.34 => target = 4.59 (< 4.8) selects pDueLearning.
+    // If due learning were still 3.8 (total 12.5), target = 4.25 would pick pUnseen.
+    const picked = selectAdaptivePrompt({
+      mode: 'find-fret',
+      candidatePositions: [pDueLearning, pUnseen, pDueMastered],
+      accidentalFilter: 'all',
+      progress,
+      reviewRatio: 0,
+      nowMs,
+      random: () => 0.34,
+    });
+    expect(picked.prompt.position).toEqual(pDueLearning);
+  });
+
+  it('omits chapterProgress on failed test-out and no-op tune-up, keeps it on passed test-out and progressing tune-up', () => {
+    const ch1 = getChapterById('open-octaves')!;
+    const ch2 = getChapterById('fret-landmarks')!;
+    const baseState = createEmptyProgressState();
+
+    // Failed test-out omits chapterProgress.
+    let failedSess = createGuidedSession({
+      kind: 'test-out',
+      chapter: ch2,
+      focus: 'both',
+      progress: baseState,
+      nowMs: 1_000,
+      random: () => 0.1,
+    });
+    let prog = baseState;
+    let step = 0;
+    while (!failedSess.completed && failedSess.currentPrompt) {
+      const prompt = failedSess.currentPrompt;
+      const submitted = submitSessionAttempt(
+        failedSess,
+        prompt.mode === 'find-fret'
+          ? {
+              promptId: prompt.id,
+              mode: 'find-fret',
+              targetPosition: prompt.position,
+              targetPitchClass: prompt.note.pitchClass,
+              correct: false,
+              firstAttempt: true,
+              responseMs: 2_000,
+              timestampMs: 1_000 + step * 1_000,
+              tappedPosition: { stringNumber: 1, fret: 1 },
+            }
+          : {
+              promptId: prompt.id,
+              mode: 'name-note',
+              targetPosition: prompt.position,
+              targetPitchClass: prompt.note.pitchClass,
+              correct: false,
+              firstAttempt: true,
+              responseMs: 2_000,
+              timestampMs: 1_000 + step * 1_000,
+              guessedPitchClass: 0,
+            },
+        prog,
+      );
+      prog = submitted.progress;
+      failedSess = advanceSessionPrompt(submitted.session, prog, {
+        nowMs: 1_000 + step * 1_000,
+        random: () => 0.1,
+      });
+      step += 1;
+    }
+    const failedSummary = summarizeSession(failedSess, baseState, prog, 50_000);
+    expect(failedSummary.testOutPassed).toBe(false);
+    expect(failedSummary.chapterProgress).toBeUndefined();
+
+    // Passed test-out keeps chapterProgress with beforeNextChapterUnlocked.
+    let passedSess = createGuidedSession({
+      kind: 'test-out',
+      chapter: ch2,
+      focus: 'both',
+      progress: baseState,
+      nowMs: 1_000,
+      random: () => 0.1,
+    });
+    prog = baseState;
+    step = 0;
+    while (!passedSess.completed && passedSess.currentPrompt) {
+      const prompt = passedSess.currentPrompt;
+      const submitted = submitSessionAttempt(
+        passedSess,
+        prompt.mode === 'find-fret'
+          ? {
+              promptId: prompt.id,
+              mode: 'find-fret',
+              targetPosition: prompt.position,
+              targetPitchClass: prompt.note.pitchClass,
+              correct: true,
+              firstAttempt: true,
+              responseMs: 1_200,
+              timestampMs: 1_000 + step * 1_000,
+              tappedPosition: prompt.position,
+            }
+          : {
+              promptId: prompt.id,
+              mode: 'name-note',
+              targetPosition: prompt.position,
+              targetPitchClass: prompt.note.pitchClass,
+              correct: true,
+              firstAttempt: true,
+              responseMs: 1_400,
+              timestampMs: 1_000 + step * 1_000,
+              guessedPitchClass: prompt.note.pitchClass,
+            },
+        prog,
+      );
+      prog = submitted.progress;
+      passedSess = advanceSessionPrompt(submitted.session, prog, {
+        nowMs: 1_000 + step * 1_000,
+        random: () => 0.1,
+      });
+      step += 1;
+    }
+    const passedSummary = summarizeSession(passedSess, baseState, prog, 50_000);
+    expect(passedSummary.testOutPassed).toBe(true);
+    expect(passedSummary.chapterProgress?.beforeNextChapterUnlocked).toBe(
+      false,
+    );
+
+    // No-op tune-up (same familiar/learning counts and next chapter already unlocked) omits chapterProgress.
+    const ch1MasteredWithCh2Unlocked = {
+      ...baseState,
+      unlockedChapterIds: ['fret-landmarks'],
+      cards: Object.fromEntries(
+        ch1.positions.flatMap((pos) =>
+          (['find-fret', 'name-note'] as const).map((mode) => {
+            const key = progressItemKey(mode, pos);
+            return [
+              key,
+              {
+                key,
+                mode,
+                position: pos,
+                stabilityDays: 20,
+                difficulty: 4,
+                lastReviewMs: 100,
+                reps: 6,
+                lapses: 0,
+                ewmaResponseMs: 1_100,
+                recentOutcomes: [true, true, true, true, true, true],
+              },
+            ];
+          }),
+        ),
+      ),
+    };
+    const tuneUpNoOp = summarizeSession(
+      {
+        ...failedSess,
+        kind: 'tune-up',
+        chapterId: 'open-octaves',
+        attempts: [],
+      },
+      ch1MasteredWithCh2Unlocked,
+      ch1MasteredWithCh2Unlocked,
+      60_000,
+    );
+    expect(tuneUpNoOp.chapterProgress).toBeUndefined();
+
+    // Active tune-up with progress delta keeps chapterProgress.
+    const activeTuneUpAfter = {
+      ...baseState,
+      cards: {
+        [progressItemKey('find-fret', ch1.positions[0]!)]: {
+          key: progressItemKey('find-fret', ch1.positions[0]!),
+          mode: 'find-fret' as const,
+          position: ch1.positions[0]!,
+          stabilityDays: 5,
+          difficulty: 4,
+          lastReviewMs: 1_000,
+          reps: 1,
+          lapses: 0,
+          ewmaResponseMs: 1_200,
+          recentOutcomes: [true],
+        },
+      },
+    };
+    const tuneUpActive = summarizeSession(
+      {
+        ...failedSess,
+        kind: 'tune-up',
+        chapterId: 'open-octaves',
+        attempts: [],
+      },
+      baseState,
+      activeTuneUpAfter,
+      60_000,
+    );
+    expect(tuneUpActive.chapterProgress).toMatchObject({
+      chapterId: 'open-octaves',
+      beforeFamiliarCount: 0,
+      familiarCount: 0,
+      learningCount: 1,
+      beforeNextChapterUnlocked: false,
+    });
   });
 });

@@ -78,6 +78,21 @@
   );
   const unlockedMilestones = $derived(summary.unlockedMilestoneIds ?? []);
   const chapterProgress = $derived(summary.chapterProgress ?? null);
+  const showUnlockGoal = $derived(
+    chapterProgress !== null &&
+      summary.kind !== 'test-out' &&
+      chapterProgress.nextChapterId !== null &&
+      !chapterProgress.beforeNextChapterUnlocked,
+  );
+  const chapterProgressHeading = $derived.by<string>(() => {
+    if (!chapterProgress) {
+      return i18n.messages.learn.summaryChapterProgressTitle;
+    }
+    if (chapterTitle === null) {
+      return `${i18n.messages.learn.summaryChapterProgressTitle} · ${getChapterCopy(i18n.messages, chapterProgress.chapterId).title}`;
+    }
+    return i18n.messages.learn.summaryChapterProgressTitle;
+  });
   const chapterProgressRatioText = $derived.by<string | null>(() => {
     if (!chapterProgress) {
       return null;
@@ -89,14 +104,6 @@
         chapterProgress.totalPositions,
       );
     }
-    if (
-      chapterProgress.familiarCount === 0 &&
-      chapterProgress.learningCount > 0
-    ) {
-      return i18n.messages.learn.chapterStartedCount(
-        chapterProgress.learningCount,
-      );
-    }
     return i18n.messages.learn.summaryChapterFamiliarRatio(
       chapterProgress.familiarCount,
       chapterProgress.totalPositions,
@@ -106,33 +113,45 @@
     if (!chapterProgress) {
       return null;
     }
-    const remaining = Math.max(
-      0,
-      chapterProgress.unlockTarget - chapterProgress.familiarCount,
-    );
+    const parts: string[] = [];
     if (
-      (chapterProgress.nextChapterUnlocked || remaining === 0) &&
-      (chapterProgress.nextChapterId !== null || remaining === 0)
+      chapterProgress.familiarCount === 0 &&
+      chapterProgress.beforeFamiliarCount === 0 &&
+      chapterProgress.learningCount > 0
     ) {
-      return i18n.messages.learn.summaryChapterGoalReached;
+      parts.push(
+        i18n.messages.learn.chapterStartedCount(chapterProgress.learningCount),
+      );
+    } else if (chapterProgress.learningCount > 0) {
+      parts.push(
+        i18n.messages.learn.chapterLearningCount(chapterProgress.learningCount),
+      );
     }
-    if (chapterProgress.nextChapterId !== null) {
-      const nextTitle = getChapterCopy(
-        i18n.messages,
-        chapterProgress.nextChapterId,
-      ).title;
-      return i18n.messages.learn.summaryChapterUnlockGoal(remaining, nextTitle);
+    if (showUnlockGoal && chapterProgress.nextChapterId !== null) {
+      const remaining = Math.max(
+        0,
+        chapterProgress.unlockTarget - chapterProgress.familiarCount,
+      );
+      if (chapterProgress.nextChapterUnlocked || remaining === 0) {
+        parts.push(i18n.messages.learn.summaryChapterGoalReached);
+      } else {
+        const nextTitle = getChapterCopy(
+          i18n.messages,
+          chapterProgress.nextChapterId,
+        ).title;
+        parts.push(
+          i18n.messages.learn.summaryChapterUnlockGoal(remaining, nextTitle),
+        );
+      }
     }
-    return chapterProgress.learningCount > 0
-      ? i18n.messages.learn.chapterLearningCount(chapterProgress.learningCount)
-      : null;
+    return parts.length > 0 ? parts.join(' · ') : null;
   });
 
   function ratioPercent(count: number, total: number): string {
     if (total <= 0) {
       return '0%';
     }
-    return `${Math.min(100, (count / total) * 100)}%`;
+    return `${Math.max(0, Math.min(100, (count / total) * 100))}%`;
   }
 
   function isSelected(pos: FretPosition): boolean {
@@ -230,42 +249,50 @@
     <div class="chapter-progress-box">
       <div class="chapter-progress-head">
         <h3 class="group-title">
-          {i18n.messages.learn.summaryChapterProgressTitle}
+          {chapterProgressHeading}
         </h3>
         {#if chapterProgressRatioText}
           <span class="chapter-progress-ratio">{chapterProgressRatioText}</span>
         {/if}
       </div>
       <div class="summary-meter-track" aria-hidden="true">
-        <span
-          class="meter-fill meter-learning"
-          style:width={ratioPercent(
-            chapterProgress.familiarCount + chapterProgress.learningCount,
-            chapterProgress.totalPositions,
-          )}
-        ></span>
-        <span
-          class="meter-fill meter-familiar"
-          style:width={ratioPercent(
-            chapterProgress.familiarCount,
-            chapterProgress.totalPositions,
-          )}
-        ></span>
-        <span
-          class="meter-fill meter-fluent"
-          style:width={ratioPercent(
-            chapterProgress.fluentCount,
-            chapterProgress.totalPositions,
-          )}
-        ></span>
-        <span
-          class="meter-fill meter-mastered"
-          style:width={ratioPercent(
-            chapterProgress.masteredCount,
-            chapterProgress.totalPositions,
-          )}
-        ></span>
-        {#if chapterProgress.nextChapterId !== null}
+        {#if chapterProgress.learningCount > 0}
+          <span
+            class="meter-fill meter-learning"
+            style:width={ratioPercent(
+              chapterProgress.familiarCount + chapterProgress.learningCount,
+              chapterProgress.totalPositions,
+            )}
+          ></span>
+        {/if}
+        {#if chapterProgress.familiarCount > 0}
+          <span
+            class="meter-fill meter-familiar"
+            style:width={ratioPercent(
+              chapterProgress.familiarCount,
+              chapterProgress.totalPositions,
+            )}
+          ></span>
+        {/if}
+        {#if chapterProgress.fluentCount > 0}
+          <span
+            class="meter-fill meter-fluent"
+            style:width={ratioPercent(
+              chapterProgress.fluentCount,
+              chapterProgress.totalPositions,
+            )}
+          ></span>
+        {/if}
+        {#if chapterProgress.masteredCount > 0}
+          <span
+            class="meter-fill meter-mastered"
+            style:width={ratioPercent(
+              chapterProgress.masteredCount,
+              chapterProgress.totalPositions,
+            )}
+          ></span>
+        {/if}
+        {#if showUnlockGoal}
           <span class="meter-tick"></span>
         {/if}
       </div>
@@ -669,7 +696,7 @@
   .meter-fill {
     position: absolute;
     inset-block: 0;
-    left: 0;
+    inset-inline-start: 0;
     border-radius: var(--radius-pill);
   }
 
@@ -691,11 +718,13 @@
 
   .meter-tick {
     position: absolute;
-    left: 80%;
+    inset-inline-start: 80%;
+    margin-inline-start: -1px;
     inset-block: 0;
     width: 2px;
     background: var(--color-text);
-    opacity: 0.65;
+    box-shadow: 0 0 0 1px var(--color-bg);
+    opacity: 0.9;
     pointer-events: none;
   }
 
@@ -731,7 +760,7 @@
     }
 
     .meter-learning {
-      background: CanvasText;
+      background: GrayText;
     }
 
     .meter-familiar,
@@ -741,7 +770,11 @@
     }
 
     .meter-tick {
+      width: 4px;
+      margin-inline-start: -2px;
       background: CanvasText;
+      border-inline: 1px solid Canvas;
+      box-shadow: none;
       opacity: 1;
     }
 

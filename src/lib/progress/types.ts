@@ -267,12 +267,12 @@ export interface SessionChapterProgress {
   readonly totalPositions: number;
   readonly unlockTarget: number;
   readonly beforeFamiliarCount: number;
-  readonly beforeLearningCount: number;
   readonly familiarCount: number;
   readonly learningCount: number;
   readonly fluentCount: number;
   readonly masteredCount: number;
   readonly nextChapterId: string | null;
+  readonly beforeNextChapterUnlocked: boolean;
   readonly nextChapterUnlocked: boolean;
 }
 

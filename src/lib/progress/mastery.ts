@@ -8,6 +8,7 @@ import type { ActiveDrillMode } from '$lib/practice';
 import {
   MS_PER_DAY,
   NAME_NOTE_LATENCY_OFFSET_MS,
+  RECENT_WINDOW_SIZE,
   computeRetrievability,
 } from './fsrs';
 import {
@@ -152,13 +153,13 @@ export function getCardFromState(
 }
 
 function isCleanPracticedCard(card: CardProgress | undefined): boolean {
-  return (
-    card !== undefined &&
-    card.reps > 0 &&
-    card.lapses === 0 &&
-    card.recentOutcomes.length > 0 &&
-    card.recentOutcomes.every(Boolean)
-  );
+  if (!card || card.reps === 0 || card.recentOutcomes.length === 0) {
+    return false;
+  }
+  if (!card.recentOutcomes.every(Boolean)) {
+    return false;
+  }
+  return card.lapses === 0 || card.recentOutcomes.length >= RECENT_WINDOW_SIZE;
 }
 
 export function getCellMastery(
@@ -204,25 +205,26 @@ export function getCellMastery(
   } else if (findTier !== 'unseen' && nameTier !== 'unseen') {
     const findRank = MASTERY_TIER_RANK[findTier];
     const nameRank = MASTERY_TIER_RANK[nameTier];
-    const weakerTier = findRank <= nameRank ? findTier : nameTier;
-    const strongerTier = findRank >= nameRank ? findTier : nameTier;
-    const weakerCard = findRank <= nameRank ? findCard : nameCard;
-
-    if (weakerTier === 'mastered') {
-      tier = 'mastered';
-    } else if (isCleanPracticedCard(weakerCard)) {
-      const floor = minMasteryTier(strongerTier, 'fluent');
-      if (
-        floor === 'learning' &&
+    if (findRank === nameRank) {
+      tier =
+        findTier === 'learning' &&
         isCleanPracticedCard(findCard) &&
         isCleanPracticedCard(nameCard)
-      ) {
-        tier = 'familiar';
-      } else {
-        tier = floor;
-      }
+          ? 'familiar'
+          : findTier;
     } else {
-      tier = weakerTier;
+      const weakerTier = findRank < nameRank ? findTier : nameTier;
+      const strongerTier = findRank > nameRank ? findTier : nameTier;
+      const weakerCard = findRank < nameRank ? findCard : nameCard;
+      if (
+        weakerCard !== undefined &&
+        weakerCard.reps < FLUENT_MIN_REPS &&
+        isCleanPracticedCard(weakerCard)
+      ) {
+        tier = minMasteryTier(strongerTier, 'fluent');
+      } else {
+        tier = weakerTier;
+      }
     }
   } else {
     const practicedTier = findTier !== 'unseen' ? findTier : nameTier;

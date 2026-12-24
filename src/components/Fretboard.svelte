@@ -998,7 +998,8 @@
 
     &[data-tier='learning'] {
       background: var(--color-tier-learning);
-      border: 1.5px solid oklch(86% 0.08 28 / 78%);
+      border: 1.5px solid
+        oklch(from var(--color-tier-learning) 86% 0.07 h / 78%);
       box-shadow: 0 2px 8px oklch(0% 0 0 / 48%);
     }
 

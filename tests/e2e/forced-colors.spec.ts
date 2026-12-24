@@ -282,3 +282,118 @@ test('preserves focus-visible rings and semantic styling in forced-colors mode',
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
+
+test('keeps .meter-tick distinct over .meter-learning past 80% in forced-colors mode', async ({
+  page,
+}) => {
+  const now = Date.now();
+  const makeCard = (
+    mode: 'find-fret' | 'name-note',
+    stringNumber: number,
+    fret: number,
+  ) => ({
+    key: `${mode}:${stringNumber}:${fret}`,
+    mode,
+    position: { stringNumber, fret },
+    stabilityDays: 5,
+    difficulty: 3.2,
+    lastReviewMs: now - 60_000,
+    reps: 1,
+    lapses: 0,
+    ewmaResponseMs: 1_200,
+    recentOutcomes: [true],
+  });
+  const cards: Record<string, ReturnType<typeof makeCard>> = {};
+  for (const pos of [
+    [6, 0],
+    [6, 12],
+    [5, 0],
+    [5, 12],
+    [4, 0],
+    [4, 12],
+  ] as const) {
+    cards[`find-fret:${pos[0]}:${pos[1]}`] = makeCard(
+      'find-fret',
+      pos[0],
+      pos[1],
+    );
+    cards[`name-note:${pos[0]}:${pos[1]}`] = makeCard(
+      'name-note',
+      pos[0],
+      pos[1],
+    );
+  }
+  for (const pos of [
+    [3, 0],
+    [3, 12],
+    [2, 0],
+    [2, 12],
+    [1, 0],
+    [1, 12],
+  ] as const) {
+    cards[`find-fret:${pos[0]}:${pos[1]}`] = makeCard(
+      'find-fret',
+      pos[0],
+      pos[1],
+    );
+  }
+
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.addInitScript(
+    (payload) => {
+      if (!window.sessionStorage.getItem('__fretdot_fc_seeded')) {
+        window.localStorage.setItem(
+          'fretdot:progress:v1',
+          JSON.stringify(payload),
+        );
+        window.sessionStorage.setItem('__fretdot_fc_seeded', '1');
+      }
+    },
+    {
+      version: 1,
+      cards,
+      unlockedChapterIds: [],
+      testedOutChapterIds: [],
+      seenLessonChapterIds: ['open-octaves'],
+      totalSessionsCompleted: 1,
+      updatedAtMs: now,
+    },
+  );
+
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.evaluate(() => document.fonts.ready);
+  await page.getByRole('button', { name: 'Learn', exact: true }).click();
+
+  const firstCard = page
+    .getByRole('region', { name: 'Fretboard path' })
+    .getByRole('listitem')
+    .first();
+  await expect(firstCard.locator('.meter-learning')).toBeVisible();
+  await expect(firstCard.locator('.meter-tick')).toBeVisible();
+
+  const meterStyles = await firstCard.evaluate((el) => {
+    const learning = getComputedStyle(el.querySelector('.meter-learning')!);
+    const familiar = getComputedStyle(el.querySelector('.meter-familiar')!);
+    const tick = getComputedStyle(el.querySelector('.meter-tick')!);
+    return {
+      learningBg: learning.backgroundColor,
+      familiarBg: familiar.backgroundColor,
+      tickBg: tick.backgroundColor,
+      tickOpacity: tick.opacity,
+      tickWidth: tick.width,
+      tickBorderLeftStyle: tick.borderLeftStyle,
+      tickBorderLeftWidth: tick.borderLeftWidth,
+      tickBorderRightStyle: tick.borderRightStyle,
+      tickBorderRightWidth: tick.borderRightWidth,
+    };
+  });
+  expect(meterStyles.learningBg).not.toBe(meterStyles.tickBg);
+  expect(meterStyles.learningBg).not.toBe(meterStyles.familiarBg);
+  expect(meterStyles.tickOpacity).toBe('1');
+  expect(meterStyles.tickWidth).toBe('4px');
+  expect(meterStyles.tickBorderLeftStyle).toBe('solid');
+  expect(meterStyles.tickBorderLeftWidth).toBe('1px');
+  expect(meterStyles.tickBorderRightStyle).toBe('solid');
+  expect(meterStyles.tickBorderRightWidth).toBe('1px');
+});
