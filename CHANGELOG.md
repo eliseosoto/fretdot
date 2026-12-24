@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.1](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.7.0...fretdot-v0.7.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **a11y:** fix forced-colors high-contrast styles and unlayer focus-visible ring ([#39](https://github.com/eliseosoto/fretdot/issues/39)) ([a5740ab](https://github.com/eliseosoto/fretdot/commit/a5740abb360b757e27889f57ee90bdb068e2b187))
+* **a11y:** harden live regions and focus restoration ([#36](https://github.com/eliseosoto/fretdot/issues/36)) ([468c0e7](https://github.com/eliseosoto/fretdot/commit/468c0e71c0fde03c6de3bedaa7bea0d669934dfb))
+* **pwa:** check for updates on resume/reconnect and fix first-visit reload ([#34](https://github.com/eliseosoto/fretdot/issues/34)) ([649e1e6](https://github.com/eliseosoto/fretdot/commit/649e1e658bbddd7dd3f077f23a731f8181a13e36))
+* **ui:** fix narrow phone (320-375px) and short desktop (1280x680) layouts ([#37](https://github.com/eliseosoto/fretdot/issues/37)) ([28c2c69](https://github.com/eliseosoto/fretdot/commit/28c2c69abc645209a2a3d5b4b5d578215e74a7b3))
+* **ui:** raise locked chapter contrast to WCAG AA+ and tighten visual diff threshold ([#38](https://github.com/eliseosoto/fretdot/issues/38)) ([1899d81](https://github.com/eliseosoto/fretdot/commit/1899d81107f8d581344bc01b286840479f329f8a))
+
 ## [0.7.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.6.0...fretdot-v0.7.0) (2026-12-23)
 
 
