@@ -806,4 +806,290 @@ describe('SessionSummaryCard', () => {
       expect(screen.queryByText(/faster|slower/)).not.toBeInTheDocument();
     }
   });
+
+  it('renders chapter progress box with before/after familiar delta, learning bar, and unlock goal caption', async () => {
+    const { rerender } = render(SessionSummaryCard, {
+      summary: {
+        kind: 'chapter',
+        chapterId: 'open-octaves',
+        totalPrompts: 12,
+        firstTryCorrect: 12,
+        accuracy: 1,
+        medianResponseMs: 1_500,
+        leveledUp: [],
+        weakestPositions: [],
+        testOutPassed: null,
+        unlockedChapterIds: [],
+        chapterProgress: {
+          chapterId: 'open-octaves',
+          totalPositions: 12,
+          unlockTarget: 10,
+          beforeFamiliarCount: 0,
+          familiarCount: 6,
+          learningCount: 6,
+          fluentCount: 0,
+          masteredCount: 0,
+          nextChapterId: 'fret-landmarks',
+          beforeNextChapterUnlocked: false,
+          nextChapterUnlocked: false,
+        },
+      },
+      chapterTitle: 'Open Strings & 12th Fret',
+      primaryAction: {
+        kind: 'practice-chapter',
+        chapter: DEFAULT_CURRICULUM_TRACK.chapters[0]!,
+      },
+      notation: 'english',
+      selectedPosition: null,
+      onSelectPosition: vi.fn(),
+      onPrimaryAction: vi.fn(),
+      onBackToLearn: vi.fn(),
+    });
+
+    expect(screen.getByText('Chapter progress')).toBeInTheDocument();
+    expect(screen.getByText('0 → 6/12 familiar')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '6 learning · 4 more familiar frets unlock Frets 5 & 7 Landmarks',
+      ),
+    ).toBeInTheDocument();
+    const box = document.querySelector('.chapter-progress-box')!;
+    expect(
+      (box.querySelector('.meter-learning') as HTMLElement).style.width,
+    ).toBe('100%');
+    expect(
+      (box.querySelector('.meter-familiar') as HTMLElement).style.width,
+    ).toBe('50%');
+    expect(box.querySelector('.meter-fluent')).toBeNull();
+    expect(box.querySelector('.meter-mastered')).toBeNull();
+    expect(box.querySelector('.meter-tick')).not.toBeNull();
+
+    await rerender({
+      summary: {
+        kind: 'chapter',
+        chapterId: 'open-octaves',
+        totalPrompts: 12,
+        firstTryCorrect: 12,
+        accuracy: 1,
+        medianResponseMs: 1_400,
+        leveledUp: [],
+        weakestPositions: [],
+        testOutPassed: null,
+        unlockedChapterIds: ['fret-landmarks'],
+        chapterProgress: {
+          chapterId: 'open-octaves',
+          totalPositions: 12,
+          unlockTarget: 10,
+          beforeFamiliarCount: 6,
+          familiarCount: 12,
+          learningCount: 0,
+          fluentCount: 0,
+          masteredCount: 0,
+          nextChapterId: 'fret-landmarks',
+          beforeNextChapterUnlocked: false,
+          nextChapterUnlocked: true,
+        },
+      },
+    });
+    expect(screen.getByText('6 → 12/12 familiar')).toBeInTheDocument();
+    expect(screen.getByText('Chapter unlock goal reached')).toBeInTheDocument();
+    expect(box.querySelector('.meter-learning')).toBeNull();
+  });
+
+  it('handles test-out, final chapter, already-unlocked replay, tune-up, lapse-to-0, and true 0-familiar start cleanly', async () => {
+    const baseSummary = {
+      chapterId: 'open-octaves',
+      totalPrompts: 10,
+      firstTryCorrect: 9,
+      accuracy: 0.9,
+      medianResponseMs: 1_500,
+      leveledUp: [],
+      weakestPositions: [],
+      unlockedChapterIds: [],
+    };
+    const { rerender } = render(SessionSummaryCard, {
+      summary: {
+        ...baseSummary,
+        kind: 'test-out',
+        chapterId: 'string-6-naturals',
+        testOutPassed: true,
+        unlockedChapterIds: ['string-6-naturals'],
+        chapterProgress: {
+          chapterId: 'string-6-naturals',
+          totalPositions: 8,
+          unlockTarget: 7,
+          beforeFamiliarCount: 0,
+          familiarCount: 3,
+          learningCount: 4,
+          fluentCount: 0,
+          masteredCount: 0,
+          nextChapterId: 'string-1-mirror',
+          beforeNextChapterUnlocked: false,
+          nextChapterUnlocked: false,
+        },
+      },
+      chapterTitle: 'Low E String (6th)',
+      primaryAction: { kind: 'none' },
+      notation: 'english',
+      selectedPosition: null,
+      onSelectPosition: vi.fn(),
+      onPrimaryAction: vi.fn(),
+      onBackToLearn: vi.fn(),
+    });
+
+    // Passed test-out hides unlock tick and unlock-goal copy, showing learning count only.
+    const box = document.querySelector('.chapter-progress-box')!;
+    expect(box.querySelector('.meter-tick')).toBeNull();
+    expect(screen.getByText('0 → 3/8 familiar')).toBeInTheDocument();
+    expect(screen.getByText('4 learning')).toBeInTheDocument();
+    expect(
+      within(box as HTMLElement).queryByText(
+        /Chapter unlock goal reached|unlock/,
+      ),
+    ).not.toBeInTheDocument();
+
+    // Final chapter (nextChapterId: null) reaching remaining === 0 omits unlock tick and goal-reached copy.
+    await rerender({
+      summary: {
+        ...baseSummary,
+        kind: 'chapter',
+        chapterId: 'full-chromatic',
+        testOutPassed: null,
+        chapterProgress: {
+          chapterId: 'full-chromatic',
+          totalPositions: 78,
+          unlockTarget: 63,
+          beforeFamiliarCount: 60,
+          familiarCount: 65,
+          learningCount: 3,
+          fluentCount: 0,
+          masteredCount: 0,
+          nextChapterId: null,
+          beforeNextChapterUnlocked: false,
+          nextChapterUnlocked: false,
+        },
+      },
+      chapterTitle: 'Full Chromatic',
+    });
+    expect(box.querySelector('.meter-tick')).toBeNull();
+    expect(screen.getByText('60 → 65/78 familiar')).toBeInTheDocument();
+    expect(screen.getByText('3 learning')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Chapter unlock goal reached'),
+    ).not.toBeInTheDocument();
+
+    // Already-unlocked replay omits unlock tick and goal-reached copy.
+    await rerender({
+      summary: {
+        ...baseSummary,
+        kind: 'chapter',
+        testOutPassed: null,
+        chapterProgress: {
+          chapterId: 'open-octaves',
+          totalPositions: 12,
+          unlockTarget: 10,
+          beforeFamiliarCount: 9,
+          familiarCount: 9,
+          learningCount: 2,
+          fluentCount: 0,
+          masteredCount: 0,
+          nextChapterId: 'fret-landmarks',
+          beforeNextChapterUnlocked: true,
+          nextChapterUnlocked: true,
+        },
+      },
+      chapterTitle: 'Open Strings & 12th Fret',
+    });
+    expect(box.querySelector('.meter-tick')).toBeNull();
+    expect(screen.getByText('9/12 familiar')).toBeInTheDocument();
+    expect(screen.getByText('2 learning')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Chapter unlock goal reached'),
+    ).not.toBeInTheDocument();
+
+    // Tune-up (chapterTitle: null) includes the chapter title in the progress heading.
+    await rerender({
+      summary: {
+        ...baseSummary,
+        kind: 'tune-up',
+        testOutPassed: null,
+        chapterProgress: {
+          chapterId: 'open-octaves',
+          totalPositions: 12,
+          unlockTarget: 10,
+          beforeFamiliarCount: 0,
+          familiarCount: 2,
+          learningCount: 4,
+          fluentCount: 0,
+          masteredCount: 0,
+          nextChapterId: 'fret-landmarks',
+          beforeNextChapterUnlocked: false,
+          nextChapterUnlocked: false,
+        },
+      },
+      chapterTitle: null,
+    });
+    expect(
+      screen.getByText('Chapter progress · Open Strings & 12th Fret'),
+    ).toBeInTheDocument();
+
+    // Lapse-to-0 keeps 0/12 familiar ratio and says "2 learning", NOT "2 started".
+    await rerender({
+      summary: {
+        ...baseSummary,
+        kind: 'chapter',
+        testOutPassed: null,
+        chapterProgress: {
+          chapterId: 'open-octaves',
+          totalPositions: 12,
+          unlockTarget: 10,
+          beforeFamiliarCount: 2,
+          familiarCount: 0,
+          learningCount: 2,
+          fluentCount: 0,
+          masteredCount: 0,
+          nextChapterId: 'fret-landmarks',
+          beforeNextChapterUnlocked: false,
+          nextChapterUnlocked: false,
+        },
+      },
+      chapterTitle: 'Open Strings & 12th Fret',
+    });
+    expect(screen.getByText('0/12 familiar')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '2 learning · 10 more familiar frets unlock Frets 5 & 7 Landmarks',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/started/)).not.toBeInTheDocument();
+
+    // True 0-familiar start keeps 0/12 familiar ratio and says "6 started · ...".
+    await rerender({
+      summary: {
+        ...baseSummary,
+        kind: 'chapter',
+        testOutPassed: null,
+        chapterProgress: {
+          chapterId: 'open-octaves',
+          totalPositions: 12,
+          unlockTarget: 10,
+          beforeFamiliarCount: 0,
+          familiarCount: 0,
+          learningCount: 6,
+          fluentCount: 0,
+          masteredCount: 0,
+          nextChapterId: 'fret-landmarks',
+          beforeNextChapterUnlocked: false,
+          nextChapterUnlocked: false,
+        },
+      },
+      chapterTitle: 'Open Strings & 12th Fret',
+    });
+    expect(screen.getByText('0/12 familiar')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '6 started · 10 more familiar frets unlock Frets 5 & 7 Landmarks',
+      ),
+    ).toBeInTheDocument();
+  });
 });

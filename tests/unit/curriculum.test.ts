@@ -16,6 +16,7 @@ import {
   getCellMastery,
   getChapterById,
   getChapterProgress,
+  getChapterUnlockTarget,
   getLaggingDirection,
   getNeckMasterySummary,
   getTrackProgress,
@@ -700,5 +701,371 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
         (cell) => cell.position,
       ),
     ).toEqual([findPos, namePos]);
+  });
+
+  it('keeps combined mastery monotonic on clean second-direction recalls, fast-tracks 1+1 clean pairs, and drops on lapses', () => {
+    const pos = { stringNumber: 5 as const, fret: 0 };
+
+    // Clean 1x Find + clean 1x Name -> combined 'familiar'.
+    const cleanPair = withCards([
+      makeCard('find-fret', pos, {
+        reps: 1,
+        lapses: 0,
+        ewmaResponseMs: 1_400,
+        recentOutcomes: [true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 1,
+        lapses: 0,
+        ewmaResponseMs: 1_900,
+        recentOutcomes: [true],
+      }),
+    ]);
+    expect(getCellMastery(cleanPair, pos, 'combined', 0).tier).toBe('familiar');
+
+    // Clean 1x Find + lapsed 1x Name -> stays 'learning'.
+    const lapsedPair = withCards([
+      makeCard('find-fret', pos, {
+        reps: 1,
+        lapses: 0,
+        ewmaResponseMs: 1_400,
+        recentOutcomes: [true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 1,
+        lapses: 1,
+        ewmaResponseMs: 2_500,
+        recentOutcomes: [false],
+      }),
+    ]);
+    expect(getCellMastery(lapsedPair, pos, 'combined', 0).tier).toBe(
+      'learning',
+    );
+
+    // Find familiar/fluent/mastered + clean Name learning -> never demotes (caps at fluent).
+    const findMasteredCleanName = withCards([
+      makeCard('find-fret', pos, {
+        reps: 5,
+        stabilityDays: 20,
+        ewmaResponseMs: 1_200,
+        recentOutcomes: [true, true, true, true, true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 1,
+        lapses: 0,
+        ewmaResponseMs: 1_900,
+        recentOutcomes: [true],
+      }),
+    ]);
+    expect(getCellMastery(findMasteredCleanName, pos, 'combined', 0).tier).toBe(
+      'fluent',
+    );
+
+    // Find familiar + lapsed Name -> honestly drops to weakerTier ('learning').
+    const findFamiliarLapsedName = withCards([
+      makeCard('find-fret', pos, {
+        reps: 2,
+        stabilityDays: 6,
+        ewmaResponseMs: 1_395,
+        recentOutcomes: [true, true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 1,
+        lapses: 1,
+        ewmaResponseMs: 2_500,
+        recentOutcomes: [false],
+      }),
+    ]);
+    expect(
+      getCellMastery(findFamiliarLapsedName, pos, 'combined', 0).tier,
+    ).toBe('learning');
+
+    // Replay the reported 12-prompt Ch 1 session: 5 familiar, 5 learning, 2 unseen.
+    const reportedState = withCards([
+      makeCard(
+        'find-fret',
+        { stringNumber: 5, fret: 0 },
+        {
+          reps: 2,
+          stabilityDays: 6,
+          ewmaResponseMs: 1_395,
+          recentOutcomes: [true, true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 5, fret: 12 },
+        {
+          reps: 2,
+          stabilityDays: 6,
+          ewmaResponseMs: 1_395,
+          recentOutcomes: [true, true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 3, fret: 0 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_190,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 3, fret: 12 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_190,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 4, fret: 0 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_150,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 4, fret: 12 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_150,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 6, fret: 0 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 944,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 6, fret: 12 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 944,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 1, fret: 0 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_492,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 1, fret: 12 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_492,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'name-note',
+        { stringNumber: 1, fret: 12 },
+        {
+          reps: 2,
+          stabilityDays: 2.5,
+          ewmaResponseMs: 2_171,
+          recentOutcomes: [true, true],
+        },
+      ),
+      makeCard(
+        'name-note',
+        { stringNumber: 5, fret: 0 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_908,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'name-note',
+        { stringNumber: 5, fret: 12 },
+        {
+          reps: 1,
+          stabilityDays: 2,
+          ewmaResponseMs: 2_283,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'name-note',
+        { stringNumber: 6, fret: 0 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_929,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'name-note',
+        { stringNumber: 3, fret: 12 },
+        {
+          reps: 1,
+          stabilityDays: 2,
+          ewmaResponseMs: 2_606,
+          recentOutcomes: [true],
+        },
+      ),
+    ]);
+    const ch1 = getChapterById('open-octaves')!;
+    const summary = getChapterProgress(reportedState, ch1, 0);
+    expect(summary.familiarCount).toBe(5);
+    expect(summary.learningCount).toBe(5);
+    expect(getChapterUnlockTarget(12)).toBe(10);
+    expect(getChapterUnlockTarget(11)).toBe(9);
+    expect(getChapterUnlockTarget(8)).toBe(7);
+  });
+
+  it('keeps combined mastery symmetric, blocks slow 3+-rep cards from faking fluent, and allows lapse recovery after a full clean window', () => {
+    const pos = { stringNumber: 5 as const, fret: 0 };
+
+    // Symmetry: find lapsed + name clean vs find clean + name lapsed.
+    const findLapsedNameClean = withCards([
+      makeCard('find-fret', pos, {
+        reps: 1,
+        lapses: 1,
+        ewmaResponseMs: 2_000,
+        recentOutcomes: [false],
+      }),
+      makeCard('name-note', pos, {
+        reps: 2,
+        lapses: 0,
+        ewmaResponseMs: 1_900,
+        recentOutcomes: [true, true],
+      }),
+    ]);
+    const findCleanNameLapsed = withCards([
+      makeCard('find-fret', pos, {
+        reps: 2,
+        lapses: 0,
+        ewmaResponseMs: 1_400,
+        recentOutcomes: [true, true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 1,
+        lapses: 1,
+        ewmaResponseMs: 2_000,
+        recentOutcomes: [false],
+      }),
+    ]);
+    expect(getCellMastery(findLapsedNameClean, pos, 'combined', 0).tier).toBe(
+      'learning',
+    );
+    expect(getCellMastery(findCleanNameLapsed, pos, 'combined', 0).tier).toBe(
+      'learning',
+    );
+
+    // Slow 10-rep familiar card + mastered opposite stays 'familiar' (cannot fake 'fluent').
+    const slowFamiliarWithMastered = withCards([
+      makeCard('find-fret', pos, {
+        reps: 10,
+        lapses: 0,
+        stabilityDays: 20,
+        ewmaResponseMs: 1_200,
+        recentOutcomes: [true, true, true, true, true, true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 10,
+        lapses: 0,
+        stabilityDays: 15,
+        ewmaResponseMs: 8_000,
+        recentOutcomes: [true, true, true, true, true, true],
+      }),
+    ]);
+    expect(
+      getCellMastery(slowFamiliarWithMastered, pos, 'combined', 0).tier,
+    ).toBe('familiar');
+
+    // Historical lapse recovered by full clean 6-rep window behaves like zero-lapse card.
+    const recoveredWithMastered = withCards([
+      makeCard('find-fret', pos, {
+        reps: 10,
+        lapses: 0,
+        stabilityDays: 20,
+        ewmaResponseMs: 1_200,
+        recentOutcomes: [true, true, true, true, true, true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 11,
+        lapses: 1,
+        stabilityDays: 2.8,
+        ewmaResponseMs: 2_200,
+        recentOutcomes: [true, true, true, true, true, true],
+      }),
+    ]);
+    // 11 reps >= FLUENT_MIN_REPS, so it reflects its honest weakerTier ('familiar'),
+    // not permanently lower than a clean 10-rep slow familiar card.
+    expect(getCellMastery(recoveredWithMastered, pos, 'combined', 0).tier).toBe(
+      'familiar',
+    );
+
+    // Recovered learning pair with full clean 6-rep window (lapses > 0) matches clean 1+1 behavior.
+    const recoveredLearningPair = withCards([
+      makeCard('find-fret', pos, {
+        reps: 7,
+        lapses: 1,
+        stabilityDays: 1.5,
+        ewmaResponseMs: 4_000,
+        recentOutcomes: [true, true, true, true, true, true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 1,
+        lapses: 0,
+        stabilityDays: 2,
+        ewmaResponseMs: 1_900,
+        recentOutcomes: [true],
+      }),
+    ]);
+    // Find is 'familiar' (reps=7, 100% clean window), Name is clean rep 1 (< FLUENT_MIN_REPS) -> floor 'familiar'.
+    expect(getCellMastery(recoveredLearningPair, pos, 'combined', 0).tier).toBe(
+      'familiar',
+    );
+
+    // Historical lapse with short (< 6) clean window still does NOT count as recovered.
+    const shortCleanAfterLapse = withCards([
+      makeCard('find-fret', pos, {
+        reps: 5,
+        lapses: 0,
+        stabilityDays: 20,
+        ewmaResponseMs: 1_200,
+        recentOutcomes: [true, true, true, true, true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 2,
+        lapses: 1,
+        stabilityDays: 1.0,
+        ewmaResponseMs: 1_900,
+        recentOutcomes: [false, true],
+      }),
+    ]);
+    expect(getCellMastery(shortCleanAfterLapse, pos, 'combined', 0).tier).toBe(
+      'learning',
+    );
   });
 });

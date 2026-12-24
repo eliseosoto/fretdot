@@ -2491,10 +2491,12 @@ describe('App', () => {
             stabilityDays: learning ? 2 : 5,
             difficulty: 5,
             lastReviewMs: now,
-            reps: learning ? 1 : 3,
-            lapses: 0,
+            reps: learning ? 4 : 3,
+            lapses: learning ? 1 : 0,
             ewmaResponseMs: 1_200,
-            recentOutcomes: learning ? [true] : [true, true, true],
+            recentOutcomes: learning
+              ? [true, true, true, false]
+              : [true, true, true],
           };
         }
       }

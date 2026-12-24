@@ -382,4 +382,124 @@ describe('LearnHub', () => {
       }),
     ).toBeInTheDocument();
   });
+
+  it('renders learning progress bar segment, 80% unlock tick, and started/remaining hint on active chapters', async () => {
+    const baseChapters = getTrackProgress(createEmptyProgressState(), 0);
+    const chaptersStarted = baseChapters.map((item, idx) =>
+      idx === 0 ? { ...item, learningCount: 10, familiarCount: 0 } : item,
+    );
+    const { rerender } = render(LearnHub, {
+      neckSummary: EMPTY_SUMMARY,
+      chapters: chaptersStarted,
+      weakSpotCount: 0,
+      selectedChapterId: null,
+      sessionFocus: 'both',
+      onChangeSessionFocus: vi.fn(),
+      onSelectChapterMap: vi.fn(),
+      onOpenLesson: vi.fn(),
+      onTestOutChapter: vi.fn(),
+      onPracticeChapter: vi.fn(),
+      onDrillWeakSpots: vi.fn(),
+    });
+
+    const firstCard = screen
+      .getByRole('region', { name: 'Fretboard path' })
+      .querySelectorAll('.chapter-card')[0]!;
+    expect(
+      Number.parseFloat(
+        (firstCard.querySelector('.meter-learning') as HTMLElement).style.width,
+      ),
+    ).toBeCloseTo((10 / 12) * 100, 3);
+    expect(firstCard.querySelector('.meter-tick')).not.toBeNull();
+    expect(
+      within(firstCard as HTMLElement).getByText(
+        '10 started · 10 more familiar unlock next',
+      ),
+    ).toBeInTheDocument();
+
+    const chaptersMixed = baseChapters.map((item, idx) =>
+      idx === 0 ? { ...item, learningCount: 6, familiarCount: 6 } : item,
+    );
+    await rerender({ chapters: chaptersMixed });
+    expect(
+      (firstCard.querySelector('.meter-learning') as HTMLElement).style.width,
+    ).toBe('100%');
+    expect(
+      (firstCard.querySelector('.meter-familiar') as HTMLElement).style.width,
+    ).toBe('50%');
+    expect(
+      within(firstCard as HTMLElement).getByText(
+        '6 learning · 4 more familiar unlock next',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('hides 80% unlock tick and unlock hint when dependent chapter is already unlocked or on final chapter', () => {
+    const baseChapters = getTrackProgress(createEmptyProgressState(), 0);
+    const chapters = baseChapters.map((item, idx) => {
+      // Ch 1 available with learning/familiar progress, but Ch 2 already unlocked (Test-Out or sticky unlock).
+      if (idx === 0) {
+        return {
+          ...item,
+          unlocked: true,
+          status: 'available' as const,
+          learningCount: 4,
+          familiarCount: 2,
+        };
+      }
+      if (idx === 1) {
+        return { ...item, unlocked: true, status: 'available' as const };
+      }
+      // Final chapter (full-chromatic) available with learning/familiar progress and no dependent chapter.
+      if (idx === baseChapters.length - 1) {
+        return {
+          ...item,
+          unlocked: true,
+          status: 'available' as const,
+          learningCount: 5,
+          familiarCount: 10,
+        };
+      }
+      return item;
+    });
+
+    render(LearnHub, {
+      neckSummary: EMPTY_SUMMARY,
+      chapters,
+      weakSpotCount: 0,
+      selectedChapterId: null,
+      sessionFocus: 'both',
+      onChangeSessionFocus: vi.fn(),
+      onSelectChapterMap: vi.fn(),
+      onOpenLesson: vi.fn(),
+      onTestOutChapter: vi.fn(),
+      onPracticeChapter: vi.fn(),
+      onDrillWeakSpots: vi.fn(),
+    });
+
+    const cards = screen
+      .getByRole('region', { name: 'Fretboard path' })
+      .querySelectorAll('.chapter-card');
+    const firstCard = cards[0]!;
+    expect(firstCard.querySelector('.meter-tick')).toBeNull();
+    expect(
+      within(firstCard as HTMLElement).getByText('4 learning'),
+    ).toBeInTheDocument();
+    expect(
+      within(firstCard as HTMLElement).queryByText(/unlock next/),
+    ).not.toBeInTheDocument();
+
+    const finalCard = cards[cards.length - 1]!;
+    expect(finalCard.querySelector('.meter-tick')).toBeNull();
+    expect(
+      within(finalCard as HTMLElement).getByText('5 learning'),
+    ).toBeInTheDocument();
+    expect(
+      within(finalCard as HTMLElement).queryByText(/unlock next/),
+    ).not.toBeInTheDocument();
+
+    // Zero-width tier spans are omitted (no meter-fluent or meter-mastered when count is 0).
+    expect(firstCard.querySelector('.meter-fluent')).toBeNull();
+    expect(firstCard.querySelector('.meter-mastered')).toBeNull();
+  });
 });

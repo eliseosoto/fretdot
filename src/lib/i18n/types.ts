@@ -334,6 +334,24 @@ export interface MessageCatalog {
     readonly summaryPracticeAgain: string;
     readonly summaryRetryTestOut: string;
     readonly summaryBackToLearn: string;
+    readonly chapterStartedCount: (count: number) => string;
+    readonly chapterLearningCount: (count: number) => string;
+    readonly chapterUnlockRemaining: (remaining: number) => string;
+    readonly summaryChapterProgressTitle: string;
+    readonly summaryChapterFamiliarDelta: (
+      before: number,
+      after: number,
+      total: number,
+    ) => string;
+    readonly summaryChapterFamiliarRatio: (
+      familiar: number,
+      total: number,
+    ) => string;
+    readonly summaryChapterUnlockGoal: (
+      remaining: number,
+      nextChapterTitle: string,
+    ) => string;
+    readonly summaryChapterGoalReached: string;
     readonly chapters: Readonly<Record<DefaultChapterId, ChapterMessages>>;
   };
   readonly settings: {

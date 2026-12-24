@@ -8,6 +8,7 @@ import type { ActiveDrillMode } from '$lib/practice';
 import {
   MS_PER_DAY,
   NAME_NOTE_LATENCY_OFFSET_MS,
+  RECENT_WINDOW_SIZE,
   computeRetrievability,
 } from './fsrs';
 import {
@@ -151,6 +152,16 @@ export function getCardFromState(
   return Object.hasOwn(state.cards, key) ? state.cards[key] : undefined;
 }
 
+function isCleanPracticedCard(card: CardProgress | undefined): boolean {
+  if (!card || card.reps === 0 || card.recentOutcomes.length === 0) {
+    return false;
+  }
+  if (!card.recentOutcomes.every(Boolean)) {
+    return false;
+  }
+  return card.lapses === 0 || card.recentOutcomes.length >= RECENT_WINDOW_SIZE;
+}
+
 export function getCellMastery(
   state: ProgressState,
   position: FretPosition,
@@ -192,7 +203,29 @@ export function getCellMastery(
   if (findTier === 'unseen' && nameTier === 'unseen') {
     tier = 'unseen';
   } else if (findTier !== 'unseen' && nameTier !== 'unseen') {
-    tier = minMasteryTier(findTier, nameTier);
+    const findRank = MASTERY_TIER_RANK[findTier];
+    const nameRank = MASTERY_TIER_RANK[nameTier];
+    if (findRank === nameRank) {
+      tier =
+        findTier === 'learning' &&
+        isCleanPracticedCard(findCard) &&
+        isCleanPracticedCard(nameCard)
+          ? 'familiar'
+          : findTier;
+    } else {
+      const weakerTier = findRank < nameRank ? findTier : nameTier;
+      const strongerTier = findRank > nameRank ? findTier : nameTier;
+      const weakerCard = findRank < nameRank ? findCard : nameCard;
+      if (
+        weakerCard !== undefined &&
+        weakerCard.reps < FLUENT_MIN_REPS &&
+        isCleanPracticedCard(weakerCard)
+      ) {
+        tier = minMasteryTier(strongerTier, 'fluent');
+      } else {
+        tier = weakerTier;
+      }
+    }
   } else {
     const practicedTier = findTier !== 'unseen' ? findTier : nameTier;
     tier = minMasteryTier(practicedTier, 'fluent');

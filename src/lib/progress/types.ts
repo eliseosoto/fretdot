@@ -177,6 +177,7 @@ export interface ChapterProgressSummary {
   readonly testedOut: boolean;
   readonly lessonSeen: boolean;
   readonly totalPositions: number;
+  readonly learningCount: number;
   readonly familiarCount: number;
   readonly fluentCount: number;
   readonly masteredCount: number;
@@ -261,6 +262,20 @@ export interface SessionLevelUp {
   readonly toTier: MasteryTier;
 }
 
+export interface SessionChapterProgress {
+  readonly chapterId: string;
+  readonly totalPositions: number;
+  readonly unlockTarget: number;
+  readonly beforeFamiliarCount: number;
+  readonly familiarCount: number;
+  readonly learningCount: number;
+  readonly fluentCount: number;
+  readonly masteredCount: number;
+  readonly nextChapterId: string | null;
+  readonly beforeNextChapterUnlocked: boolean;
+  readonly nextChapterUnlocked: boolean;
+}
+
 export interface SessionSummary {
   readonly kind: SessionKind;
   readonly chapterId: string | null;
@@ -275,6 +290,7 @@ export interface SessionSummary {
   readonly unlockedChapterIds: readonly string[];
   readonly unlockedMilestoneIds?: readonly CraftMilestoneId[];
   readonly cleanSweepRounds?: number;
+  readonly chapterProgress?: SessionChapterProgress;
 }
 
 export interface CompletedSessionResult {

@@ -22,6 +22,7 @@ import {
 import {
   DEFAULT_CURRICULUM_TRACK,
   getChapterProgress,
+  getChapterUnlockTarget,
   getTrackProgress,
   getUnlockedReviewPositions,
   syncStickyUnlocks,
@@ -64,6 +65,7 @@ import {
   type ProgressItemKey,
   type ProgressState,
   type SessionAttemptRecord,
+  type SessionChapterProgress,
   type SessionFocus,
   type SessionKind,
   type SessionLevelUp,
@@ -189,14 +191,26 @@ function cardSelectionWeight(
       getCardMasteryTier(getCardFromState(progress, oppositeMode, position))
     ];
   if (!card || card.reps === 0) {
-    return oppositeRank >= MASTERY_TIER_RANK.familiar ? 5.2 : 3.5;
+    if (oppositeRank >= MASTERY_TIER_RANK.familiar) {
+      return 5.6;
+    }
+    if (oppositeRank >= MASTERY_TIER_RANK.learning) {
+      return 5.0;
+    }
+    return 4.2;
   }
   if (card.recentOutcomes.at(-1) === false) {
     return 6.0;
   }
   const tier = getCardMasteryTier(card);
   if (tier === 'learning') {
-    return oppositeRank >= MASTERY_TIER_RANK.fluent ? 5.4 : 5.0;
+    if (card.lapses > 0) {
+      return 5.2;
+    }
+    if (isCardDue(card, nowMs)) {
+      return 4.8;
+    }
+    return oppositeRank >= MASTERY_TIER_RANK.fluent ? 4.4 : 3.8;
   }
   if (isCardDue(card, nowMs)) {
     return 4.5;
@@ -208,6 +222,30 @@ function cardSelectionWeight(
     return 1.5;
   }
   return 0.6;
+}
+
+function filterLeastSeenCandidates(
+  candidates: readonly AdaptivePromptOption[],
+  excludeKeys: readonly string[],
+): readonly AdaptivePromptOption[] {
+  if (candidates.length <= 1 || excludeKeys.length === 0) {
+    return candidates;
+  }
+  const counts = new Map<string, number>();
+  for (const key of excludeKeys) {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  let minCount = Infinity;
+  for (const item of candidates) {
+    const count = counts.get(item.key) ?? 0;
+    if (count < minCount) {
+      minCount = count;
+    }
+  }
+  const filtered = candidates.filter(
+    (item) => (counts.get(item.key) ?? 0) === minCount,
+  );
+  return filtered.length > 0 ? filtered : candidates;
 }
 
 function pickWeighted(
@@ -385,7 +423,11 @@ export function selectAdaptivePrompt(
   const useReview =
     reviewPool.length > 0 && reviewRatio > 0 && random() < reviewRatio;
   if (useReview) {
-    const reviewWeights = reviewPool.map((item) =>
+    const reviewSelectionPool = filterLeastSeenCandidates(
+      reviewPool,
+      excludeKeys,
+    );
+    const reviewWeights = reviewSelectionPool.map((item) =>
       cardSelectionWeight(
         progress,
         mode,
@@ -394,7 +436,7 @@ export function selectAdaptivePrompt(
         lapsedCardKeys,
       ),
     );
-    const chosen = pickWeighted(reviewPool, reviewWeights, random);
+    const chosen = pickWeighted(reviewSelectionPool, reviewWeights, random);
     return {
       prompt: buildPrompt(mode, chosen, accidentalFilter, id, random, {
         exposure: getCardFromState(progress, 'find-fret', chosen.note.position)
@@ -406,19 +448,12 @@ export function selectAdaptivePrompt(
     };
   }
 
-  const excluded = new Set(excludeKeys);
-  const withoutExcluded =
-    excluded.size > 0
-      ? baseCandidates.filter((item) => !excluded.has(item.key))
-      : baseCandidates;
-  const freshPool =
-    withoutExcluded.length > 0 ? withoutExcluded : baseCandidates;
-
   const withoutWaiting =
     waitingKeys.size > 0
-      ? freshPool.filter((item) => !waitingKeys.has(item.key))
-      : freshPool;
-  const waitingPool = withoutWaiting.length > 0 ? withoutWaiting : freshPool;
+      ? baseCandidates.filter((item) => !waitingKeys.has(item.key))
+      : baseCandidates;
+  const waitingPool =
+    withoutWaiting.length > 0 ? withoutWaiting : baseCandidates;
 
   const withoutPrev =
     previousKey === null
@@ -430,7 +465,9 @@ export function selectAdaptivePrompt(
     excludePositionKey === null
       ? prevFiltered
       : prevFiltered.filter((item) => !matchesExcluded(item.note.position));
-  const pool = withoutPos.length > 0 ? withoutPos : prevFiltered;
+  const posFiltered = withoutPos.length > 0 ? withoutPos : prevFiltered;
+
+  const pool = filterLeastSeenCandidates(posFiltered, excludeKeys);
 
   const weights = pool.map((item) =>
     cardSelectionWeight(
@@ -1802,7 +1839,12 @@ export function advanceSessionPrompt(
       ? session.attempts
           .filter((attempt) => attempt.mode === nextMode)
           .map((attempt) => attempt.promptKey)
-      : [];
+      : session.attempts
+          .filter(
+            (attempt) =>
+              attempt.mode === nextMode && attempt.correct && !attempt.revealed,
+          )
+          .map((attempt) => attempt.promptKey);
 
   const selected = selectAdaptivePrompt({
     mode: nextMode,
@@ -2070,6 +2112,53 @@ export function summarizeSession(
     }
   }
 
+  const beforeChapter =
+    session.chapterId !== null
+      ? (beforeTrack.find((item) => item.chapter.id === session.chapterId) ??
+        null)
+      : null;
+  const afterChapter =
+    session.chapterId !== null
+      ? (afterTrack.find((item) => item.chapter.id === session.chapterId) ??
+        null)
+      : null;
+  const beforeNextEntry =
+    session.chapterId !== null
+      ? (beforeTrack.find((item) =>
+          item.chapter.prerequisites.includes(session.chapterId!),
+        ) ?? null)
+      : null;
+  const nextEntry =
+    session.chapterId !== null
+      ? (afterTrack.find((item) =>
+          item.chapter.prerequisites.includes(session.chapterId!),
+        ) ?? null)
+      : null;
+  const omitChapterProgress =
+    (session.kind === 'test-out' && !testOutPassed) ||
+    (session.kind === 'tune-up' &&
+      beforeChapter !== null &&
+      afterChapter !== null &&
+      beforeChapter.familiarCount === afterChapter.familiarCount &&
+      beforeChapter.learningCount === afterChapter.learningCount &&
+      (beforeNextEntry === null || beforeNextEntry.unlocked));
+  const chapterProgress: SessionChapterProgress | undefined =
+    beforeChapter && afterChapter && !omitChapterProgress
+      ? {
+          chapterId: afterChapter.chapter.id,
+          totalPositions: afterChapter.totalPositions,
+          unlockTarget: getChapterUnlockTarget(afterChapter.totalPositions),
+          beforeFamiliarCount: beforeChapter.familiarCount,
+          familiarCount: afterChapter.familiarCount,
+          learningCount: afterChapter.learningCount,
+          fluentCount: afterChapter.fluentCount,
+          masteredCount: afterChapter.masteredCount,
+          nextChapterId: nextEntry?.chapter.id ?? null,
+          beforeNextChapterUnlocked: beforeNextEntry?.unlocked ?? false,
+          nextChapterUnlocked: nextEntry?.unlocked ?? false,
+        }
+      : undefined;
+
   return {
     kind: session.kind,
     chapterId: session.chapterId,
@@ -2084,6 +2173,7 @@ export function summarizeSession(
     unlockedChapterIds,
     ...(unlockedMilestoneIds.length > 0 ? { unlockedMilestoneIds } : {}),
     ...(cleanSweepRounds > 0 ? { cleanSweepRounds } : {}),
+    ...(chapterProgress ? { chapterProgress } : {}),
   };
 }
 

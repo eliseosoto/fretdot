@@ -321,6 +321,7 @@ export function getChapterById(
 }
 
 interface ChapterMetrics {
+  readonly learningCount: number;
   readonly familiarCount: number;
   readonly fluentCount: number;
   readonly masteredCount: number;
@@ -354,6 +355,7 @@ function getChapterFamiliarMetrics(
     return cached;
   }
 
+  let learningCount = 0;
   let familiarCount = 0;
   let fluentCount = 0;
   let masteredCount = 0;
@@ -365,6 +367,9 @@ function getChapterFamiliarMetrics(
   for (const position of chapter.positions) {
     const cell = getCellMastery(state, position, 'combined', nowMs);
     const rank = MASTERY_TIER_RANK[cell.tier];
+    if (cell.tier === 'learning') {
+      learningCount += 1;
+    }
     if (rank >= MASTERY_TIER_RANK.familiar) {
       familiarCount += 1;
     }
@@ -394,6 +399,7 @@ function getChapterFamiliarMetrics(
   }
 
   const metrics: ChapterMetrics = {
+    learningCount,
     familiarCount,
     fluentCount,
     masteredCount,
@@ -506,6 +512,7 @@ function buildChapterProgress(
     testedOut,
     lessonSeen,
     totalPositions,
+    learningCount: metrics.learningCount,
     familiarCount: metrics.familiarCount,
     fluentCount: metrics.fluentCount,
     masteredCount: metrics.masteredCount,
@@ -513,6 +520,10 @@ function buildChapterProgress(
     accuracy: metrics.accuracy,
     medianResponseMs: metrics.medianResponseMs,
   };
+}
+
+export function getChapterUnlockTarget(totalPositions: number): number {
+  return Math.ceil(totalPositions * CHAPTER_UNLOCK_RATIO);
 }
 
 export function getChapterProgress(
