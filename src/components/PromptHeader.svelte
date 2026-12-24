@@ -657,5 +657,17 @@
       color: ButtonText;
       background: ButtonFace;
     }
+
+    .next-btn {
+      border: 2px solid Highlight;
+      background: ButtonFace;
+      color: ButtonText;
+    }
+
+    .action-btn:disabled {
+      opacity: 1;
+      border-color: GrayText;
+      color: GrayText;
+    }
   }
 </style>

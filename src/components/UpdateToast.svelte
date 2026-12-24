@@ -243,4 +243,20 @@
       transition: none;
     }
   }
+
+  @media (forced-colors: active) {
+    .toast {
+      border: 2px solid CanvasText;
+    }
+
+    .btn-primary {
+      border: 2px solid Highlight;
+      background: ButtonFace;
+      color: ButtonText;
+    }
+
+    .btn-ghost {
+      border-color: ButtonText;
+    }
+  }
 </style>

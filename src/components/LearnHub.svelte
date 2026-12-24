@@ -1163,5 +1163,62 @@
       background: Highlight;
       border-color: Highlight;
     }
+
+    .focus-btn[aria-pressed='true'],
+    .map-btn[aria-pressed='true'] {
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .map-btn[aria-pressed='true'] {
+      border-color: Highlight;
+    }
+
+    .chapter-card[data-status='locked'] {
+      border: 1px dashed CanvasText;
+    }
+
+    .chapter-card[data-selected='true'] {
+      border-width: 2px;
+      border-color: Highlight;
+    }
+
+    .tier-bar,
+    .meter-track {
+      border: 1px solid CanvasText;
+      background: Canvas;
+    }
+
+    .tier-seg[data-tier='mastered'],
+    .tier-seg[data-tier='fluent'],
+    .meter-fluent,
+    .meter-mastered {
+      background: Highlight;
+    }
+
+    .tier-seg[data-tier='familiar'],
+    .tier-seg[data-tier='learning'],
+    .meter-familiar {
+      background: CanvasText;
+    }
+
+    .tier-seg[data-tier='unseen'] {
+      background: Canvas;
+    }
+
+    .tuneup-btn,
+    .practice-btn,
+    .testout-btn,
+    .weak-btn {
+      border: 2px solid Highlight;
+      background: ButtonFace;
+      color: ButtonText;
+    }
+
+    .weak-btn:disabled {
+      opacity: 1;
+      border: 1px solid GrayText;
+      color: GrayText;
+    }
   }
 </style>

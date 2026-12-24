@@ -3067,4 +3067,35 @@
       display: none;
     }
   }
+
+  @media (forced-colors: active) {
+    .workspace-tab[aria-pressed='true'],
+    .subtab-btn[aria-pressed='true'],
+    .toggle-btn[aria-pressed='true'],
+    .mode-btn[aria-pressed='true'],
+    .settings-btn[aria-expanded='true'] {
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .settings-btn[aria-expanded='true'] {
+      border-color: Highlight;
+    }
+
+    .due-dot {
+      background: Highlight;
+    }
+
+    .workspace-tab[aria-pressed='true'] .due-dot {
+      background: HighlightText;
+    }
+
+    .pill-success {
+      border-color: Highlight;
+    }
+
+    .dot {
+      background: CanvasText;
+    }
+  }
 </style>

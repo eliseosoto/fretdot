@@ -431,4 +431,30 @@
       background: var(--color-accent-strong);
     }
   }
+
+  @media (forced-colors: active) {
+    .focus-btn[aria-pressed='true'] {
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .role-dot {
+      background: Canvas;
+      border: 1.5px solid CanvasText;
+
+      &[data-role='anchor'] {
+        border: 2px solid Highlight;
+      }
+
+      &[data-role='octave'] {
+        border: 2px dotted Highlight;
+      }
+    }
+
+    .start-btn {
+      border: 2px solid Highlight;
+      background: ButtonFace;
+      color: ButtonText;
+    }
+  }
 </style>

@@ -195,4 +195,12 @@
       color: var(--color-accent-strong);
     }
   }
+
+  @media (forced-colors: active) {
+    .action-btn:disabled {
+      opacity: 1;
+      border-color: GrayText;
+      color: GrayText;
+    }
+  }
 </style>

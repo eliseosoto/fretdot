@@ -530,13 +530,27 @@
   @media (forced-colors: active) {
     .levelup-row[aria-pressed='true'],
     .weak-chip[aria-pressed='true'] {
-      border: 2px solid Highlight;
-      outline: 1px solid Highlight;
+      background: Highlight;
+      color: HighlightText;
+      border-color: Highlight;
+    }
+
+    .levelup-row[aria-pressed='true'] .levelup-note,
+    .levelup-row[aria-pressed='true'] .levelup-meta,
+    .levelup-row[aria-pressed='true'] .levelup-tiers,
+    .weak-chip[aria-pressed='true'] .chip-pos {
+      color: HighlightText;
     }
 
     .milestone-banner,
     .unlocked-banner {
       border: 1.5px solid Highlight;
+    }
+
+    .primary-btn {
+      border: 2px solid Highlight;
+      background: ButtonFace;
+      color: ButtonText;
     }
   }
 </style>

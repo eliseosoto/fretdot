@@ -139,17 +139,33 @@
   }
 
   @media (forced-colors: active) {
-    .note-key[data-state='revealed'],
     .note-key[data-state='correct'] {
+      background: Highlight;
+      color: HighlightText;
       border: 2px solid Highlight;
-      outline: 2px solid Highlight;
-      outline-offset: -2px;
+      opacity: 1;
+    }
+
+    .note-key[data-state='revealed'] {
+      background: ButtonFace;
       color: ButtonText;
+      border: 2px solid Highlight;
       opacity: 1;
     }
 
     .note-key[data-state='wrong'] {
       border-style: dashed;
+      border-color: GrayText;
+      color: GrayText;
+      opacity: 1;
+    }
+
+    .note-key:disabled:not([data-state='wrong']):not(
+        [data-state='correct']
+      ):not([data-state='revealed']) {
+      border-color: GrayText;
+      color: GrayText;
+      opacity: 1;
     }
   }
 </style>

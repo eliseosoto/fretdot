@@ -1221,5 +1221,33 @@
       outline: 3px dashed Highlight;
       outline-offset: 3px;
     }
+
+    .string-header[data-highlighted='true'] {
+      color: Highlight;
+    }
+
+    .open-row[data-out-of-range='true']::after,
+    .fret-row[data-out-of-range='true']::after {
+      background: transparent;
+    }
+
+    .fret-num[data-out-of-range='true'] {
+      color: GrayText;
+      opacity: 1;
+    }
+
+    .side-slot[data-out-of-range='true'] {
+      opacity: 1;
+    }
+
+    .marker[data-tone='wrong'] {
+      border: 2px dashed CanvasText;
+    }
+
+    .cell[data-dimmed='true'] .heat-dot {
+      opacity: 1;
+      background: Canvas;
+      border-color: GrayText;
+    }
   }
 </style>
