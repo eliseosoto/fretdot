@@ -241,6 +241,7 @@ test('displays Learn path and mastery heatmap, scopes chapters, drills weak spot
     await page.evaluate(() => window.localStorage.getItem('fretdot:prefs:v1')),
   ).toBe(prefsBefore);
 
+  await page.mouse.move(0, 0);
   await expect(page).toHaveScreenshot('learn-lesson.png', { fullPage: true });
 
   // Interactive preview board updates preview chip.
@@ -1563,4 +1564,162 @@ test('avoids overlap, clipping, and stat label truncation at 320–375px in en-U
       }
     }
   }
+});
+
+test('renders locked chapter cards at full opacity with WCAG AA+ text contrast and distinct dashed styling', async ({
+  page,
+}) => {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', (err) => {
+    pageErrors.push(err.message);
+  });
+
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.evaluate(() => document.fonts.ready);
+  await page.getByRole('button', { name: 'Learn' }).click();
+
+  const metrics = await page.evaluate(() => {
+    const unlocked = document.querySelector<HTMLElement>(
+      ".chapter-card:not([data-status='locked'])",
+    );
+    const lockedCards = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".chapter-card[data-status='locked']",
+      ),
+    );
+    if (!unlocked || lockedCards.length < 2) {
+      throw new Error('Expected at least 1 unlocked and 2 locked chapters.');
+    }
+    const locked = lockedCards[0]!;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+
+    const compositeRgb = (
+      ...layers: string[]
+    ): readonly [number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      for (const layer of layers) {
+        ctx.fillStyle = layer;
+        ctx.fillRect(0, 0, 1, 1);
+      }
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r!, g!, b!] as const;
+    };
+
+    const luminance = ([r, g, b]: readonly [number, number, number]) => {
+      const linear = [r, g, b].map((channel) => {
+        const s = channel / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
+    };
+
+    const contrastRatio = (
+      fg: readonly [number, number, number],
+      bg: readonly [number, number, number],
+    ) => {
+      const l1 = luminance(fg);
+      const l2 = luminance(bg);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+
+    const rootBg = getComputedStyle(document.documentElement).backgroundColor;
+    const bodyBg = getComputedStyle(document.body).backgroundColor;
+    const unlockedStyle = getComputedStyle(unlocked);
+    const unlockedHeadingStyle = getComputedStyle(
+      unlocked.querySelector('h3')!,
+    );
+    const lockedStyle = getComputedStyle(locked);
+    const lockedHeading = locked.querySelector('h3')!;
+    const lockedSub = locked.querySelector('.chapter-sub')!;
+    const lockedMeterRatio = locked.querySelector('.meter-ratio')!;
+    const lockedNote = locked.querySelector('.locked-note')!;
+    const lockedBadge = locked.querySelector('.status-badge')!;
+    const lockedTestOut = locked.querySelector('.testout-btn')!;
+    const lockedTrack = locked.querySelector('.meter-track')!;
+
+    const baseBg = [rootBg, bodyBg, lockedStyle.backgroundColor];
+    const cardBgRgb = compositeRgb(...baseBg);
+    const contrast = (el: Element, includeOwnBg: boolean) => {
+      const elStyle = getComputedStyle(el);
+      const bgLayers = includeOwnBg
+        ? [...baseBg, elStyle.backgroundColor]
+        : baseBg;
+      const bgRgb = compositeRgb(...bgLayers);
+      const fgRgb = compositeRgb(...bgLayers, elStyle.color);
+      return contrastRatio(fgRgb, bgRgb);
+    };
+
+    const trackStyle = getComputedStyle(lockedTrack);
+    return {
+      opacity: lockedStyle.opacity,
+      borderTopStyle: lockedStyle.borderTopStyle,
+      lockedBg: lockedStyle.backgroundColor,
+      unlockedBg: unlockedStyle.backgroundColor,
+      lockedHeadingColor: getComputedStyle(lockedHeading).color,
+      unlockedHeadingColor: unlockedHeadingStyle.color,
+      cardRgbDistinct:
+        JSON.stringify(cardBgRgb) !==
+        JSON.stringify(
+          compositeRgb(rootBg, bodyBg, unlockedStyle.backgroundColor),
+        ),
+      trackBorderStyle: trackStyle.borderTopStyle,
+      trackBorderWidth: Number.parseFloat(trackStyle.borderTopWidth),
+      contrasts: {
+        heading: contrast(lockedHeading, false),
+        sub: contrast(lockedSub, false),
+        meterRatio: contrast(lockedMeterRatio, false),
+        lockedNote: contrast(lockedNote, false),
+        statusBadge: contrast(lockedBadge, true),
+        testOutBtn: contrast(lockedTestOut, true),
+      },
+    };
+  });
+
+  expect(metrics.opacity).toBe('1');
+  expect(metrics.borderTopStyle).toBe('dashed');
+  expect(metrics.lockedBg).not.toBe(metrics.unlockedBg);
+  expect(metrics.cardRgbDistinct).toBe(true);
+  expect(metrics.lockedHeadingColor).not.toBe(metrics.unlockedHeadingColor);
+  expect(metrics.trackBorderStyle).toBe('solid');
+  expect(metrics.trackBorderWidth).toBeGreaterThanOrEqual(1);
+
+  for (const [label, ratio] of Object.entries(metrics.contrasts)) {
+    expect(ratio, `${label} contrast`).toBeGreaterThanOrEqual(4.5);
+  }
+
+  // Selecting a locked chapter on the map keeps its dashed border and overrides border color.
+  const lockedCards = page.locator(".chapter-card[data-status='locked']");
+  const firstLocked = lockedCards.nth(0);
+  await firstLocked.getByRole('button', { name: 'Map' }).click();
+  await expect(firstLocked).toHaveAttribute('data-selected', 'true');
+
+  const selectionStyles = await page.evaluate(() => {
+    const [first, second] = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".chapter-card[data-status='locked']",
+      ),
+    );
+    const firstStyle = getComputedStyle(first!);
+    const secondStyle = getComputedStyle(second!);
+    return {
+      firstBorderStyle: firstStyle.borderTopStyle,
+      firstBorderColor: firstStyle.borderTopColor,
+      secondBorderColor: secondStyle.borderTopColor,
+    };
+  });
+  expect(selectionStyles.firstBorderStyle).toBe('dashed');
+  expect(selectionStyles.firstBorderColor).not.toBe(
+    selectionStyles.secondBorderColor,
+  );
+
+  expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
 });

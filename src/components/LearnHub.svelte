@@ -672,12 +672,22 @@
     transition: border-color 140ms ease;
 
     &[data-status='locked'] {
-      opacity: 0.72;
+      background: var(--color-surface-muted);
+      border-color: var(--color-border);
+      border-style: dashed;
     }
 
     &[data-selected='true'] {
       border-color: oklch(from var(--color-accent) l c h / 65%);
     }
+  }
+
+  .chapter-card[data-status='locked'] h3 {
+    color: var(--color-text-muted);
+  }
+
+  .chapter-card[data-status='locked'] .meter-track {
+    border: 1px solid var(--color-border-subtle);
   }
 
   .chapter-top {
@@ -887,16 +897,8 @@
     background: var(--color-accent);
     color: var(--color-accent-ink);
 
-    &:hover:not(:disabled) {
+    &:hover {
       background: var(--color-accent-strong);
-    }
-
-    &:disabled {
-      cursor: default;
-      opacity: 0.42;
-      border-color: var(--color-border-subtle);
-      background: var(--color-surface-elevated);
-      color: var(--color-text-subtle);
     }
   }
 
