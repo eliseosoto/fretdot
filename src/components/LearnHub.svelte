@@ -1,15 +1,16 @@
 <script lang="ts">
   import type { Attachment } from 'svelte/attachments';
   import { getChapterCopy } from '$lib/i18n';
-  import type {
-    ChapterDefinition,
-    ChapterProgressSummary,
-    CraftMilestoneProgress,
-    NeckMasterySummary,
-    RollingRhythmSummary,
-    SessionFocus,
-    SessionOrderPreference,
-    TuneUpPlan,
+  import {
+    getChapterUnlockTarget,
+    type ChapterDefinition,
+    type ChapterProgressSummary,
+    type CraftMilestoneProgress,
+    type NeckMasterySummary,
+    type RollingRhythmSummary,
+    type SessionFocus,
+    type SessionOrderPreference,
+    type TuneUpPlan,
   } from '$lib/progress';
   import { i18n } from '../state/i18n.svelte';
 
@@ -79,6 +80,37 @@
       return '0%';
     }
     return `${(count / total) * 100}%`;
+  }
+
+  function hasDependentChapter(chapterId: string): boolean {
+    return chapters.some((entry) =>
+      entry.chapter.prerequisites.includes(chapterId),
+    );
+  }
+
+  function chapterProgressHint(item: ChapterProgressSummary): string | null {
+    if (!item.unlocked || item.status !== 'available') {
+      return null;
+    }
+    if (item.learningCount === 0 && item.familiarCount === 0) {
+      return null;
+    }
+    const parts: string[] = [];
+    if (item.familiarCount === 0 && item.learningCount > 0) {
+      parts.push(i18n.messages.learn.chapterStartedCount(item.learningCount));
+    } else if (item.learningCount > 0) {
+      parts.push(i18n.messages.learn.chapterLearningCount(item.learningCount));
+    }
+    if (hasDependentChapter(item.chapter.id)) {
+      const remaining = Math.max(
+        0,
+        getChapterUnlockTarget(item.totalPositions) - item.familiarCount,
+      );
+      if (remaining > 0) {
+        parts.push(i18n.messages.learn.chapterUnlockRemaining(remaining));
+      }
+    }
+    return parts.length > 0 ? parts.join(' · ') : null;
   }
 
   function handleToggleMap(chapterId: string): void {
@@ -321,6 +353,13 @@
           <div class="chapter-meter-row">
             <div class="meter-track" aria-hidden="true">
               <span
+                class="meter-fill meter-learning"
+                style:width={ratioPercent(
+                  item.familiarCount + item.learningCount,
+                  item.totalPositions,
+                )}
+              ></span>
+              <span
                 class="meter-fill meter-familiar"
                 style:width={ratioPercent(
                   item.familiarCount,
@@ -341,6 +380,9 @@
                   item.totalPositions,
                 )}
               ></span>
+              {#if item.unlocked && item.status === 'available' && hasDependentChapter(item.chapter.id)}
+                <span class="meter-tick"></span>
+              {/if}
             </div>
             <span class="meter-ratio">
               {i18n.messages.learn.chapterProgressRatio(
@@ -349,6 +391,10 @@
               )}
             </span>
           </div>
+
+          {#if chapterProgressHint(item)}
+            <p class="chapter-progress-hint">{chapterProgressHint(item)}</p>
+          {/if}
 
           <div class="chapter-footer">
             <div class="chapter-meta">
@@ -789,6 +835,10 @@
     border-radius: var(--radius-pill);
   }
 
+  .meter-learning {
+    background: var(--color-tier-learning);
+  }
+
   .meter-familiar {
     background: var(--color-tier-familiar);
   }
@@ -801,11 +851,27 @@
     background: var(--color-tier-mastered);
   }
 
+  .meter-tick {
+    position: absolute;
+    left: 80%;
+    inset-block: 0;
+    width: 2px;
+    background: var(--color-text);
+    opacity: 0.65;
+    pointer-events: none;
+  }
+
   .meter-ratio {
     font-family: var(--font-mono);
     font-size: 0.66rem;
     color: var(--color-text-muted);
     flex-shrink: 0;
+  }
+
+  .chapter-progress-hint {
+    font-size: 0.66rem;
+    color: var(--color-text-subtle);
+    line-height: 1.25;
   }
 
   .chapter-footer {
@@ -1191,6 +1257,7 @@
 
     .tier-seg[data-tier='mastered'],
     .tier-seg[data-tier='fluent'],
+    .meter-familiar,
     .meter-fluent,
     .meter-mastered {
       background: Highlight;
@@ -1198,8 +1265,13 @@
 
     .tier-seg[data-tier='familiar'],
     .tier-seg[data-tier='learning'],
-    .meter-familiar {
+    .meter-learning {
       background: CanvasText;
+    }
+
+    .meter-tick {
+      background: CanvasText;
+      opacity: 1;
     }
 
     .tier-seg[data-tier='unseen'] {

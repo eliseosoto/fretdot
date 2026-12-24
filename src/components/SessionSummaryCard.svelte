@@ -77,6 +77,63 @@
       : null,
   );
   const unlockedMilestones = $derived(summary.unlockedMilestoneIds ?? []);
+  const chapterProgress = $derived(summary.chapterProgress ?? null);
+  const chapterProgressRatioText = $derived.by<string | null>(() => {
+    if (!chapterProgress) {
+      return null;
+    }
+    if (chapterProgress.familiarCount > chapterProgress.beforeFamiliarCount) {
+      return i18n.messages.learn.summaryChapterFamiliarDelta(
+        chapterProgress.beforeFamiliarCount,
+        chapterProgress.familiarCount,
+        chapterProgress.totalPositions,
+      );
+    }
+    if (
+      chapterProgress.familiarCount === 0 &&
+      chapterProgress.learningCount > 0
+    ) {
+      return i18n.messages.learn.chapterStartedCount(
+        chapterProgress.learningCount,
+      );
+    }
+    return i18n.messages.learn.summaryChapterFamiliarRatio(
+      chapterProgress.familiarCount,
+      chapterProgress.totalPositions,
+    );
+  });
+  const chapterProgressCaption = $derived.by<string | null>(() => {
+    if (!chapterProgress) {
+      return null;
+    }
+    const remaining = Math.max(
+      0,
+      chapterProgress.unlockTarget - chapterProgress.familiarCount,
+    );
+    if (
+      (chapterProgress.nextChapterUnlocked || remaining === 0) &&
+      (chapterProgress.nextChapterId !== null || remaining === 0)
+    ) {
+      return i18n.messages.learn.summaryChapterGoalReached;
+    }
+    if (chapterProgress.nextChapterId !== null) {
+      const nextTitle = getChapterCopy(
+        i18n.messages,
+        chapterProgress.nextChapterId,
+      ).title;
+      return i18n.messages.learn.summaryChapterUnlockGoal(remaining, nextTitle);
+    }
+    return chapterProgress.learningCount > 0
+      ? i18n.messages.learn.chapterLearningCount(chapterProgress.learningCount)
+      : null;
+  });
+
+  function ratioPercent(count: number, total: number): string {
+    if (total <= 0) {
+      return '0%';
+    }
+    return `${Math.min(100, (count / total) * 100)}%`;
+  }
 
   function isSelected(pos: FretPosition): boolean {
     return (
@@ -166,6 +223,55 @@
           .map((id) => i18n.messages.learn.milestones[id].title)
           .join(' · ')}
       </p>
+    </div>
+  {/if}
+
+  {#if chapterProgress}
+    <div class="chapter-progress-box">
+      <div class="chapter-progress-head">
+        <h3 class="group-title">
+          {i18n.messages.learn.summaryChapterProgressTitle}
+        </h3>
+        {#if chapterProgressRatioText}
+          <span class="chapter-progress-ratio">{chapterProgressRatioText}</span>
+        {/if}
+      </div>
+      <div class="summary-meter-track" aria-hidden="true">
+        <span
+          class="meter-fill meter-learning"
+          style:width={ratioPercent(
+            chapterProgress.familiarCount + chapterProgress.learningCount,
+            chapterProgress.totalPositions,
+          )}
+        ></span>
+        <span
+          class="meter-fill meter-familiar"
+          style:width={ratioPercent(
+            chapterProgress.familiarCount,
+            chapterProgress.totalPositions,
+          )}
+        ></span>
+        <span
+          class="meter-fill meter-fluent"
+          style:width={ratioPercent(
+            chapterProgress.fluentCount,
+            chapterProgress.totalPositions,
+          )}
+        ></span>
+        <span
+          class="meter-fill meter-mastered"
+          style:width={ratioPercent(
+            chapterProgress.masteredCount,
+            chapterProgress.totalPositions,
+          )}
+        ></span>
+        {#if chapterProgress.nextChapterId !== null}
+          <span class="meter-tick"></span>
+        {/if}
+      </div>
+      {#if chapterProgressCaption}
+        <p class="chapter-progress-caption">{chapterProgressCaption}</p>
+      {/if}
     </div>
   {/if}
 
@@ -527,6 +633,78 @@
     }
   }
 
+  .chapter-progress-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.34rem;
+    padding: 0.52rem 0.68rem;
+    border-radius: var(--radius-sm);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border-subtle);
+  }
+
+  .chapter-progress-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .chapter-progress-ratio {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .summary-meter-track {
+    position: relative;
+    height: 0.36rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    overflow: hidden;
+  }
+
+  .meter-fill {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    border-radius: var(--radius-pill);
+  }
+
+  .meter-learning {
+    background: var(--color-tier-learning);
+  }
+
+  .meter-familiar {
+    background: var(--color-tier-familiar);
+  }
+
+  .meter-fluent {
+    background: var(--color-tier-fluent);
+  }
+
+  .meter-mastered {
+    background: var(--color-tier-mastered);
+  }
+
+  .meter-tick {
+    position: absolute;
+    left: 80%;
+    inset-block: 0;
+    width: 2px;
+    background: var(--color-text);
+    opacity: 0.65;
+    pointer-events: none;
+  }
+
+  .chapter-progress-caption {
+    font-size: 0.68rem;
+    color: var(--color-text-muted);
+    line-height: 1.25;
+  }
+
   @media (forced-colors: active) {
     .levelup-row[aria-pressed='true'],
     .weak-chip[aria-pressed='true'] {
@@ -545,6 +723,26 @@
     .milestone-banner,
     .unlocked-banner {
       border: 1.5px solid Highlight;
+    }
+
+    .summary-meter-track {
+      border: 1px solid CanvasText;
+      background: Canvas;
+    }
+
+    .meter-learning {
+      background: CanvasText;
+    }
+
+    .meter-familiar,
+    .meter-fluent,
+    .meter-mastered {
+      background: Highlight;
+    }
+
+    .meter-tick {
+      background: CanvasText;
+      opacity: 1;
     }
 
     .primary-btn {

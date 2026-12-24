@@ -16,6 +16,7 @@ import {
   getCellMastery,
   getChapterById,
   getChapterProgress,
+  getChapterUnlockTarget,
   getLaggingDirection,
   getNeckMasterySummary,
   getTrackProgress,
@@ -700,5 +701,244 @@ describe('curriculum invariants, mastery tiers, and unlocks', () => {
         (cell) => cell.position,
       ),
     ).toEqual([findPos, namePos]);
+  });
+
+  it('keeps combined mastery monotonic on clean second-direction recalls, fast-tracks 1+1 clean pairs, and drops on lapses', () => {
+    const pos = { stringNumber: 5 as const, fret: 0 };
+
+    // Clean 1x Find + clean 1x Name -> combined 'familiar'.
+    const cleanPair = withCards([
+      makeCard('find-fret', pos, {
+        reps: 1,
+        lapses: 0,
+        ewmaResponseMs: 1_400,
+        recentOutcomes: [true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 1,
+        lapses: 0,
+        ewmaResponseMs: 1_900,
+        recentOutcomes: [true],
+      }),
+    ]);
+    expect(getCellMastery(cleanPair, pos, 'combined', 0).tier).toBe('familiar');
+
+    // Clean 1x Find + lapsed 1x Name -> stays 'learning'.
+    const lapsedPair = withCards([
+      makeCard('find-fret', pos, {
+        reps: 1,
+        lapses: 0,
+        ewmaResponseMs: 1_400,
+        recentOutcomes: [true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 1,
+        lapses: 1,
+        ewmaResponseMs: 2_500,
+        recentOutcomes: [false],
+      }),
+    ]);
+    expect(getCellMastery(lapsedPair, pos, 'combined', 0).tier).toBe(
+      'learning',
+    );
+
+    // Find familiar/fluent/mastered + clean Name learning -> never demotes (caps at fluent).
+    const findMasteredCleanName = withCards([
+      makeCard('find-fret', pos, {
+        reps: 5,
+        stabilityDays: 20,
+        ewmaResponseMs: 1_200,
+        recentOutcomes: [true, true, true, true, true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 1,
+        lapses: 0,
+        ewmaResponseMs: 1_900,
+        recentOutcomes: [true],
+      }),
+    ]);
+    expect(getCellMastery(findMasteredCleanName, pos, 'combined', 0).tier).toBe(
+      'fluent',
+    );
+
+    // Find familiar + lapsed Name -> honestly drops to weakerTier ('learning').
+    const findFamiliarLapsedName = withCards([
+      makeCard('find-fret', pos, {
+        reps: 2,
+        stabilityDays: 6,
+        ewmaResponseMs: 1_395,
+        recentOutcomes: [true, true],
+      }),
+      makeCard('name-note', pos, {
+        reps: 1,
+        lapses: 1,
+        ewmaResponseMs: 2_500,
+        recentOutcomes: [false],
+      }),
+    ]);
+    expect(
+      getCellMastery(findFamiliarLapsedName, pos, 'combined', 0).tier,
+    ).toBe('learning');
+
+    // Replay the reported 12-prompt Ch 1 session: 5 familiar, 5 learning, 2 unseen.
+    const reportedState = withCards([
+      makeCard(
+        'find-fret',
+        { stringNumber: 5, fret: 0 },
+        {
+          reps: 2,
+          stabilityDays: 6,
+          ewmaResponseMs: 1_395,
+          recentOutcomes: [true, true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 5, fret: 12 },
+        {
+          reps: 2,
+          stabilityDays: 6,
+          ewmaResponseMs: 1_395,
+          recentOutcomes: [true, true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 3, fret: 0 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_190,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 3, fret: 12 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_190,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 4, fret: 0 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_150,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 4, fret: 12 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_150,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 6, fret: 0 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 944,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 6, fret: 12 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 944,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 1, fret: 0 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_492,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'find-fret',
+        { stringNumber: 1, fret: 12 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_492,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'name-note',
+        { stringNumber: 1, fret: 12 },
+        {
+          reps: 2,
+          stabilityDays: 2.5,
+          ewmaResponseMs: 2_171,
+          recentOutcomes: [true, true],
+        },
+      ),
+      makeCard(
+        'name-note',
+        { stringNumber: 5, fret: 0 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_908,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'name-note',
+        { stringNumber: 5, fret: 12 },
+        {
+          reps: 1,
+          stabilityDays: 2,
+          ewmaResponseMs: 2_283,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'name-note',
+        { stringNumber: 6, fret: 0 },
+        {
+          reps: 1,
+          stabilityDays: 5,
+          ewmaResponseMs: 1_929,
+          recentOutcomes: [true],
+        },
+      ),
+      makeCard(
+        'name-note',
+        { stringNumber: 3, fret: 12 },
+        {
+          reps: 1,
+          stabilityDays: 2,
+          ewmaResponseMs: 2_606,
+          recentOutcomes: [true],
+        },
+      ),
+    ]);
+    const ch1 = getChapterById('open-octaves')!;
+    const summary = getChapterProgress(reportedState, ch1, 0);
+    expect(summary.familiarCount).toBe(5);
+    expect(summary.learningCount).toBe(5);
+    expect(getChapterUnlockTarget(12)).toBe(10);
+    expect(getChapterUnlockTarget(11)).toBe(9);
+    expect(getChapterUnlockTarget(8)).toBe(7);
   });
 });

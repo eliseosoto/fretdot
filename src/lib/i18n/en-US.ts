@@ -297,6 +297,14 @@ export const enUS = {
     testOut: 'Test out',
     practiceChapter: 'Practice',
     lockedHint: 'Pass test-out (80%) or finish previous chapter',
+    chapterStartedCount: (count) => `${formatInteger(count, 'en-US')} started`,
+    chapterLearningCount: (count) =>
+      `${formatInteger(count, 'en-US')} learning`,
+    chapterUnlockRemaining: (remaining) =>
+      selectPlural(remaining, 'en-US', {
+        one: '1 more familiar unlocks next',
+        other: `${formatInteger(remaining, 'en-US')} more familiar unlock next`,
+      }),
     heatmapModeGroupLabel: 'Heatmap skill filter',
     heatmapModeLabels: {
       combined: 'Combined',
@@ -429,6 +437,17 @@ export const enUS = {
     summaryPracticeAgain: 'Practice again',
     summaryRetryTestOut: 'Retry test-out',
     summaryBackToLearn: 'Back to Learn',
+    summaryChapterProgressTitle: 'Chapter progress',
+    summaryChapterFamiliarDelta: (before, after, total) =>
+      `${formatInteger(before, 'en-US')} → ${formatInteger(after, 'en-US')}/${formatInteger(total, 'en-US')} familiar`,
+    summaryChapterFamiliarRatio: (familiar, total) =>
+      `${formatInteger(familiar, 'en-US')}/${formatInteger(total, 'en-US')} familiar`,
+    summaryChapterUnlockGoal: (remaining, nextChapterTitle) =>
+      selectPlural(remaining, 'en-US', {
+        one: `1 more familiar fret unlocks ${nextChapterTitle}`,
+        other: `${formatInteger(remaining, 'en-US')} more familiar frets unlock ${nextChapterTitle}`,
+      }),
+    summaryChapterGoalReached: 'Chapter unlock goal reached',
     chapters: {
       'open-octaves': {
         title: 'Open Strings & 12th Fret',

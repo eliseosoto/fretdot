@@ -296,6 +296,18 @@ export const esMX = {
     testOut: 'Evaluar',
     practiceChapter: 'Practicar',
     lockedHint: 'Aprueba la evaluación (80%) o completa el capítulo anterior',
+    chapterStartedCount: (count) =>
+      selectPlural(count, 'es-MX', {
+        one: '1 iniciado',
+        other: `${formatInteger(count, 'es-MX')} iniciados`,
+      }),
+    chapterLearningCount: (count) =>
+      `${formatInteger(count, 'es-MX')} aprendiendo`,
+    chapterUnlockRemaining: (remaining) =>
+      selectPlural(remaining, 'es-MX', {
+        one: '1 familiar más desbloquea el siguiente',
+        other: `${formatInteger(remaining, 'es-MX')} familiares más desbloquean el siguiente`,
+      }),
     heatmapModeGroupLabel: 'Filtro de habilidad del mapa',
     heatmapModeLabels: {
       combined: 'Combinado',
@@ -429,6 +441,17 @@ export const esMX = {
     summaryPracticeAgain: 'Practicar de nuevo',
     summaryRetryTestOut: 'Reintentar evaluación',
     summaryBackToLearn: 'Regresar a Aprender',
+    summaryChapterProgressTitle: 'Progreso del capítulo',
+    summaryChapterFamiliarDelta: (before, after, total) =>
+      `${formatInteger(before, 'es-MX')} → ${formatInteger(after, 'es-MX')}/${formatInteger(total, 'es-MX')} familiares`,
+    summaryChapterFamiliarRatio: (familiar, total) =>
+      `${formatInteger(familiar, 'es-MX')}/${formatInteger(total, 'es-MX')} familiares`,
+    summaryChapterUnlockGoal: (remaining, nextChapterTitle) =>
+      selectPlural(remaining, 'es-MX', {
+        one: `1 traste familiar más desbloquea ${nextChapterTitle}`,
+        other: `${formatInteger(remaining, 'es-MX')} trastes familiares más desbloquean ${nextChapterTitle}`,
+      }),
+    summaryChapterGoalReached: 'Meta de desbloqueo alcanzada',
     chapters: {
       'open-octaves': {
         title: 'Al aire y traste 12',

@@ -151,6 +151,16 @@ export function getCardFromState(
   return Object.hasOwn(state.cards, key) ? state.cards[key] : undefined;
 }
 
+function isCleanPracticedCard(card: CardProgress | undefined): boolean {
+  return (
+    card !== undefined &&
+    card.reps > 0 &&
+    card.lapses === 0 &&
+    card.recentOutcomes.length > 0 &&
+    card.recentOutcomes.every(Boolean)
+  );
+}
+
 export function getCellMastery(
   state: ProgressState,
   position: FretPosition,
@@ -192,7 +202,28 @@ export function getCellMastery(
   if (findTier === 'unseen' && nameTier === 'unseen') {
     tier = 'unseen';
   } else if (findTier !== 'unseen' && nameTier !== 'unseen') {
-    tier = minMasteryTier(findTier, nameTier);
+    const findRank = MASTERY_TIER_RANK[findTier];
+    const nameRank = MASTERY_TIER_RANK[nameTier];
+    const weakerTier = findRank <= nameRank ? findTier : nameTier;
+    const strongerTier = findRank >= nameRank ? findTier : nameTier;
+    const weakerCard = findRank <= nameRank ? findCard : nameCard;
+
+    if (weakerTier === 'mastered') {
+      tier = 'mastered';
+    } else if (isCleanPracticedCard(weakerCard)) {
+      const floor = minMasteryTier(strongerTier, 'fluent');
+      if (
+        floor === 'learning' &&
+        isCleanPracticedCard(findCard) &&
+        isCleanPracticedCard(nameCard)
+      ) {
+        tier = 'familiar';
+      } else {
+        tier = floor;
+      }
+    } else {
+      tier = weakerTier;
+    }
   } else {
     const practicedTier = findTier !== 'unseen' ? findTier : nameTier;
     tier = minMasteryTier(practicedTier, 'fluent');

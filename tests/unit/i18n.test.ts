@@ -246,6 +246,37 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   expect(
     catalog.learn.summaryNextChapter('Ch 2').trim().length,
   ).toBeGreaterThan(0);
+  expect(catalog.learn.chapterStartedCount(1).trim().length).toBeGreaterThan(0);
+  expect(catalog.learn.chapterStartedCount(10).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(catalog.learn.chapterLearningCount(6).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(catalog.learn.chapterUnlockRemaining(1).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(catalog.learn.chapterUnlockRemaining(4).trim().length).toBeGreaterThan(
+    0,
+  );
+  expect(
+    catalog.learn.summaryChapterProgressTitle.trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.learn.summaryChapterFamiliarDelta(0, 6, 12).trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.learn.summaryChapterFamiliarRatio(6, 12).trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.learn.summaryChapterUnlockGoal(1, 'Ch 2').trim().length,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.learn.summaryChapterUnlockGoal(4, 'Ch 2').trim().length,
+  ).toBeGreaterThan(0);
+  expect(catalog.learn.summaryChapterGoalReached.trim().length).toBeGreaterThan(
+    0,
+  );
   for (const role of Object.values(catalog.learn.lessonRoles)) {
     expect(role.trim().length).toBeGreaterThan(0);
   }

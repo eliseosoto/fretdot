@@ -2388,4 +2388,111 @@ describe('upgraded sweep engine and blocked-to-interleaved graduation', () => {
     }
     expect(reaskChecked).toBe(true);
   });
+
+  it('covers all 6 strings in Ch 1 Find and 6 unique Name positions without repeats, unlocking Ch 2 in 2 clean sessions with chapterProgress delta', () => {
+    const ch1 = getChapterById('open-octaves')!;
+    const runCleanCh1 = (
+      startProgress: ReturnType<typeof createEmptyProgressState>,
+      baseTs: number,
+    ) => {
+      let prog = startProgress;
+      let sess = createGuidedSession({
+        kind: 'chapter',
+        chapter: ch1,
+        focus: 'both',
+        orderPreference: 'blocked',
+        progress: prog,
+        nowMs: baseTs,
+        random: () => 0.23,
+      });
+      const seenFindStrings = new Set<number>();
+      const seenNameKeys = new Set<string>();
+      let step = 0;
+
+      while (!sess.completed && sess.currentPrompt) {
+        if (sess.blockTransitionPending) {
+          sess = acknowledgeBlockTransition(sess);
+          continue;
+        }
+        const prompt = sess.currentPrompt;
+        if (prompt.mode === 'find-fret') {
+          expect(seenFindStrings.has(prompt.position.stringNumber)).toBe(false);
+          seenFindStrings.add(prompt.position.stringNumber);
+        } else {
+          expect(seenNameKeys.has(prompt.key)).toBe(false);
+          seenNameKeys.add(prompt.key);
+        }
+        const submitted = submitSessionAttempt(
+          sess,
+          prompt.mode === 'find-fret'
+            ? {
+                promptId: prompt.id,
+                mode: 'find-fret',
+                targetPosition: prompt.position,
+                targetPitchClass: prompt.note.pitchClass,
+                correct: true,
+                firstAttempt: true,
+                responseMs: 1_200,
+                timestampMs: baseTs + step * 1_500,
+                tappedPosition: prompt.position,
+              }
+            : {
+                promptId: prompt.id,
+                mode: 'name-note',
+                targetPosition: prompt.position,
+                targetPitchClass: prompt.note.pitchClass,
+                correct: true,
+                firstAttempt: true,
+                responseMs: 1_800,
+                timestampMs: baseTs + step * 1_500,
+                guessedPitchClass: prompt.note.pitchClass,
+              },
+          prog,
+        );
+        prog = submitted.progress;
+        sess = advanceSessionPrompt(submitted.session, prog, {
+          nowMs: baseTs + step * 1_500,
+          random: () => 0.23,
+        });
+        step += 1;
+      }
+
+      const completed = completeGuidedSession(
+        sess,
+        startProgress,
+        prog,
+        baseTs + step * 1_500,
+      );
+      return {
+        ...completed,
+        seenFindStrings,
+        seenNameKeys,
+      };
+    };
+
+    const s1 = runCleanCh1(createEmptyProgressState(), 10_000);
+    expect(s1.seenFindStrings.size).toBe(6);
+    expect(s1.seenNameKeys.size).toBe(6);
+    expect(s1.summary.chapterProgress).toEqual({
+      chapterId: 'open-octaves',
+      totalPositions: 12,
+      unlockTarget: 10,
+      beforeFamiliarCount: 0,
+      beforeLearningCount: 0,
+      familiarCount: 6,
+      learningCount: 6,
+      fluentCount: 0,
+      masteredCount: 0,
+      nextChapterId: 'fret-landmarks',
+      nextChapterUnlocked: false,
+    });
+
+    const s2 = runCleanCh1(s1.progress, 60_000);
+    expect(s2.summary.chapterProgress?.beforeFamiliarCount).toBe(6);
+    expect(s2.summary.chapterProgress?.familiarCount).toBe(12);
+    expect(s2.summary.chapterProgress?.learningCount).toBe(0);
+    expect(s2.summary.chapterProgress?.nextChapterId).toBe('fret-landmarks');
+    expect(s2.summary.chapterProgress?.nextChapterUnlocked).toBe(true);
+    expect(s2.summary.unlockedChapterIds).toContain('fret-landmarks');
+  });
 });

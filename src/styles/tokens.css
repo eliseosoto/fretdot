@@ -27,8 +27,8 @@
     --color-danger-strong: oklch(83% 0.12 25);
 
     /* Mastery heatmap tiers (colorblind-safe luminance + hue progression) */
-    --color-tier-learning: oklch(64% 0.16 28);
-    --color-tier-learning-text: oklch(82% 0.12 28);
+    --color-tier-learning: oklch(68% 0.1 278);
+    --color-tier-learning-text: oklch(84% 0.08 278);
     --color-tier-learning-soft: oklch(
       from var(--color-tier-learning) l c h / 22%
     );

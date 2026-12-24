@@ -382,4 +382,55 @@ describe('LearnHub', () => {
       }),
     ).toBeInTheDocument();
   });
+
+  it('renders learning progress bar segment, 80% unlock tick, and started/remaining hint on active chapters', async () => {
+    const baseChapters = getTrackProgress(createEmptyProgressState(), 0);
+    const chaptersStarted = baseChapters.map((item, idx) =>
+      idx === 0 ? { ...item, learningCount: 10, familiarCount: 0 } : item,
+    );
+    const { rerender } = render(LearnHub, {
+      neckSummary: EMPTY_SUMMARY,
+      chapters: chaptersStarted,
+      weakSpotCount: 0,
+      selectedChapterId: null,
+      sessionFocus: 'both',
+      onChangeSessionFocus: vi.fn(),
+      onSelectChapterMap: vi.fn(),
+      onOpenLesson: vi.fn(),
+      onTestOutChapter: vi.fn(),
+      onPracticeChapter: vi.fn(),
+      onDrillWeakSpots: vi.fn(),
+    });
+
+    const firstCard = screen
+      .getByRole('region', { name: 'Fretboard path' })
+      .querySelectorAll('.chapter-card')[0]!;
+    expect(
+      Number.parseFloat(
+        (firstCard.querySelector('.meter-learning') as HTMLElement).style.width,
+      ),
+    ).toBeCloseTo((10 / 12) * 100, 3);
+    expect(firstCard.querySelector('.meter-tick')).not.toBeNull();
+    expect(
+      within(firstCard as HTMLElement).getByText(
+        '10 started · 10 more familiar unlock next',
+      ),
+    ).toBeInTheDocument();
+
+    const chaptersMixed = baseChapters.map((item, idx) =>
+      idx === 0 ? { ...item, learningCount: 6, familiarCount: 6 } : item,
+    );
+    await rerender({ chapters: chaptersMixed });
+    expect(
+      (firstCard.querySelector('.meter-learning') as HTMLElement).style.width,
+    ).toBe('100%');
+    expect(
+      (firstCard.querySelector('.meter-familiar') as HTMLElement).style.width,
+    ).toBe('50%');
+    expect(
+      within(firstCard as HTMLElement).getByText(
+        '6 learning · 4 more familiar unlock next',
+      ),
+    ).toBeInTheDocument();
+  });
 });

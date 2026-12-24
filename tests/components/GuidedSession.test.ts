@@ -806,4 +806,88 @@ describe('SessionSummaryCard', () => {
       expect(screen.queryByText(/faster|slower/)).not.toBeInTheDocument();
     }
   });
+
+  it('renders chapter progress box with before/after familiar delta, learning bar, and unlock goal caption', async () => {
+    const { rerender } = render(SessionSummaryCard, {
+      summary: {
+        kind: 'chapter',
+        chapterId: 'open-octaves',
+        totalPrompts: 12,
+        firstTryCorrect: 12,
+        accuracy: 1,
+        medianResponseMs: 1_500,
+        leveledUp: [],
+        weakestPositions: [],
+        testOutPassed: null,
+        unlockedChapterIds: [],
+        chapterProgress: {
+          chapterId: 'open-octaves',
+          totalPositions: 12,
+          unlockTarget: 10,
+          beforeFamiliarCount: 0,
+          beforeLearningCount: 0,
+          familiarCount: 6,
+          learningCount: 6,
+          fluentCount: 0,
+          masteredCount: 0,
+          nextChapterId: 'fret-landmarks',
+          nextChapterUnlocked: false,
+        },
+      },
+      chapterTitle: 'Open Strings & 12th Fret',
+      primaryAction: {
+        kind: 'practice-chapter',
+        chapter: DEFAULT_CURRICULUM_TRACK.chapters[0]!,
+      },
+      notation: 'english',
+      selectedPosition: null,
+      onSelectPosition: vi.fn(),
+      onPrimaryAction: vi.fn(),
+      onBackToLearn: vi.fn(),
+    });
+
+    expect(screen.getByText('Chapter progress')).toBeInTheDocument();
+    expect(screen.getByText('0 → 6/12 familiar')).toBeInTheDocument();
+    expect(
+      screen.getByText('4 more familiar frets unlock Frets 5 & 7 Landmarks'),
+    ).toBeInTheDocument();
+    const box = document.querySelector('.chapter-progress-box')!;
+    expect(
+      (box.querySelector('.meter-learning') as HTMLElement).style.width,
+    ).toBe('100%');
+    expect(
+      (box.querySelector('.meter-familiar') as HTMLElement).style.width,
+    ).toBe('50%');
+    expect(box.querySelector('.meter-tick')).not.toBeNull();
+
+    await rerender({
+      summary: {
+        kind: 'chapter',
+        chapterId: 'open-octaves',
+        totalPrompts: 12,
+        firstTryCorrect: 12,
+        accuracy: 1,
+        medianResponseMs: 1_400,
+        leveledUp: [],
+        weakestPositions: [],
+        testOutPassed: null,
+        unlockedChapterIds: ['fret-landmarks'],
+        chapterProgress: {
+          chapterId: 'open-octaves',
+          totalPositions: 12,
+          unlockTarget: 10,
+          beforeFamiliarCount: 6,
+          beforeLearningCount: 6,
+          familiarCount: 12,
+          learningCount: 0,
+          fluentCount: 0,
+          masteredCount: 0,
+          nextChapterId: 'fret-landmarks',
+          nextChapterUnlocked: true,
+        },
+      },
+    });
+    expect(screen.getByText('6 → 12/12 familiar')).toBeInTheDocument();
+    expect(screen.getByText('Chapter unlock goal reached')).toBeInTheDocument();
+  });
 });

@@ -22,6 +22,7 @@ import {
 import {
   DEFAULT_CURRICULUM_TRACK,
   getChapterProgress,
+  getChapterUnlockTarget,
   getTrackProgress,
   getUnlockedReviewPositions,
   syncStickyUnlocks,
@@ -64,6 +65,7 @@ import {
   type ProgressItemKey,
   type ProgressState,
   type SessionAttemptRecord,
+  type SessionChapterProgress,
   type SessionFocus,
   type SessionKind,
   type SessionLevelUp,
@@ -189,14 +191,23 @@ function cardSelectionWeight(
       getCardMasteryTier(getCardFromState(progress, oppositeMode, position))
     ];
   if (!card || card.reps === 0) {
-    return oppositeRank >= MASTERY_TIER_RANK.familiar ? 5.2 : 3.5;
+    if (oppositeRank >= MASTERY_TIER_RANK.familiar) {
+      return 5.6;
+    }
+    if (oppositeRank >= MASTERY_TIER_RANK.learning) {
+      return 5.0;
+    }
+    return 4.2;
   }
   if (card.recentOutcomes.at(-1) === false) {
     return 6.0;
   }
   const tier = getCardMasteryTier(card);
   if (tier === 'learning') {
-    return oppositeRank >= MASTERY_TIER_RANK.fluent ? 5.4 : 5.0;
+    if (card.lapses > 0) {
+      return 5.2;
+    }
+    return oppositeRank >= MASTERY_TIER_RANK.fluent ? 4.4 : 3.8;
   }
   if (isCardDue(card, nowMs)) {
     return 4.5;
@@ -1802,7 +1813,12 @@ export function advanceSessionPrompt(
       ? session.attempts
           .filter((attempt) => attempt.mode === nextMode)
           .map((attempt) => attempt.promptKey)
-      : [];
+      : session.attempts
+          .filter(
+            (attempt) =>
+              attempt.mode === nextMode && attempt.correct && !attempt.revealed,
+          )
+          .map((attempt) => attempt.promptKey);
 
   const selected = selectAdaptivePrompt({
     mode: nextMode,
@@ -2070,6 +2086,39 @@ export function summarizeSession(
     }
   }
 
+  const beforeChapter =
+    session.chapterId !== null
+      ? (beforeTrack.find((item) => item.chapter.id === session.chapterId) ??
+        null)
+      : null;
+  const afterChapter =
+    session.chapterId !== null
+      ? (afterTrack.find((item) => item.chapter.id === session.chapterId) ??
+        null)
+      : null;
+  const nextEntry =
+    session.chapterId !== null
+      ? (afterTrack.find((item) =>
+          item.chapter.prerequisites.includes(session.chapterId!),
+        ) ?? null)
+      : null;
+  const chapterProgress: SessionChapterProgress | undefined =
+    beforeChapter && afterChapter
+      ? {
+          chapterId: afterChapter.chapter.id,
+          totalPositions: afterChapter.totalPositions,
+          unlockTarget: getChapterUnlockTarget(afterChapter.totalPositions),
+          beforeFamiliarCount: beforeChapter.familiarCount,
+          beforeLearningCount: beforeChapter.learningCount,
+          familiarCount: afterChapter.familiarCount,
+          learningCount: afterChapter.learningCount,
+          fluentCount: afterChapter.fluentCount,
+          masteredCount: afterChapter.masteredCount,
+          nextChapterId: nextEntry?.chapter.id ?? null,
+          nextChapterUnlocked: nextEntry?.unlocked ?? false,
+        }
+      : undefined;
+
   return {
     kind: session.kind,
     chapterId: session.chapterId,
@@ -2084,6 +2133,7 @@ export function summarizeSession(
     unlockedChapterIds,
     ...(unlockedMilestoneIds.length > 0 ? { unlockedMilestoneIds } : {}),
     ...(cleanSweepRounds > 0 ? { cleanSweepRounds } : {}),
+    ...(chapterProgress ? { chapterProgress } : {}),
   };
 }
 
