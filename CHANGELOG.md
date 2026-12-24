@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.7.1...fretdot-v0.8.0) (2026-12-24)
+
+
+### Features
+
+* **learn:** make chapter progress visible, fix tier demotion, and prioritize unseen frets ([#40](https://github.com/eliseosoto/fretdot/issues/40)) ([cea5e31](https://github.com/eliseosoto/fretdot/commit/cea5e311e6e8ae25c745baedf00e783d52428ea6))
+
 ## [0.7.1](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.7.0...fretdot-v0.7.1) (2026-12-24)
 
 
