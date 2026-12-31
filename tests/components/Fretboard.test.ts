@@ -383,4 +383,62 @@ describe('Fretboard', () => {
     expect(secondSpan).toHaveAttribute('data-pulse', 'true');
     expect(secondSpan).not.toBe(firstSpan);
   });
+
+  it('renders active-string band only when activeStrings targets a single string', async () => {
+    const { container, rerender } = render(Fretboard, { activeStrings: null });
+    expect(container.querySelector('.active-string-band')).toBeNull();
+
+    await rerender({ activeStrings: [] });
+    expect(container.querySelector('.active-string-band')).toBeNull();
+
+    await rerender({ activeStrings: [6, 5] });
+    expect(container.querySelector('.active-string-band')).toBeNull();
+
+    await rerender({ activeStrings: [4] });
+    const band = container.querySelector('.active-string-band');
+    expect(band).not.toBeNull();
+    expect(band).toHaveAttribute('data-string', '4');
+    expect(band).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('renders an aria-hidden SVG cross for wrong markers and label text for revealed markers', () => {
+    render(Fretboard, {
+      markers: [
+        {
+          position: { stringNumber: 6, fret: 4 },
+          label: 'G#',
+          tone: 'wrong',
+          ariaLabel: 'G#, Wrong',
+          pressed: false,
+        },
+        {
+          position: { stringNumber: 6, fret: 3 },
+          label: 'G',
+          tone: 'revealed',
+          ariaLabel: 'G, Target',
+          pressed: false,
+        },
+      ],
+    });
+
+    const wrongBtn = screen.getByRole('button', {
+      name: 'String 6, fret 4, G#, Wrong',
+    });
+    expect(wrongBtn).toHaveAttribute('aria-pressed', 'false');
+    const wrongMarker = wrongBtn.querySelector('.marker');
+    expect(wrongMarker).toHaveAttribute('data-tone', 'wrong');
+    expect(wrongMarker?.textContent?.trim()).toBe('');
+    const cross = wrongMarker?.querySelector('svg.marker-cross');
+    expect(cross).not.toBeNull();
+    expect(cross).toHaveAttribute('aria-hidden', 'true');
+
+    const targetBtn = screen.getByRole('button', {
+      name: 'String 6, fret 3, G, Target',
+    });
+    expect(targetBtn).toHaveAttribute('aria-pressed', 'false');
+    const targetMarker = targetBtn.querySelector('.marker');
+    expect(targetMarker).toHaveAttribute('data-tone', 'revealed');
+    expect(targetMarker).toHaveTextContent('G');
+    expect(targetMarker?.querySelector('svg.marker-cross')).toBeNull();
+  });
 });

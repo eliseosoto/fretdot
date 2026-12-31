@@ -195,6 +195,10 @@ export interface MessageCatalog {
       secondsLabel: string | null,
       isDue: boolean,
     ) => string;
+    readonly markerRoles: {
+      readonly wrong: string;
+      readonly target: string;
+    };
   };
   readonly learn: {
     readonly subnavLabel: string;

@@ -182,6 +182,10 @@ export const enUS = {
         : `${base}, ${speedLabel}`;
       return isDue ? `${withSpeed}, due for review` : withSpeed;
     },
+    markerRoles: {
+      wrong: 'Wrong',
+      target: 'Target',
+    },
   },
   learn: {
     subnavLabel: 'Learn view',

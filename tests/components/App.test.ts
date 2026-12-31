@@ -1026,9 +1026,14 @@ describe('App', () => {
         name: 'String 6, fret 5, A, Anchor',
       });
       expect(anchorBtn).toHaveAttribute('aria-pressed', 'false');
-      expect(
-        screen.getByRole('button', { name: 'String 6, fret 3, G' }),
-      ).toBeInTheDocument();
+      const targetBtn = screen.getByRole('button', {
+        name: 'String 6, fret 3, G, Target',
+      });
+      expect(targetBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(targetBtn.querySelector('.marker')).toHaveAttribute(
+        'data-tone',
+        'revealed',
+      );
 
       // Next button links to feedback via aria-describedby while feedback stops live announcements.
       const nextBtn = screen.getByRole('button', { name: 'Next' });
@@ -1041,7 +1046,7 @@ describe('App', () => {
 
       // Tapping frets after reveal does not alter score or progress.
       await fireEvent.click(
-        screen.getByRole('button', { name: 'String 6, fret 3, G' }),
+        screen.getByRole('button', { name: 'String 6, fret 3, G, Target' }),
       );
       expect(promptRegion).toHaveTextContent('0/1');
 
@@ -1092,11 +1097,25 @@ describe('App', () => {
       expect(
         screen.queryByRole('button', { name: 'String 6, fret 5, A, Anchor' }),
       ).not.toBeInTheDocument();
+      const wrongBtn = screen.getByRole('button', {
+        name: 'String 6, fret 5, A, Wrong',
+      });
+      expect(wrongBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(wrongBtn.querySelector('.marker')).toHaveAttribute(
+        'data-tone',
+        'wrong',
+      );
       expect(
-        screen
-          .getByRole('button', { name: 'String 6, fret 5' })
-          .querySelector('.marker'),
-      ).toHaveAttribute('data-tone', 'wrong');
+        wrongBtn.querySelector('.marker svg.marker-cross'),
+      ).toBeInTheDocument();
+      const revealedBtn = screen.getByRole('button', {
+        name: 'String 6, fret 3, G, Target',
+      });
+      expect(revealedBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(revealedBtn.querySelector('.marker')).toHaveAttribute(
+        'data-tone',
+        'revealed',
+      );
 
       // Name mode reveal highlights the target pitch class in NotePicker.
       await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
@@ -1680,11 +1699,16 @@ describe('App', () => {
       await fireEvent.click(
         screen.getByRole('button', { name: 'String 6, fret 5' }),
       );
+      const wrongFret5 = screen.getByRole('button', {
+        name: 'String 6, fret 5, A, Wrong',
+      });
+      expect(wrongFret5.querySelector('.marker')).toHaveAttribute(
+        'data-tone',
+        'wrong',
+      );
       expect(
-        screen
-          .getByRole('button', { name: 'String 6, fret 5' })
-          .querySelector('.marker'),
-      ).toHaveAttribute('data-tone', 'wrong');
+        wrongFret5.querySelector('.marker svg.marker-cross'),
+      ).toBeInTheDocument();
 
       const showAnchorBtn = screen.getByRole('button', { name: 'Show anchor' });
       await fireEvent.click(showAnchorBtn);
@@ -1716,13 +1740,18 @@ describe('App', () => {
         'true',
       );
 
-      // Tapping the anchor fret AFTER Show anchor keeps the red wrong marker visible.
+      // Tapping the anchor fret AFTER Show anchor keeps the wrong cross marker visible.
       await fireEvent.click(anchorBtn);
+      const wrongFret5After = screen.getByRole('button', {
+        name: 'String 6, fret 5, A, Wrong',
+      });
+      expect(wrongFret5After.querySelector('.marker')).toHaveAttribute(
+        'data-tone',
+        'wrong',
+      );
       expect(
-        screen
-          .getByRole('button', { name: 'String 6, fret 5' })
-          .querySelector('.marker'),
-      ).toHaveAttribute('data-tone', 'wrong');
+        wrongFret5After.querySelector('.marker svg.marker-cross'),
+      ).toBeInTheDocument();
 
       // Showing anchor does not log an extra lapse or rep.
       const stored = JSON.parse(
@@ -2924,6 +2953,163 @@ describe('App', () => {
       ).toBeInTheDocument();
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it('keeps wrong × marker side-by-side on correct retry and reveal in Free Play Find mode with active-string band', async () => {
+    vi.useFakeTimers();
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      const { container } = render(App);
+
+      // Explore mode has no active-string band.
+      expect(container.querySelector('.active-string-band')).toBeNull();
+
+      // Switch to Find (6:3 G): band appears on string 6.
+      await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      const band = container.querySelector('.active-string-band');
+      expect(band).toHaveAttribute('data-string', '6');
+
+      // Wrong tap on 6:4 (G#): calm × without spoiling target.
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 4' }),
+      );
+      const wrongBtn = screen.getByRole('button', {
+        name: 'String 6, fret 4, G#, Wrong',
+      });
+      expect(wrongBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(wrongBtn.querySelector('.marker')).toHaveAttribute(
+        'data-tone',
+        'wrong',
+      );
+      expect(
+        wrongBtn.querySelector('.marker svg.marker-cross'),
+      ).toBeInTheDocument();
+      expect(
+        container.querySelector('.marker[data-tone="revealed"]'),
+      ).toBeNull();
+
+      // Correct retry on 6:3 (G): keeps × side-by-side with green correct marker.
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 3' }),
+      );
+      expect(
+        screen
+          .getByRole('button', { name: 'String 6, fret 4, G#, Wrong' })
+          .querySelector('.marker svg.marker-cross'),
+      ).toBeInTheDocument();
+      expect(
+        screen
+          .getByRole('button', { name: 'String 6, fret 3' })
+          .querySelector('.marker'),
+      ).toHaveAttribute('data-tone', 'correct');
+
+      // Advancing clears both markers cleanly.
+      await vi.advanceTimersByTimeAsync(900);
+      expect(container.querySelector('.marker[data-tone="wrong"]')).toBeNull();
+      expect(
+        container.querySelector('.marker[data-tone="correct"]'),
+      ).toBeNull();
+
+      // Name mode removes the single-string band.
+      await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+      expect(container.querySelector('.active-string-band')).toBeNull();
+    } finally {
+      randSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps wrong × marker side-by-side on reveal and retry in Guided Session Find mode with localized es-MX labels', async () => {
+    vi.useFakeTimers();
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    try {
+      const { container } = render(App);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Learn' }));
+      await fireEvent.click(
+        chapterCards()[0]!.querySelector('.practice-btn') as HTMLButtonElement,
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Start session' }),
+      );
+
+      // First guided prompt is Find on string 6 fret 0 (E).
+      expect(container.querySelector('.active-string-band')).toHaveAttribute(
+        'data-string',
+        '6',
+      );
+
+      // Wrong tap on 6:1 (F) then Reveal: × and outlined target ring stay side-by-side.
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'String 6, fret 1' }),
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Reveal answer' }),
+      );
+      expect(
+        screen
+          .getByRole('button', { name: 'String 6, fret 1, F, Wrong' })
+          .querySelector('.marker svg.marker-cross'),
+      ).toBeInTheDocument();
+      const targetBtn = screen.getByRole('button', {
+        name: 'String 6, open, E, Target',
+      });
+      expect(targetBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(targetBtn.querySelector('.marker')).toHaveAttribute(
+        'data-tone',
+        'revealed',
+      );
+
+      // Switch to es-MX live and verify localized accessible labels.
+      await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Español (MX)' }),
+      );
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Cerrar ajustes' }),
+      );
+      expect(
+        screen.getByRole('button', {
+          name: 'Cuerda 6, traste 1, F, Incorrecto',
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Cuerda 6, al aire, E, Objetivo' }),
+      ).toBeInTheDocument();
+
+      // Switch back to EN and test miss -> correct retry on next prompt.
+      await fireEvent.click(screen.getByRole('button', { name: 'Ajustes' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'English' }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Close settings' }),
+      );
+      await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+      const promptText =
+        screen.getByRole('region', { name: 'Practice prompt' }).textContent ??
+        '';
+      const match = /Find ([A-G]) on the (\d)/.exec(promptText);
+      expect(match).not.toBeNull();
+      const s = Number(match![2]) as GuitarStringNumber;
+      const targetName = findFretButtonName(match![1]!, s);
+      const wrongFret =
+        NATURAL_LABELS[getNoteAt(s, 1).pitchClass] === match![1] ? 2 : 1;
+      await fireEvent.click(
+        screen.getByRole('button', { name: `String ${s}, fret ${wrongFret}` }),
+      );
+      await fireEvent.click(screen.getByRole('button', { name: targetName }));
+      expect(
+        container.querySelector(
+          `button[data-pos="${s}:${wrongFret}"] .marker[data-tone="wrong"] svg.marker-cross`,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        container.querySelector('.marker[data-tone="correct"]'),
+      ).toBeInTheDocument();
+    } finally {
+      randSpy.mockRestore();
+      vi.useRealTimers();
     }
   });
 });

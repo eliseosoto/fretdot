@@ -154,6 +154,14 @@ function assertNonEmptyCatalog(catalog: MessageCatalog, label: string): void {
   expect(
     catalog.fretboard.heatmapCellLabel(6, 3, 'Mastered', true).trim().length,
   ).toBeGreaterThan(0);
+  expect(
+    catalog.fretboard.markerRoles.wrong.trim().length,
+    `${label}.fretboard.markerRoles.wrong`,
+  ).toBeGreaterThan(0);
+  expect(
+    catalog.fretboard.markerRoles.target.trim().length,
+    `${label}.fretboard.markerRoles.target`,
+  ).toBeGreaterThan(0);
   expect(catalog.learn.practicedRatio(5, 78).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.percent(0.8).trim().length).toBeGreaterThan(0);
   expect(catalog.learn.seconds(1200).trim().length).toBeGreaterThan(0);
@@ -556,6 +564,14 @@ describe('i18n catalogs', () => {
     expect(
       esMX.fretboard.speedCellLabel(6, 3, 'Sin tiempo aún', null, true),
     ).toBe('Cuerda 6, traste 3, Sin tiempo aún, por repasar');
+    expect(enUS.fretboard.markerRoles).toEqual({
+      wrong: 'Wrong',
+      target: 'Target',
+    });
+    expect(esMX.fretboard.markerRoles).toEqual({
+      wrong: 'Incorrecto',
+      target: 'Objetivo',
+    });
   });
 
   it('falls back to engine metadata for custom unregistered audio engines', () => {
