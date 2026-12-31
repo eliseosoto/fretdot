@@ -1314,8 +1314,10 @@
     }
 
     .active-string-band {
+      width: calc(100% / 6 - 2px);
+      transform: translateX(-1px);
       background: transparent;
-      border-inline: 1.5px dashed Highlight;
+      border-inline: 1px dashed Highlight;
     }
 
     .marker[data-tone='revealed'] {

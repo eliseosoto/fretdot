@@ -59,18 +59,21 @@ test('runs Find the fret and Name the note drills without scrolling', async ({
   await expect(page.locator('.marker[data-tone="revealed"]')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'String 6, fret 3' }).click();
-  await expect(
-    page.getByRole('region', { name: 'Practice prompt' }),
-  ).toContainText('Correct!');
-  // Side-by-side × and green solved marker stay visible during the auto-advance window.
-  await expect(
-    page.locator(
+  // Assert atomically so CI load cannot stall between checks past the 850ms auto-advance.
+  await page.waitForFunction(() => {
+    const prompt = document.querySelector('[aria-label="Practice prompt"]');
+    const wrongCross = document.querySelector(
       'button[data-pos="6:4"] .marker[data-tone="wrong"] .marker-cross',
-    ),
-  ).toBeVisible();
-  await expect(
-    page.locator('button[data-pos="6:3"] .marker[data-tone="correct"]'),
-  ).toBeVisible();
+    );
+    const correct = document.querySelector(
+      'button[data-pos="6:3"] .marker[data-tone="correct"]',
+    );
+    return (
+      Boolean(prompt?.textContent?.includes('Correct!')) &&
+      wrongCross !== null &&
+      correct !== null
+    );
+  });
 
   // Name the note: 6th string, fret 3 (G)
   await page.getByRole('button', { name: 'Name' }).click();
@@ -282,6 +285,9 @@ test('keeps active-string band and side-by-side wrong/revealed markers overlap-f
       const revealed = document
         .querySelector('button[data-pos="6:4"] .marker[data-tone="revealed"]')!
         .getBoundingClientRect();
+      const preview = document
+        .querySelector('button[data-pos="6:5"] .marker[data-tone="preview"]')!
+        .getBoundingClientRect();
 
       const overlaps = (a: DOMRect, b: DOMRect) =>
         a.left < b.right &&
@@ -298,9 +304,12 @@ test('keeps active-string band and side-by-side wrong/revealed markers overlap-f
         bandClearsString5: band.right <= string5.left,
         wrongClearsRail: fretNums.every((num) => !overlaps(wrong, num)),
         revealedClearsRail: fretNums.every((num) => !overlaps(revealed, num)),
+        previewClearsRail: fretNums.every((num) => !overlaps(preview, num)),
         wrongClearsString5: wrong.right <= string5.left,
         revealedClearsString5: revealed.right <= string5.left,
+        previewClearsString5: preview.right <= string5.left,
         markersSeparate: !overlaps(wrong, revealed),
+        anchorSeparate: !overlaps(revealed, preview),
       };
     });
 
@@ -311,9 +320,12 @@ test('keeps active-string band and side-by-side wrong/revealed markers overlap-f
       bandClearsString5: true,
       wrongClearsRail: true,
       revealedClearsRail: true,
+      previewClearsRail: true,
       wrongClearsString5: true,
       revealedClearsString5: true,
+      previewClearsString5: true,
       markersSeparate: true,
+      anchorSeparate: true,
     });
   };
 

@@ -366,18 +366,42 @@ test('preserves focus-visible rings and semantic styling in forced-colors mode',
     page.locator('.marker[data-tone="wrong"] .marker-cross'),
   ).toBeVisible();
   await expect(page.locator('.marker[data-tone="revealed"]')).toBeVisible();
-  const markerBorders = await page.evaluate(() => ({
-    wrong: getComputedStyle(
+  const markerStyles = await page.evaluate(() => {
+    const wrongCs = getComputedStyle(
       document.querySelector('.marker[data-tone="wrong"]')!,
-    ).borderTopStyle,
-    revealed: getComputedStyle(
+    );
+    const revealedCs = getComputedStyle(
       document.querySelector('.marker[data-tone="revealed"]')!,
-    ).borderTopStyle,
-  }));
-  expect(markerBorders).toEqual({
-    wrong: 'dashed',
-    revealed: 'double',
+    );
+    const previewEl = document.querySelector('.marker[data-tone="preview"]');
+    return {
+      wrongBg: wrongCs.backgroundColor,
+      wrongColor: wrongCs.color,
+      wrongBorderStyle: wrongCs.borderTopStyle,
+      wrongBorderWidth: wrongCs.borderTopWidth,
+      wrongBorderColor: wrongCs.borderTopColor,
+      revealedBg: revealedCs.backgroundColor,
+      revealedColor: revealedCs.color,
+      revealedBorderStyle: revealedCs.borderTopStyle,
+      revealedBorderWidth: revealedCs.borderTopWidth,
+      revealedBorderColor: revealedCs.borderTopColor,
+      previewBorderStyle: previewEl
+        ? getComputedStyle(previewEl).borderTopStyle
+        : null,
+    };
   });
+  expect(markerStyles.wrongBorderStyle).toBe('dashed');
+  expect(markerStyles.wrongBorderWidth).toBe('2px');
+  expect(markerStyles.wrongColor).not.toBe(markerStyles.wrongBg);
+  expect(markerStyles.revealedBorderStyle).toBe('double');
+  expect(markerStyles.revealedBorderWidth).toBe('3px');
+  expect(markerStyles.revealedColor).not.toBe(markerStyles.revealedBg);
+  expect(markerStyles.revealedBorderColor).not.toBe(
+    markerStyles.wrongBorderColor,
+  );
+  if (markerStyles.previewBorderStyle !== null) {
+    expect(markerStyles.previewBorderStyle).toBe('dashed');
+  }
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);

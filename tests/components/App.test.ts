@@ -3107,6 +3107,12 @@ describe('App', () => {
       expect(
         container.querySelector('.marker[data-tone="correct"]'),
       ).toBeInTheDocument();
+
+      await vi.advanceTimersByTimeAsync(900);
+      expect(container.querySelector('.marker[data-tone="wrong"]')).toBeNull();
+      expect(
+        container.querySelector('.marker[data-tone="correct"]'),
+      ).toBeNull();
     } finally {
       randSpy.mockRestore();
       vi.useRealTimers();
