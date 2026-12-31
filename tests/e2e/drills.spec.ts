@@ -25,10 +25,14 @@ test('runs Find the fret and Name the note drills without scrolling', async ({
   await page.evaluate(() => document.fonts.ready);
 
   // Find the fret: index floor(0.05 * 78) = 3 -> 6th string, fret 3 (G)
+  await expect(page.locator('.active-string-band')).toHaveCount(0);
   await page.getByRole('button', { name: 'Find' }).click();
   await expect(
     page.getByRole('region', { name: 'Practice prompt' }),
   ).toContainText('Find G on the 6th string');
+  await expect(
+    page.locator('.active-string-band[data-string="6"]'),
+  ).toBeVisible();
 
   const noOverflowFind = await page.evaluate(
     () => document.documentElement.scrollHeight <= window.innerHeight,
@@ -47,14 +51,33 @@ test('runs Find the fret and Name the note drills without scrolling', async ({
   await expect(
     page.getByRole('region', { name: 'Practice prompt' }),
   ).toContainText('try again');
+  await expect(
+    page.locator(
+      'button[data-pos="6:4"] .marker[data-tone="wrong"] .marker-cross',
+    ),
+  ).toBeVisible();
+  await expect(page.locator('.marker[data-tone="revealed"]')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'String 6, fret 3' }).click();
-  await expect(
-    page.getByRole('region', { name: 'Practice prompt' }),
-  ).toContainText('Correct!');
+  // Assert atomically so CI load cannot stall between checks past the 850ms auto-advance.
+  await page.waitForFunction(() => {
+    const prompt = document.querySelector('[aria-label="Practice prompt"]');
+    const wrongCross = document.querySelector(
+      'button[data-pos="6:4"] .marker[data-tone="wrong"] .marker-cross',
+    );
+    const correct = document.querySelector(
+      'button[data-pos="6:3"] .marker[data-tone="correct"]',
+    );
+    return (
+      Boolean(prompt?.textContent?.includes('Correct!')) &&
+      wrongCross !== null &&
+      correct !== null
+    );
+  });
 
   // Name the note: 6th string, fret 3 (G)
   await page.getByRole('button', { name: 'Name' }).click();
+  await expect(page.locator('.active-string-band')).toHaveCount(0);
   await expect(
     page.getByRole('region', { name: 'Practice prompt' }),
   ).toContainText('Name note: 6th string · Fret 3');
@@ -120,6 +143,7 @@ test('reveals answers with anchor hints and zero clipping in Find and Name modes
   };
 
   await page.getByRole('button', { name: 'Find' }).click();
+  await page.getByRole('button', { name: 'String 6, fret 4' }).click();
   await page.getByRole('button', { name: 'Reveal answer' }).click();
 
   const prompt = page.getByRole('region', { name: 'Practice prompt' });
@@ -128,6 +152,14 @@ test('reveals answers with anchor hints and zero clipping in Find and Name modes
   const nextBtn = page.getByRole('button', { name: 'Next' });
   await expect(nextBtn).toBeFocused();
   await expect(nextBtn).toHaveAttribute('aria-describedby', /.+/);
+  await expect(
+    page.locator(
+      'button[data-pos="6:4"] .marker[data-tone="wrong"] .marker-cross',
+    ),
+  ).toBeVisible();
+  await expect(
+    page.locator('button[data-pos="6:3"] .marker[data-tone="revealed"]'),
+  ).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'String 6, fret 5, A, Anchor' }),
   ).toHaveAttribute('aria-pressed', 'false');
@@ -214,4 +246,95 @@ test('shows post-answer speed cue, structural error hints, and Show anchor nudge
   await expect(prompt).toContainText('Correct! E');
   await expect(prompt.locator('.latency-cue')).toBeVisible();
   await assertNoClip();
+});
+
+test('keeps active-string band and side-by-side wrong/revealed markers overlap-free at 320px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 667 });
+  // floor(0.058 * 78) = 4 -> 6th string, fret 4 (G# / Sol#; 0.058 < 0.5 chooses sharp)
+  await page.addInitScript(() => {
+    Math.random = () => 0.058;
+  });
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.evaluate(() => document.fonts.ready);
+
+  await page.getByRole('button', { name: 'Find' }).click();
+  await page.getByRole('button', { name: 'String 6, fret 3' }).click();
+  await page.getByRole('button', { name: 'Reveal answer' }).click();
+  await expect(
+    page.locator('button[data-pos="6:4"] .marker[data-tone="revealed"]'),
+  ).toHaveText('G#');
+
+  const checkGeometry = async () => {
+    const metrics = await page.evaluate(() => {
+      const neck = document.querySelector('.neck')!.getBoundingClientRect();
+      const band = document
+        .querySelector('.active-string-band[data-string="6"]')!
+        .getBoundingClientRect();
+      const string5 = document
+        .querySelectorAll('.string-line')[1]!
+        .getBoundingClientRect();
+      const fretNums = Array.from(
+        document.querySelectorAll('.rail .fret-num'),
+      ).map((el) => el.getBoundingClientRect());
+      const wrong = document
+        .querySelector('button[data-pos="6:3"] .marker[data-tone="wrong"]')!
+        .getBoundingClientRect();
+      const revealed = document
+        .querySelector('button[data-pos="6:4"] .marker[data-tone="revealed"]')!
+        .getBoundingClientRect();
+      const preview = document
+        .querySelector('button[data-pos="6:5"] .marker[data-tone="preview"]')!
+        .getBoundingClientRect();
+
+      const overlaps = (a: DOMRect, b: DOMRect) =>
+        a.left < b.right &&
+        a.right > b.left &&
+        a.top < b.bottom &&
+        a.bottom > b.top;
+
+      return {
+        overflowX:
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+        bandInsideNeck: band.left >= neck.left && band.right <= neck.right,
+        bandClearsRail: fretNums.every((num) => !overlaps(band, num)),
+        bandClearsString5: band.right <= string5.left,
+        wrongClearsRail: fretNums.every((num) => !overlaps(wrong, num)),
+        revealedClearsRail: fretNums.every((num) => !overlaps(revealed, num)),
+        previewClearsRail: fretNums.every((num) => !overlaps(preview, num)),
+        wrongClearsString5: wrong.right <= string5.left,
+        revealedClearsString5: revealed.right <= string5.left,
+        previewClearsString5: preview.right <= string5.left,
+        markersSeparate: !overlaps(wrong, revealed),
+        anchorSeparate: !overlaps(revealed, preview),
+      };
+    });
+
+    expect(metrics).toEqual({
+      overflowX: false,
+      bandInsideNeck: true,
+      bandClearsRail: true,
+      bandClearsString5: true,
+      wrongClearsRail: true,
+      revealedClearsRail: true,
+      previewClearsRail: true,
+      wrongClearsString5: true,
+      revealedClearsString5: true,
+      previewClearsString5: true,
+      markersSeparate: true,
+      anchorSeparate: true,
+    });
+  };
+
+  await checkGeometry();
+
+  // Verify widest 4-char Solfège accidental ('Sol#') keeps full clearance at 320px.
+  await page.getByRole('button', { name: 'Solfège' }).click();
+  await expect(
+    page.locator('button[data-pos="6:4"] .marker[data-tone="revealed"]'),
+  ).toHaveText('Sol#');
+  await checkGeometry();
 });

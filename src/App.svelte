@@ -383,6 +383,112 @@
     };
   }
 
+  function buildFindMarkers(params: {
+    prompt: DrillPrompt;
+    wrongPosition: FretPosition | null;
+    correctPosition: FretPosition | null;
+    revealed: boolean;
+    anchorPosition: FretPosition | null;
+    errorBridge: FretPosition | null;
+    hintAnchor: AnchorHint | null;
+    wrongCount: number;
+  }): FretMarker[] {
+    const {
+      prompt,
+      wrongPosition,
+      correctPosition,
+      revealed,
+      anchorPosition,
+      errorBridge,
+      hintAnchor,
+      wrongCount,
+    } = params;
+    const list: FretMarker[] = [];
+    const targetKey = positionKey(prompt.position);
+    const correctKey = correctPosition ? positionKey(correctPosition) : null;
+    const wrongKey = wrongPosition ? positionKey(wrongPosition) : null;
+
+    if (
+      wrongPosition &&
+      (!revealed || wrongKey !== targetKey) &&
+      (!correctPosition || wrongKey !== correctKey)
+    ) {
+      const wrongNote = getNoteAt(
+        wrongPosition.stringNumber,
+        wrongPosition.fret,
+      );
+      const wrongLabel = formatPitchClass(
+        wrongNote.pitchClass,
+        notation,
+        prompt.accidental,
+      );
+      list.push({
+        position: wrongPosition,
+        tone: 'wrong',
+        ariaLabel: `${wrongLabel}, ${i18n.messages.fretboard.markerRoles.wrong}`,
+        pressed: false,
+      });
+    }
+
+    if (revealed) {
+      if (anchorPosition) {
+        const anchorKey = positionKey(anchorPosition);
+        if (anchorKey !== targetKey && anchorKey !== wrongKey) {
+          const anchorNote = getNoteAt(
+            anchorPosition.stringNumber,
+            anchorPosition.fret,
+          );
+          const anchorLabel = formatPitchClass(
+            anchorNote.pitchClass,
+            notation,
+            'sharp',
+          );
+          list.push({
+            position: anchorPosition,
+            label: anchorLabel,
+            tone: 'preview',
+            ariaLabel: `${anchorLabel}, ${i18n.messages.learn.lessonRoles.anchor}`,
+            pressed: false,
+          });
+        }
+      }
+      const targetLabel = formatPitchClass(
+        prompt.note.pitchClass,
+        notation,
+        prompt.accidental,
+      );
+      list.push({
+        position: prompt.position,
+        label: targetLabel,
+        tone: 'revealed',
+        ariaLabel: `${targetLabel}, ${i18n.messages.fretboard.markerRoles.target}`,
+        pressed: false,
+      });
+    } else if (correctPosition) {
+      list.push({
+        position: correctPosition,
+        label: formatPitchClass(
+          prompt.note.pitchClass,
+          notation,
+          prompt.accidental,
+        ),
+        tone: 'correct',
+      });
+    } else {
+      const bridgeKey = errorBridge ? positionKey(errorBridge) : null;
+      if (errorBridge && bridgeKey !== wrongKey) {
+        list.push(buildBridgeMarker(errorBridge, prompt, wrongCount));
+      }
+      if (hintAnchor) {
+        const hintKey = positionKey(hintAnchor.position);
+        if (hintKey !== wrongKey && hintKey !== bridgeKey) {
+          list.push(buildHintMarker(hintAnchor, prompt, wrongCount));
+        }
+      }
+    }
+    return list;
+  }
+
   const markers = $derived.by<FretMarker[]>(() => {
     if (mode === 'explore') {
       return selectedNote
@@ -405,96 +511,16 @@
     }
 
     if (mode === 'find-fret') {
-      const list: FretMarker[] = [];
-      const wrongKey = drillWrongPosition
-        ? positionKey(drillWrongPosition)
-        : null;
-      if (drillWrongPosition) {
-        const wrongNote = getNoteAt(
-          drillWrongPosition.stringNumber,
-          drillWrongPosition.fret,
-        );
-        list.push({
-          position: drillWrongPosition,
-          label: formatPitchClass(
-            wrongNote.pitchClass,
-            notation,
-            currentPrompt.accidental,
-          ),
-          tone: 'wrong',
-        });
-      }
-      if (promptRevealed) {
-        const targetKey = positionKey(currentPrompt.position);
-        if (drillAnchorPosition) {
-          const anchorKey = positionKey(drillAnchorPosition);
-          if (anchorKey !== targetKey && anchorKey !== wrongKey) {
-            const anchorNote = getNoteAt(
-              drillAnchorPosition.stringNumber,
-              drillAnchorPosition.fret,
-            );
-            const anchorLabel = formatPitchClass(
-              anchorNote.pitchClass,
-              notation,
-              'sharp',
-            );
-            list.push({
-              position: drillAnchorPosition,
-              label: anchorLabel,
-              tone: 'preview',
-              ariaLabel: `${anchorLabel}, ${i18n.messages.learn.lessonRoles.anchor}`,
-              pressed: false,
-            });
-          }
-        }
-        const targetLabel = formatPitchClass(
-          currentPrompt.note.pitchClass,
-          notation,
-          currentPrompt.accidental,
-        );
-        list.push({
-          position: currentPrompt.position,
-          label: targetLabel,
-          tone: 'accent',
-          ariaLabel: targetLabel,
-        });
-      } else if (drillCorrectPosition) {
-        list.push({
-          position: drillCorrectPosition,
-          label: formatPitchClass(
-            currentPrompt.note.pitchClass,
-            notation,
-            currentPrompt.accidental,
-          ),
-          tone: 'correct',
-        });
-      } else {
-        const bridgeKey = drillErrorBridge
-          ? positionKey(drillErrorBridge)
-          : null;
-        if (drillErrorBridge && bridgeKey !== wrongKey) {
-          list.push(
-            buildBridgeMarker(
-              drillErrorBridge,
-              currentPrompt,
-              wrongAttemptCount,
-            ),
-          );
-        }
-        if (drillHintAnchor) {
-          const hintKey = positionKey(drillHintAnchor.position);
-          if (hintKey !== wrongKey && hintKey !== bridgeKey) {
-            list.push(
-              buildHintMarker(
-                drillHintAnchor,
-                currentPrompt,
-                wrongAttemptCount,
-              ),
-            );
-          }
-        }
-      }
-      return list;
+      return buildFindMarkers({
+        prompt: currentPrompt,
+        wrongPosition: drillWrongPosition,
+        correctPosition: drillCorrectPosition,
+        revealed: promptRevealed,
+        anchorPosition: drillAnchorPosition,
+        errorBridge: drillErrorBridge,
+        hintAnchor: drillHintAnchor,
+        wrongCount: wrongAttemptCount,
+      });
     }
 
     // name-note mode
@@ -667,96 +693,16 @@
       return [];
     }
     if (guidedActivePrompt.mode === 'find-fret') {
-      const list: FretMarker[] = [];
-      const wrongKey = guidedDrillWrongPosition
-        ? positionKey(guidedDrillWrongPosition)
-        : null;
-      if (guidedDrillWrongPosition) {
-        const wrongNote = getNoteAt(
-          guidedDrillWrongPosition.stringNumber,
-          guidedDrillWrongPosition.fret,
-        );
-        list.push({
-          position: guidedDrillWrongPosition,
-          label: formatPitchClass(
-            wrongNote.pitchClass,
-            notation,
-            guidedActivePrompt.accidental,
-          ),
-          tone: 'wrong',
-        });
-      }
-      if (guidedPromptRevealed) {
-        const targetKey = positionKey(guidedActivePrompt.position);
-        if (guidedAnchorPosition) {
-          const anchorKey = positionKey(guidedAnchorPosition);
-          if (anchorKey !== targetKey && anchorKey !== wrongKey) {
-            const anchorNote = getNoteAt(
-              guidedAnchorPosition.stringNumber,
-              guidedAnchorPosition.fret,
-            );
-            const anchorLabel = formatPitchClass(
-              anchorNote.pitchClass,
-              notation,
-              'sharp',
-            );
-            list.push({
-              position: guidedAnchorPosition,
-              label: anchorLabel,
-              tone: 'preview',
-              ariaLabel: `${anchorLabel}, ${i18n.messages.learn.lessonRoles.anchor}`,
-              pressed: false,
-            });
-          }
-        }
-        const targetLabel = formatPitchClass(
-          guidedActivePrompt.note.pitchClass,
-          notation,
-          guidedActivePrompt.accidental,
-        );
-        list.push({
-          position: guidedActivePrompt.position,
-          label: targetLabel,
-          tone: 'accent',
-          ariaLabel: targetLabel,
-        });
-      } else if (guidedDrillCorrectPosition) {
-        list.push({
-          position: guidedDrillCorrectPosition,
-          label: formatPitchClass(
-            guidedActivePrompt.note.pitchClass,
-            notation,
-            guidedActivePrompt.accidental,
-          ),
-          tone: 'correct',
-        });
-      } else {
-        const bridgeKey = guidedErrorBridge
-          ? positionKey(guidedErrorBridge)
-          : null;
-        if (guidedErrorBridge && bridgeKey !== wrongKey) {
-          list.push(
-            buildBridgeMarker(
-              guidedErrorBridge,
-              guidedActivePrompt,
-              guidedWrongAttemptCount,
-            ),
-          );
-        }
-        if (guidedHintAnchor) {
-          const hintKey = positionKey(guidedHintAnchor.position);
-          if (hintKey !== wrongKey && hintKey !== bridgeKey) {
-            list.push(
-              buildHintMarker(
-                guidedHintAnchor,
-                guidedActivePrompt,
-                guidedWrongAttemptCount,
-              ),
-            );
-          }
-        }
-      }
-      return list;
+      return buildFindMarkers({
+        prompt: guidedActivePrompt,
+        wrongPosition: guidedDrillWrongPosition,
+        correctPosition: guidedDrillCorrectPosition,
+        revealed: guidedPromptRevealed,
+        anchorPosition: guidedAnchorPosition,
+        errorBridge: guidedErrorBridge,
+        hintAnchor: guidedHintAnchor,
+        wrongCount: guidedWrongAttemptCount,
+      });
     }
 
     if (guidedPromptSolved) {
@@ -1243,6 +1189,8 @@
       wrongAttemptCount = 0;
       promptRevealed = false;
       freePlayFocusPrompt = false;
+      drillCorrectPosition = null;
+      drillWrongPosition = null;
       drillErrorBridge = null;
       drillHintAnchor = null;
       drillAnchorPosition = null;
@@ -1312,7 +1260,6 @@
 
     if (result.correct) {
       promptSolved = true;
-      drillWrongPosition = null;
       drillErrorBridge = null;
       drillHintAnchor = null;
       drillCorrectPosition = position;
@@ -1562,7 +1509,6 @@
 
     if (result.correct) {
       guidedPromptSolved = true;
-      guidedDrillWrongPosition = null;
       guidedErrorBridge = null;
       guidedHintAnchor = null;
       guidedDrillCorrectPosition = position;

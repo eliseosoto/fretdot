@@ -176,6 +176,10 @@ export const esMX = {
         : `${base}, ${speedLabel}`;
       return isDue ? `${withSpeed}, por repasar` : withSpeed;
     },
+    markerRoles: {
+      wrong: 'Incorrecto',
+      target: 'Objetivo',
+    },
   },
   learn: {
     subnavLabel: 'Vista de aprendizaje',

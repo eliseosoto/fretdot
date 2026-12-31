@@ -4,7 +4,7 @@ async function expectKeyboardFocusRing(
   page: Page,
   target: Locator,
   neighbor: Locator,
-  key: 'Tab' | 'Shift+Tab' | 'ArrowLeft',
+  key: 'Tab' | 'Shift+Tab' | 'ArrowLeft' | 'ArrowDown',
   expectedOffset = '2px',
 ): Promise<void> {
   await neighbor.focus();
@@ -161,18 +161,42 @@ test('preserves focus-visible rings and semantic styling in forced-colors mode',
   await dialog.getByRole('button', { name: 'Close settings' }).click();
   await expect(dialog).toBeHidden();
 
-  // 3. Fretboard out-of-range overlay (transparent veil, full-opacity GrayText fret num) and cell focus ring.
+  // 3. Fretboard out-of-range overlay, active-string band, wrong/revealed markers, and cell focus ring.
   await page.getByRole('button', { name: 'Find', exact: true }).click();
   const fretOutOfRange = await page.evaluate(() => {
     const row = document.querySelector('.fret-row[data-out-of-range="true"]')!;
     const num = document.querySelector('.fret-num[data-out-of-range="true"]')!;
+    const band = document.querySelector('.active-string-band')!;
+    const bandCs = getComputedStyle(band);
     return {
       overlayBg: getComputedStyle(row, '::after').backgroundColor,
       numOpacity: getComputedStyle(num).opacity,
+      activeString: band.getAttribute('data-string'),
+      bandBg: bandCs.backgroundColor,
+      bandLeftStyle: bandCs.borderLeftStyle,
+      bandRightStyle: bandCs.borderRightStyle,
+      bandLeftWidth: Number.parseFloat(bandCs.borderLeftWidth),
+      bandRightWidth: Number.parseFloat(bandCs.borderRightWidth),
     };
   });
   expect(fretOutOfRange.overlayBg).toMatch(/^rgba\(\d+,\s*\d+,\s*\d+,\s*0\)$/);
   expect(fretOutOfRange.numOpacity).toBe('1');
+  expect(fretOutOfRange.activeString).toMatch(/^[1-6]$/);
+  expect(fretOutOfRange.bandBg).toMatch(/^rgba\(\d+,\s*\d+,\s*\d+,\s*0\)$/);
+  expect(fretOutOfRange.bandLeftStyle).toBe('dashed');
+  expect(fretOutOfRange.bandRightStyle).toBe('dashed');
+  expect(fretOutOfRange.bandLeftWidth).toBeGreaterThanOrEqual(1);
+  expect(fretOutOfRange.bandRightWidth).toBeGreaterThanOrEqual(1);
+
+  const activeStringNum = Number(fretOutOfRange.activeString);
+
+  await expectKeyboardFocusRing(
+    page,
+    page.locator(`button.cell[data-pos="${activeStringNum}:6"]`),
+    page.locator(`button.cell[data-pos="${activeStringNum}:5"]`),
+    'ArrowDown',
+    '-3px',
+  );
 
   await page.getByRole('button', { name: 'Explore', exact: true }).click();
   await expectKeyboardFocusRing(
@@ -278,6 +302,106 @@ test('preserves focus-visible rings and semantic styling in forced-colors mode',
   });
   expect(sessionTrack.borderStyle).toBe('solid');
   expect(sessionTrack.borderWidth).toBeGreaterThanOrEqual(1);
+
+  // Verify wrong × (dashed) and revealed target ring (double) side-by-side inside the active Find session.
+  const guidedBand = page.locator('.active-string-band');
+  await expect(guidedBand).toBeVisible();
+  const guidedStringNum = Number(await guidedBand.getAttribute('data-string'));
+  const promptText =
+    (await page
+      .getByRole('region', { name: 'Practice prompt' })
+      .textContent()) ?? '';
+  const noteMatch = /Find ([A-G](?:#|♭)?) on the/.exec(promptText);
+  const targetNote = noteMatch?.[1] ?? '';
+  const openPitchClasses: Record<number, number> = {
+    6: 4,
+    5: 9,
+    4: 2,
+    3: 7,
+    2: 11,
+    1: 4,
+  };
+  const pitchByName: Record<string, number> = {
+    C: 0,
+    'C#': 1,
+    'D♭': 1,
+    D: 2,
+    'D#': 3,
+    'E♭': 3,
+    E: 4,
+    F: 5,
+    'F#': 6,
+    'G♭': 6,
+    G: 7,
+    'G#': 8,
+    'A♭': 8,
+    A: 9,
+    'A#': 10,
+    'B♭': 10,
+    B: 11,
+  };
+  const targetPc = pitchByName[targetNote];
+  const wrongFret = [1, 2, 3, 4, 5].find(
+    (fret) =>
+      ((openPitchClasses[guidedStringNum] ?? 0) + fret) % 12 !== targetPc,
+  )!;
+
+  await page
+    .locator(`button.cell[data-pos="${guidedStringNum}:${wrongFret}"]`)
+    .click();
+  await expect(
+    page.locator(
+      `button.cell[data-pos="${guidedStringNum}:${wrongFret}"] .marker[data-tone="wrong"] .marker-cross`,
+    ),
+  ).toBeVisible();
+  const wrongOnlyBorder = await page.evaluate(
+    () =>
+      getComputedStyle(document.querySelector('.marker[data-tone="wrong"]')!)
+        .borderTopStyle,
+  );
+  expect(wrongOnlyBorder).toBe('dashed');
+
+  await page.getByRole('button', { name: 'Reveal answer' }).click();
+  await expect(
+    page.locator('.marker[data-tone="wrong"] .marker-cross'),
+  ).toBeVisible();
+  await expect(page.locator('.marker[data-tone="revealed"]')).toBeVisible();
+  const markerStyles = await page.evaluate(() => {
+    const wrongCs = getComputedStyle(
+      document.querySelector('.marker[data-tone="wrong"]')!,
+    );
+    const revealedCs = getComputedStyle(
+      document.querySelector('.marker[data-tone="revealed"]')!,
+    );
+    const previewEl = document.querySelector('.marker[data-tone="preview"]');
+    return {
+      wrongBg: wrongCs.backgroundColor,
+      wrongColor: wrongCs.color,
+      wrongBorderStyle: wrongCs.borderTopStyle,
+      wrongBorderWidth: wrongCs.borderTopWidth,
+      wrongBorderColor: wrongCs.borderTopColor,
+      revealedBg: revealedCs.backgroundColor,
+      revealedColor: revealedCs.color,
+      revealedBorderStyle: revealedCs.borderTopStyle,
+      revealedBorderWidth: revealedCs.borderTopWidth,
+      revealedBorderColor: revealedCs.borderTopColor,
+      previewBorderStyle: previewEl
+        ? getComputedStyle(previewEl).borderTopStyle
+        : null,
+    };
+  });
+  expect(markerStyles.wrongBorderStyle).toBe('dashed');
+  expect(markerStyles.wrongBorderWidth).toBe('2px');
+  expect(markerStyles.wrongColor).not.toBe(markerStyles.wrongBg);
+  expect(markerStyles.revealedBorderStyle).toBe('double');
+  expect(markerStyles.revealedBorderWidth).toBe('3px');
+  expect(markerStyles.revealedColor).not.toBe(markerStyles.revealedBg);
+  expect(markerStyles.revealedBorderColor).not.toBe(
+    markerStyles.wrongBorderColor,
+  );
+  if (markerStyles.previewBorderStyle !== null) {
+    expect(markerStyles.previewBorderStyle).toBe('dashed');
+  }
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);

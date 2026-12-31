@@ -19,7 +19,13 @@
   import { i18n } from '../state/i18n.svelte';
 
   export type MarkerTone =
-    'accent' | 'target' | 'correct' | 'wrong' | 'octave' | 'preview';
+    | 'accent'
+    | 'target'
+    | 'correct'
+    | 'wrong'
+    | 'revealed'
+    | 'octave'
+    | 'preview';
 
   export interface FretMarker {
     readonly position: FretPosition;
@@ -74,6 +80,16 @@
   const activeStringSet = $derived(
     activeStrings ? new Set(activeStrings) : null,
   );
+
+  const activeBandIndex = $derived.by<number | null>(() => {
+    if (!activeStrings || activeStrings.length !== 1) {
+      return null;
+    }
+    const idx = STANDARD_TUNING.findIndex(
+      (spec) => spec.stringNumber === activeStrings[0],
+    );
+    return idx >= 0 ? idx : null;
+  });
 
   const heatmapMap = $derived(
     heatmapCells
@@ -356,6 +372,15 @@
   </div>
 
   <div class="neck" bind:this={neckEl}>
+    {#if activeBandIndex !== null}
+      <div
+        class="active-string-band"
+        data-string={STANDARD_TUNING[activeBandIndex]?.stringNumber}
+        style:left={`calc(${(activeBandIndex / STANDARD_TUNING.length) * 100}% + 2px)`}
+        aria-hidden="true"
+      ></div>
+    {/if}
+
     <div class="strings-layer" aria-hidden="true">
       {#each STANDARD_TUNING as spec, index (spec.stringNumber)}
         <span
@@ -418,7 +443,21 @@
               data-tone={marker.tone}
               data-pulse={marker.pulse ? 'true' : undefined}
             >
-              {marker.label ?? ''}
+              {#if marker.tone === 'wrong'}
+                <svg
+                  class="marker-cross"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 3l6 6M9 3l-6 6" />
+                </svg>
+              {:else}
+                {marker.label ?? ''}
+              {/if}
             </span>
           {/key}
         {:else if heatCell}
@@ -679,6 +718,20 @@
     z-index: 2;
   }
 
+  .active-string-band {
+    position: absolute;
+    inset-block: 0;
+    width: calc(100% / 6 - 4px);
+    pointer-events: none;
+    z-index: 1;
+    background: linear-gradient(
+      180deg,
+      oklch(from var(--color-accent) l c h / 9%) 0%,
+      oklch(from var(--color-accent) l c h / 6%) 100%
+    );
+    border-inline: 1px solid oklch(from var(--color-accent) l c h / 18%);
+  }
+
   .string-line {
     --wound-tex: repeating-linear-gradient(
       12deg,
@@ -936,10 +989,23 @@
     }
 
     &[data-tone='wrong'] {
-      background: var(--color-danger);
-      color: oklch(16% 0.02 25);
+      width: clamp(1.38rem, 7.6cqi, 1.85rem);
+      min-width: clamp(1.38rem, 7.6cqi, 1.85rem);
+      height: clamp(1.38rem, 7.6cqi, 1.85rem);
+      padding-inline: 0;
+      border-radius: 50%;
+      background: oklch(23% 0.045 25);
+      color: var(--color-danger-strong);
+      border: 1.5px solid var(--color-danger);
+      box-shadow: 0 2px 8px oklch(0% 0 0 / 50%);
+    }
+
+    &[data-tone='revealed'] {
+      background: var(--color-bg);
+      color: var(--color-accent-strong);
+      border: 2.5px solid var(--color-accent);
       box-shadow:
-        0 0 0 3px oklch(from var(--color-danger) l c h / 28%),
+        0 0 0 3px oklch(from var(--color-accent) l c h / 26%),
         0 3px 10px oklch(0% 0 0 / 55%);
     }
 
@@ -954,13 +1020,19 @@
     &[data-tone='preview'] {
       background: var(--color-surface-elevated);
       color: var(--color-text);
-      border: 1.5px solid var(--color-accent);
+      border: 1.5px dashed oklch(from var(--color-accent) l c h / 82%);
       box-shadow: 0 3px 10px oklch(0% 0 0 / 55%);
     }
 
     &[data-pulse='true'] {
       animation: marker-pulse 700ms ease-out 2;
     }
+  }
+
+  .marker-cross {
+    width: clamp(0.62rem, 3.6cqi, 0.84rem);
+    height: clamp(0.62rem, 3.6cqi, 0.84rem);
+    display: block;
   }
 
   @keyframes marker-pulse {
@@ -1241,7 +1313,22 @@
       opacity: 1;
     }
 
+    .active-string-band {
+      width: calc(100% / 6 - 2px);
+      transform: translateX(-1px);
+      background: transparent;
+      border-inline: 1px dashed Highlight;
+    }
+
+    .marker[data-tone='revealed'] {
+      background: Canvas;
+      color: CanvasText;
+      border: 3px double Highlight;
+    }
+
     .marker[data-tone='wrong'] {
+      background: Canvas;
+      color: CanvasText;
       border: 2px dashed CanvasText;
     }
 
