@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.8.0...fretdot-v0.9.0) (2026-12-31)
+
+
+### Features
+
+* **ui:** side-by-side wrong-tap (×) and target-fret feedback markers with active-string band ([#47](https://github.com/eliseosoto/fretdot/issues/47)) ([a50d4f1](https://github.com/eliseosoto/fretdot/commit/a50d4f1ac53305d1c5fa891d0e48bae01c08c5c7))
+
 ## [0.8.0](https://github.com/eliseosoto/fretdot/compare/fretdot-v0.7.1...fretdot-v0.8.0) (2026-12-24)
 
 
